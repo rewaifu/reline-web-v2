@@ -34,6 +34,9 @@ export interface StackImportContext {
   /** Every helper entry of the config by wire type, for nodes whose helpers
    * the built-in fields above do not cover (a plugin's own). */
   helpers: ReadonlyMap<string, readonly PureNode[]>;
+  /** The config predates the `preprocess` section (`isLegacyConfig`): a model
+   * path in it may stand for a model of the database. */
+  legacy: boolean;
   /** Model name → download link, from the loaded model database. */
   urlOf: (name: string) => string | undefined;
   /** Accumulates what a legacy config needed rewritten on import. */

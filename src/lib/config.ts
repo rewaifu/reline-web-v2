@@ -77,17 +77,16 @@ const parseJson = (text: string): unknown => {
   }
 };
 
-/** A config text read as nodes; throws a `LocalError` that says what is wrong
+/** A config text read as a config; throws a `LocalError` that says what is wrong
  * with it. A hook of the `import.parse` stage sees the parsed JSON first (an
  * older or foreign shape can be rewritten there). */
+export const parseConfig = (text: string): PureConfig | PureNode[] =>
+  readConfig(pipeline.apply("import.parse", parseJson(text)));
+
 export const stringToNodes = (
   text: string,
   options: StackImportOptions = {},
-): StackNode[] =>
-  convertToStack(
-    readConfig(pipeline.apply("import.parse", parseJson(text))),
-    options,
-  );
+): StackNode[] => convertToStack(parseConfig(text), options);
 
 /** Everything the UI knows about the stack as it stands. */
 export interface Analysis {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { nodesToString, stringToNodes } from "~/lib/config";
-import type { LegacyMigration } from "~/lib/convert";
+import { isLegacyConfig, type LegacyMigration } from "~/lib/convert";
 import { DType, NodeType, TilerType } from "~/types/enums";
+import type { PureNode } from "~/types/node";
 
 const MODEL = "4x_DWTP_DS_ATDl2";
 const URL = `https://bucket.yor.ovh/torch_models/${MODEL}.tar.xz`;
@@ -122,7 +123,36 @@ describe("legacy flat config import", () => {
   });
 });
 
+describe("what counts as a legacy config", () => {
+  const [, , download, upscale] = JSON.parse(LEGACY) as PureNode[];
+
+  it("a bare list, or helpers still among the nodes", () => {
+    expect(isLegacyConfig([upscale])).toBe(true);
+    expect(isLegacyConfig({ nodes: [download, upscale], preprocess: [] })).toBe(
+      true,
+    );
+  });
+
+  it("not a current one, a mounted path and a download without a link included", () => {
+    expect(isLegacyConfig({ nodes: [upscale], preprocess: [download] })).toBe(
+      false,
+    );
+  });
+});
+
 describe("current format import", () => {
+  it("keeps a mounted path as an own model, though the list knows the name", () => {
+    const [, , , upscale] = JSON.parse(LEGACY) as PureNode[];
+    const { nodes, migration } = importConfig(
+      JSON.stringify({ nodes: [upscale] }),
+    );
+    expect(nodes[0].options).toMatchObject({
+      model: `/content/models/${MODEL}.pth`,
+      is_own_model: true,
+    });
+    expect(migration).toBeUndefined();
+  });
+
   it("is not reported as legacy", () => {
     const { nodes } = importConfig(LEGACY);
     const again = importConfig(nodesToString(nodes));
