@@ -22,6 +22,9 @@ import styles from "./forms.module.scss";
 type FormProps = { node: StackNode };
 
 const STASH_KEY = "reline-web:resize-stash";
+const MIN_SIDE = 3;
+const MAX_WIDTH = 16_384;
+const MAX_HEIGHT = 65_500;
 
 /** What each mode was last set to. The percent is a slider, and a slider cannot
  * look empty: it starts at a half. */
@@ -79,7 +82,8 @@ export const ResizeForm: Component<FormProps> = (props) => {
         <NumberRow
           label={t("form.resize.width")}
           value={options().width}
-          min={0}
+          min={MIN_SIDE}
+          max={MAX_WIDTH}
           step={128}
           onInput={(width) => form.set({ width })}
         />
@@ -88,7 +92,8 @@ export const ResizeForm: Component<FormProps> = (props) => {
         <NumberRow
           label={t("form.resize.height")}
           value={options().height}
-          min={0}
+          min={MIN_SIDE}
+          max={MAX_HEIGHT}
           step={128}
           onInput={(height) => form.set({ height })}
         />
@@ -98,14 +103,16 @@ export const ResizeForm: Component<FormProps> = (props) => {
           <NumberRow
             label={t("form.resize.width")}
             value={options().width}
-            min={0}
+            min={MIN_SIDE}
+            max={MAX_WIDTH}
             step={128}
             onInput={(width) => form.set({ width })}
           />
           <NumberRow
             label={t("form.resize.height")}
             value={options().height}
-            min={0}
+            min={MIN_SIDE}
+            max={MAX_HEIGHT}
             step={128}
             onInput={(height) => form.set({ height })}
           />
@@ -117,6 +124,7 @@ export const ResizeForm: Component<FormProps> = (props) => {
           value={percent()}
           min={1}
           max={100}
+          fractions
           onInput={(shown) => form.set({ percent: shown / 100 })}
         />
       </Show>
@@ -130,7 +138,8 @@ export const ResizeForm: Component<FormProps> = (props) => {
         <NumberRow
           label={t("form.resize.spreadSize")}
           value={options().spread_size}
-          min={0}
+          min={MIN_SIDE}
+          max={MAX_WIDTH}
           step={1}
           onInput={(spread_size) => form.set({ spread_size })}
         />

@@ -146,6 +146,19 @@ describe("slider row: entry and steppers respect the limits", () => {
     expect(allows("-")).toBe(false);
   });
 
+  it("takes no fraction where only whole numbers go", () => {
+    const { seen, field, type, blur, allows } = setup(200);
+    expect(["5", ".", ",", "10.5"].filter((text) => allows(text))).toEqual([
+      "5",
+    ]);
+    type("10.5");
+    tick();
+    blur();
+    tick();
+    expect(seen).toEqual([]);
+    expect(field()?.value).toBe("200");
+  });
+
   it("goes back to the former number when the field is left empty", () => {
     const { field, type, blur } = setup(200);
     for (const text of ["20", "2", ""]) {

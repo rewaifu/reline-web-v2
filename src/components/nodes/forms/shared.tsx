@@ -59,6 +59,7 @@ export interface NumberRowProps {
   min?: number;
   max?: number;
   step?: number;
+  fractions?: boolean;
 }
 
 export interface NumberFieldProps {
@@ -71,6 +72,7 @@ export interface NumberFieldProps {
   min?: number;
   max?: number;
   step?: number;
+  fractions?: boolean;
   class?: string;
   /** Pale, non-editable field (the switch next to it owns the row). */
   disabled?: boolean;
@@ -109,8 +111,11 @@ export const NumberField: Component<NumberFieldProps> = (props) => {
   let edited = false;
   let valueBeforeEdit: number | undefined;
   const takesMinus = () => props.min === undefined || props.min < 0;
+  const takesFractions = () =>
+    props.fractions || !Number.isInteger(props.step ?? 1);
   const canBeEntered = (text: string) => {
     if (!takesMinus() && text.includes("-")) return false;
+    if (!takesFractions() && /[.,]/.test(text)) return false;
     return /^-?\d*([.,]\d*)?$/.test(text.replace(/\s/g, ""));
   };
   const readNumber = (text: string) =>
@@ -150,7 +155,9 @@ export const NumberField: Component<NumberFieldProps> = (props) => {
     <div class={[styles.stepper, props.class]}>
       <Input
         id={props.id}
-        inputmode={takesMinus() ? "text" : "decimal"}
+        inputmode={
+          takesMinus() ? "text" : takesFractions() ? "decimal" : "numeric"
+        }
         class={styles.stepInput}
         value={shown()}
         disabled={props.disabled}
@@ -229,6 +236,7 @@ export const NumberRow: Component<NumberRowProps> = (props) => {
         min={props.min}
         max={props.max}
         step={props.step}
+        fractions={props.fractions}
         onInput={props.onInput}
       />
     </div>
@@ -242,6 +250,7 @@ export interface SliderRowProps {
   min?: number;
   max?: number;
   step?: number;
+  fractions?: boolean;
 }
 
 /** Label + slider + numeric entry with steppers, all three on one value.
@@ -285,6 +294,7 @@ export const SliderRow: Component<SliderRowProps> = (props) => {
           min={props.min}
           max={props.max}
           step={props.step}
+          fractions={props.fractions}
           onInput={(next) => props.onInput(next ?? value())}
         />
       </div>

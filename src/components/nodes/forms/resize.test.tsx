@@ -74,6 +74,13 @@ describe("resize by percent", () => {
     expect(sent()).toMatchObject({ percent: 0.25 });
   });
 
+  it("takes a fraction of a percent", () => {
+    const { field, sent } = setup({ resize_type: "percent", percent: 0.5 });
+    field().value = "12.5";
+    fire(field(), "input");
+    expect(sent()).toMatchObject({ percent: 0.125 });
+  });
+
   it("starts at a half when the mode is opened for the first time", () => {
     const { field, sent, pick } = setup({ resize_type: "width", width: 1000 });
     pick("percent");
@@ -108,5 +115,13 @@ describe("resize by height", () => {
     }
     fire(field(), "blur");
     expect(sent().height).toBeUndefined();
+  });
+
+  it("keeps the height within what a JPEG can hold", () => {
+    const { field, sent } = setup({ resize_type: "height", height: 2000 });
+    field().value = "20002000";
+    fire(field(), "input");
+    fire(field(), "blur");
+    expect(sent()).toMatchObject({ height: 65_500 });
   });
 });

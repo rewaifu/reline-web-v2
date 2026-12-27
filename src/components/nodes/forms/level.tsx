@@ -47,7 +47,7 @@ export const LevelForm: Component<FormProps> = (props) => {
       <SliderRow
         label={t("form.level.gamma")}
         value={options().gamma}
-        min={0}
+        min={0.1}
         max={10}
         step={0.1}
         onInput={(gamma) => form.set({ gamma })}
