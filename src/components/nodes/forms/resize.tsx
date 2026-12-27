@@ -7,6 +7,7 @@ import {
   useNodeForm,
   NumberRow,
   SelectRow,
+  CheckRow,
   SliderRow,
   ComboboxRow,
 } from "./shared";
@@ -135,6 +136,13 @@ export const ResizeForm: Component<FormProps> = (props) => {
         onChange={(filter) => form.set({ filter: filter as FilterType })}
       />
       <Show when={type() === ResizeType.BY_WIDTH}>
+        <CheckRow
+          label={t("form.resize.spread")}
+          checked={options().spread}
+          onChange={(spread) => form.set({ spread })}
+        />
+      </Show>
+      <Show when={type() === ResizeType.BY_WIDTH && options().spread}>
         <NumberRow
           label={t("form.resize.spreadSize")}
           value={options().spread_size}

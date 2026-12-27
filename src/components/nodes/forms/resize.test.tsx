@@ -38,6 +38,12 @@ const setup = (options: Record<string, unknown>) => {
   return {
     field: () => find<HTMLInputElement>("input[inputmode]"),
     slider: () => find<HTMLInputElement>('input[type="range"]'),
+    labels: () =>
+      [...view.el.querySelectorAll("label")].map((el) => el.textContent),
+    toggle: () => {
+      fire(find('[role="switch"]'), "click");
+      tick();
+    },
     sent: () => convertToPure(nodes).nodes[0].options,
     /** Picks a mode from the keyboard: its first letter, then Enter. */
     pick: (mode: string) => {
@@ -123,5 +129,28 @@ describe("resize by height", () => {
     fire(field(), "input");
     fire(field(), "blur");
     expect(sent()).toMatchObject({ height: 65_500 });
+  });
+});
+
+describe("resize with spreads", () => {
+  afterEach(cleanup);
+
+  it("turns spreads off and on, the spread width is kept", () => {
+    const { labels, toggle, sent } = setup({
+      resize_type: "width",
+      width: 1000,
+      spread: true,
+      spread_size: 2600,
+    });
+    for (const spread of [false, true]) {
+      toggle();
+      expect(sent()).toMatchObject({ spread, spread_size: 2600 });
+      expect(labels().includes("Spread width")).toBe(spread);
+    }
+  });
+
+  it.each(["height", "absolute", "percent"])("has no spreads by %s", (mode) => {
+    const { labels } = setup({ resize_type: mode, spread: true });
+    expect(labels().join()).not.toContain("Spread");
   });
 });
