@@ -17,9 +17,12 @@ import { RunTab } from "./run-tab";
 const asked = vi.hoisted(() => [] as unknown[][]);
 /** Whether the client takes a run on, or has another one already. */
 const free = vi.hoisted(() => ({ now: true }));
+/** Where the client's run is. */
+const run = vi.hoisted(() => ({ phase: "idle", stopAsked: false }));
 vi.mock("~/lib/run-client", () => ({
   runClient: {
-    phase: () => "idle",
+    phase: () => run.phase,
+    stopAsked: () => run.stopAsked,
     progress: () => undefined,
     runId: () => undefined,
     messages: () => [],
@@ -31,6 +34,7 @@ vi.mock("~/lib/run-client", () => ({
       return free.now;
     },
     stop: () => asked.push(["stop"]),
+    giveUp: () => asked.push(["giveUp"]),
     report: (kind: string, text: LocalText) =>
       asked.push(["report", kind, render(text)]),
   },
@@ -80,10 +84,69 @@ beforeEach(() => {
   setLocale("en");
   asked.length = 0;
   free.now = true;
+  run.phase = "idle";
+  run.stopAsked = false;
 });
 afterEach(() => {
   cleanup();
   while (undo.length > 0) undo.pop()?.();
+});
+
+describe("stopping a run", () => {
+  /** A press at a time of the test's choosing, as Safari on iOS words it: the
+   * second tap of a double one says `detail: 1` too. */
+  const press = (el: HTMLElement, at: number) => {
+    const click = new MouseEvent("click", { bubbles: true, detail: 1 });
+    Object.defineProperty(click, "timeStamp", { value: at });
+    el.dispatchEvent(click);
+  };
+
+  it("is still said while the link is down, and can be given up on", () => {
+    run.phase = "recovering";
+    run.stopAsked = true;
+    const { el, button } = show();
+    expect(el.textContent).toContain("Stopping…");
+    fire(button("Don’t wait"), "click");
+    expect(asked).toEqual([["giveUp"]]);
+  });
+
+  it("is not given up on by the presses that follow at once", () => {
+    run.phase = "recovering";
+    const { button } = show();
+    const stop = button("■ Stop");
+    press(stop, 1000);
+    run.stopAsked = true;
+    // each is close to the one before it, the last is far from the first
+    for (const at of [1300, 1900, 2500]) press(stop, at);
+    expect(asked).toEqual([["stop"]]);
+    press(stop, 3200);
+    expect(asked).toEqual([["stop"], ["giveUp"]]);
+  });
+
+  it("is pressed once by a key that is held", () => {
+    run.phase = "running";
+    const { button } = show();
+    const hold = (key: string, repeat: boolean) =>
+      button("■ Stop").dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key,
+          repeat,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    // `false`: the browser is told not to press the button
+    expect(hold("Enter", false)).toBe(true);
+    expect(hold("Enter", true)).toBe(false);
+    expect(hold("Tab", true)).toBe(true);
+  });
+
+  it.each(["running", "recovering"])("is asked for while %s", (phase) => {
+    run.phase = phase;
+    const { button } = show();
+    fire(button("■ Stop"), "click");
+    expect(asked).toEqual([["stop"]]);
+  });
 });
 
 describe("starting a run", () => {

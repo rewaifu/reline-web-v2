@@ -19,6 +19,7 @@ export const ru = {
       process: "Обработка",
     },
     preparing: "Подготовка…",
+    stopping: "Остановка…",
     done: "Готово",
     doneOutput: "Готово: {output}",
     stopped: "Остановлено",
@@ -51,6 +52,12 @@ export const ru = {
     stopNotSent: "Прогон не остановлен: нет связи с раннером",
     stopNotSentHint:
       "Он мог продолжиться. Когда связь вернётся, нажмите «Продолжить», а затем «Стоп»",
+    stopLost: "Раннер мог не узнать об остановке: связь с ним пропала",
+    stopLostHint:
+      "Прогон мог продолжиться. Когда связь вернётся, нажмите «Продолжить», чтобы проверить, идёт ли он",
+    stopHeard: "Раннер принял остановку, но итог прогона неизвестен",
+    stopHeardHint:
+      "Раннер заканчивает текущий шаг и останавливается. Нажмите «Продолжить», чтобы увидеть итог",
     noStopAck: "Раннер не подтвердил остановку",
     noStopAckHint:
       "Прогон мог продолжиться. Нажмите «Продолжить», чтобы проверить, идёт ли он",
@@ -159,6 +166,7 @@ export const en: typeof ru = {
       process: "Processing",
     },
     preparing: "Preparing…",
+    stopping: "Stopping…",
     done: "Done",
     doneOutput: "Done: {output}",
     stopped: "Stopped",
@@ -191,6 +199,12 @@ export const en: typeof ru = {
     stopNotSent: "The run was not stopped: no link to the runner",
     stopNotSentHint:
       "It may still be going. When the link is back, press “Resume” and then “Stop”",
+    stopLost: "The runner may not know about the stop: the link to it was lost",
+    stopLostHint:
+      "The run may still be going. Press “Resume” to check when the link is back",
+    stopHeard: "The runner took the stop, but how the run ended is unknown",
+    stopHeardHint:
+      "The runner finishes the current step and stops. Press “Resume” to see how it ended",
     noStopAck: "The runner did not confirm the stop",
     noStopAckHint: "The run may still be going. Press “Resume” to check",
     refused: "Run cancelled: errors in the config — {count}",

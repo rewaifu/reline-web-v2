@@ -228,6 +228,9 @@ already going), `run.stop()`, `run.phase()`, `run.progress()`, `run.onFinish(fn)
 `config.analyze(nodes)` → `{config, text, diagnostics, errors}`, `toPure`, `fromPure`,
 `parse(text)`, `replaceStack(nodes)`.
 
+In the result of a run `cancelled` is `true` whenever the run was asked to stop, together with
+`ok: true` if it completed all the same: do not start the next run after it.
+
 ### The worker tier (`"sandbox": "worker"`)
 
 A worker plugin gets a smaller `api`: `id`, `version`, `log(...)` and one hook,

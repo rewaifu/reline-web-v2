@@ -9,7 +9,7 @@ import {
 import { message, raw, type LocalText } from "~/lib/i18n";
 import { storage } from "~/lib/storage";
 import type { PureConfig } from "~/types/node";
-import { STOP_WATCHDOG_MS } from "~/lib/ws/protocol";
+import { STOP_HOLD_MS, STOP_WATCHDOG_MS } from "~/lib/ws/protocol";
 import {
   endpoint,
   openConnection,
@@ -99,6 +99,9 @@ const MAX_MESSAGES = 50;
 const MAX_OUTPUT = 400;
 
 export const RUN_ID_KEY = "reline-web:runId";
+/** The run that was asked to stop and has not ended: a reload must not forget
+ * it. Holds the run's number, and means nothing for any other run. */
+const RUN_STOP_KEY = "reline-web:runStop";
 
 /** The run we follow across reconnects and reloads: written on `accepted`,
  * refreshed by every snapshot (`status`/`attached`), cleared on `done`.
@@ -110,9 +113,13 @@ const rememberRunId = (runId: string | undefined) => {
   if (runId === undefined) storage.remove(RUN_ID_KEY);
   else storage.set(RUN_ID_KEY, runId);
 };
+const rememberStop = (runId: string | undefined) => {
+  if (runId === undefined) storage.remove(RUN_STOP_KEY);
+  else storage.set(RUN_STOP_KEY, runId);
+};
 
-/** How a run ended. `ok` is a run that completed; a run the user stopped is
- * `cancelled` and not `ok`. */
+/** How a run ended. `ok` is a run that completed; `cancelled` is one the user
+ * stopped, however it ended after that. Both when it completed all the same. */
 export interface RunOutcome {
   ok: boolean;
   cancelled: boolean;
@@ -130,9 +137,15 @@ export interface RunClient {
   readonly record: () => RunRecord | undefined;
   /** The run we watch, if any — shown in the panel so a resume is expected. */
   readonly runId: () => string | undefined;
+  /** “Stop” was pressed and the run has not ended yet. Unlike the `stopping`
+   * phase it lasts through a reconnect and a reload. */
+  readonly stopAsked: () => boolean;
   /** Begin a run. `false` when one is already going or there is no address. */
   start(url: string, pipeline: PureConfig): boolean;
+  /** Asking again changes nothing. */
   stop(): void;
+  /** Do not wait any longer for a run that was asked to stop. */
+  giveUp(): void;
   /** Ask the server what our run is doing and re-attach when it is alive. */
   recover(url?: string, id?: string): void;
   /** Empty the journal, and the troubles with it. */
@@ -245,6 +258,39 @@ const endingOf = (d: Record<string, unknown>): Ending => {
   };
 };
 
+/** How far a stop got: `asked` of us, `sent` to the runner, `heard` by it. */
+type StopState = "asked" | "sent" | "heard";
+
+/** The link was lost before the stop went out. */
+const STOP_NOT_SENT: Ending = {
+  // the runner cannot be told: saying "stopped" would be a lie
+  kind: "warn",
+  text: "run.stopNotSent",
+  hint: "run.stopNotSentHint",
+  cancelled: true,
+};
+
+/** The link was lost with the stop on its way. */
+const STOP_LOST: Ending = {
+  kind: "warn",
+  text: "run.stopLost",
+  hint: "run.stopLostHint",
+};
+
+/** The link is there, and the runner does not confirm the stop. */
+const NO_STOP_ACK: Ending = {
+  kind: "error",
+  text: "run.noStopAck",
+  hint: "run.noStopAckHint",
+};
+
+/** The runner knows, and what became of the run was not waited for. */
+const STOP_HEARD: Ending = {
+  kind: "warn",
+  text: "run.stopHeard",
+  hint: "run.stopHeardHint",
+};
+
 /** The refusals the client acts on, as runners older than the codes word them. */
 const SPOKEN_CODES: readonly (readonly [text: string, code: string])[] = [
   ["worker busy", "busy"],
@@ -276,6 +322,8 @@ const RECONNECT_WINDOW_DIAL_MS = 30_000;
 /** The link is asked about from the second failed attempt on: the first retry
  * is for a blip and costs nothing, a second failure deserves a diagnosis. */
 const PROBE_FROM_ATTEMPT = 2;
+/** A `stop` left without an answer this many times is not a matter of the link. */
+const STOP_TRIES = 3;
 
 /** Journal lines for retries are thinned out — ten minutes of every-ten-second
  * retries would push the lines that matter out of the capped journal. */
@@ -305,6 +353,11 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
   /** The runner has confirmed, on this socket, that it follows a run for us.
    * Until then an `error` is a refusal: no `done` will come after it. */
   let following = false;
+  /** “Stop” was pressed and the run has not ended: a new socket has to say it
+   * again. Dropped with the run, so the next one never inherits it. */
+  let stopState = signal<StopState | undefined>(undefined);
+  /** How many times in a row the runner left a `stop` without an answer. */
+  let stopsUnheard = 0;
   /** The run as the user asked for it, so a reconnect can resume it. */
   let runUrl = "";
   let runPipeline: PureConfig | undefined;
@@ -374,6 +427,12 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     leftBehind =
       over || runId === undefined ? undefined : { id: runId, url: runUrl };
     watching = false;
+    // However the run ended after “Stop”, a sequence must not go on to its next
+    // one: also when this one had completed before the runner heard of the stop.
+    const stopped = stopState !== undefined;
+    stopState = undefined;
+    stopsUnheard = 0;
+    rememberStop(undefined);
     // a retry in flight (or a socket callback on its way) must not resurrect
     // the run we are closing here
     ticket += 1;
@@ -391,7 +450,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
       troubles = [{ kind, ...trouble }, ...troubles];
     const outcome: RunOutcome = {
       ok: kind === "ok" && !cancelled,
-      cancelled,
+      cancelled: cancelled || stopped,
       text,
     };
     for (const listener of finishListeners) {
@@ -472,19 +531,34 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         );
       }
       if (isFinalLinkState(report.state)) {
-        finish({
-          kind: "error",
-          text: message("run.linkLost", { state: linkText(report.state) }),
-          hint: `link.hint.${report.state}`,
-        });
+        const hint = `link.hint.${report.state}` as const;
+        finish(
+          stopState !== undefined
+            ? { ...stopLeft(), hint }
+            : {
+                kind: "error",
+                text: message("run.linkLost", {
+                  state: linkText(report.state),
+                }),
+                hint,
+              },
+        );
         return;
       }
     }
     connect();
   };
 
+  /** What to say about a stop that is not waited for any longer. */
+  const stopLeft = (): Ending => {
+    if (stopState === "heard") return STOP_HEARD;
+    if (conn?.state() === "open") return NO_STOP_ACK;
+    return stopState === "sent" ? STOP_LOST : STOP_NOT_SENT;
+  };
+
   /** What to say when the retries ran out. */
   const gaveUp = (ms: number): Ending => {
+    if (stopState !== undefined) return stopLeft();
     const state = linkText(lastLink);
     if (runId !== undefined)
       return {
@@ -521,7 +595,20 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
    * one honest journal line naming what the link last said. */
   const reconnect = (reason?: LocalText) => {
     if (!watching) return;
+    // it timed an answer on the socket that is gone
+    window.clearTimeout(stopWatchdog);
     if (reason !== undefined) log("info", reason);
+    // Stopped before the runner took the run up: a second `start` would begin
+    // what was called off, and a run found there may be somebody else's. The
+    // number alone does not tell: `progress` may bring it before `accepted`, and
+    // until then a reconnect repeats `start`.
+    if (
+      stopState !== undefined &&
+      (runId === undefined || runPipeline !== undefined)
+    ) {
+      finish(stopLeft());
+      return;
+    }
     const now = Date.now();
     droppedAt ??= now;
     const budget =
@@ -567,6 +654,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         following = true;
         phase = "running";
         log("info", "run.accepted");
+        if (stopState !== undefined) sendStop();
         break;
       }
       case "status": {
@@ -581,6 +669,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         log("info", "run.recovered");
         phase = "running";
         send("attach", id === undefined ? {} : { run_id: id });
+        if (stopState !== undefined) sendStop();
         break;
       }
       case "attached": {
@@ -592,8 +681,16 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         following = true;
         log("info", "run.reattached");
         phase = "running";
+        if (stopState !== undefined) sendStop();
         break;
       }
+      case "ok":
+        // The answer to `stop`, the only request here that gets one. The run
+        // ends after the step it is on, so `done` is waited for without a limit.
+        window.clearTimeout(stopWatchdog);
+        stopsUnheard = 0;
+        if (stopState !== undefined) stopState = "heard";
+        break;
       case "progress":
         if (readText(d.run_id) !== undefined && runId === undefined)
           rememberRun(readText(d.run_id));
@@ -614,6 +711,11 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
           busyWith !== undefined &&
           startsSent > 1
         ) {
+          // ours most likely, which is not enough to stop it
+          if (stopState !== undefined) {
+            finish(NO_STOP_ACK);
+            return;
+          }
           rememberRun(busyWith);
           runPipeline = undefined;
           phase = "recovering";
@@ -621,7 +723,12 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
           log("info", "run.recovered");
           return;
         }
-        if (failure?.code === "unknown_run" && moved) {
+        // a stop is about that very run, never about the one found in its place
+        if (
+          failure?.code === "unknown_run" &&
+          moved &&
+          stopState === undefined
+        ) {
           moved = false;
           rememberRun(undefined);
           record = { url: runUrl };
@@ -687,6 +794,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
           if (watchMode === "recover") phase = "recovering";
           else phase = "running";
           hello();
+          if (stopState !== undefined) sendStop();
         },
         closed: (reason) => {
           if (!current()) return;
@@ -781,6 +889,9 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     record = { url: address };
     if (id !== undefined) rememberRun(id);
     else if (runId === undefined) rememberRun(leftBehind?.id ?? storedRunId());
+    // stopped before a reload, and the runner may have been told already
+    if (runId !== undefined && storage.get(RUN_STOP_KEY) === runId)
+      stopState = "sent";
     watching = true;
     progress = undefined;
     attempt = 0;
@@ -789,39 +900,57 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     connect();
   };
 
-  // If the server never answers `done`, the UI would sit in `stopping`
-  // forever — start disabled, stop disabled, escape only by reload.
-  // A watchdog forces the run back to idle when the stop goes unconfirmed.
-  const stop = () => {
-    if (phase !== "running" && phase !== "connecting" && phase !== "recovering")
+  /** Tell the runner to stop once it follows our run on this socket. Until then
+   * the run may have no number, and a `stop` without one ends whatever the runner
+   * is busy with; `accepted` and `attached` come back here.
+   *
+   * Nothing is waited for blindly. A runner that never takes the run up ends the
+   * watch. One that does not answer `stop` is behind a dead link more often than
+   * not: dial again, and say it there. */
+  const sendStop = () => {
+    phase = "stopping";
+    rememberStop(runId);
+    window.clearTimeout(stopWatchdog);
+    if (!following) {
+      stopWatchdog = window.setTimeout(() => finish(stopLeft()), STOP_HOLD_MS);
       return;
-    if (phase === "connecting" || phase === "recovering") {
+    }
+    const id = runId;
+    send("stop", id === undefined ? {} : { run_id: id });
+    if (stopState !== "heard") stopState = "sent";
+    stopWatchdog = window.setTimeout(() => {
+      stopsUnheard += 1;
+      if (stopsUnheard >= STOP_TRIES) {
+        finish(stopLeft());
+        return;
+      }
+      closeSocket();
+      reconnect("run.noStopAck");
+    }, STOP_WATCHDOG_MS);
+  };
+
+  const stop = () => {
+    if (phase === "idle" || stopState !== undefined) return;
+    if (
+      (phase === "connecting" || phase === "recovering") &&
+      (runId === undefined || runPipeline !== undefined)
+    ) {
       finish(
         // a `start` that got no answer may have been taken up all the same
         runId === undefined && startsSent === 0
           ? { kind: "ok", text: "run.cancelledEarly", cancelled: true }
-          : {
-              // the runner cannot be told: saying "stopped" would be a lie
-              kind: "warn",
-              text: "run.stopNotSent",
-              hint: "run.stopNotSentHint",
-              cancelled: true,
-            },
+          : STOP_NOT_SENT,
       );
       return;
     }
-    phase = "stopping";
-    const id = runId;
-    send("stop", id === undefined ? {} : { run_id: id });
-    window.clearTimeout(stopWatchdog);
-    stopWatchdog = window.setTimeout(() => {
-      if (phase === "stopping")
-        finish({
-          kind: "error",
-          text: "run.noStopAck",
-          hint: "run.noStopAckHint",
-        });
-    }, STOP_WATCHDOG_MS);
+    stopState = "asked";
+    // without a link the stop waits for the reconnect
+    if (conn?.state() === "open") sendStop();
+    else rememberStop(runId);
+  };
+
+  const giveUp = () => {
+    if (stopState !== undefined) finish(stopLeft());
   };
 
   const clearMessages = () => {
@@ -836,8 +965,10 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     troubles: () => troubles,
     record: () => record,
     runId: () => runId,
+    stopAsked: () => stopState !== undefined,
     start,
     stop,
+    giveUp,
     recover,
     clearMessages,
     onFinish: (listener) => {

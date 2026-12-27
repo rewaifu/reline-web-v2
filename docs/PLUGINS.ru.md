@@ -224,6 +224,9 @@ export default defineConfig({
 `config.analyze(nodes)` → `{config, text, diagnostics, errors}`, `toPure`, `fromPure`, `parse(text)`,
 `replaceStack(nodes)`.
 
+В результате прогона `cancelled` равен `true` всегда, когда прогон просили остановить, вместе с
+`ok: true`, если он всё же успел завершиться: следующий прогон после него не запускайте.
+
 ### Уровень worker (`"sandbox": "worker"`)
 
 У плагина-воркера урезанный `api`: `id`, `version`, `log(...)` и один хук
