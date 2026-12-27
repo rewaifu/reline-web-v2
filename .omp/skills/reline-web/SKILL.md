@@ -250,7 +250,8 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
 - `blur()` only fires on a focused element — `el.focus()` before testing commit paths.
 - `NumberRow` clamps typed values on commit (`min`/`max`); the stepper buttons clamp too.
 - localStorage (`reline-web:config`) holds the raw `StackNode[]`; it is written debounced
-  (300 ms), so poll after ~500 ms before asserting persistence.
+  (300 ms), so poll after ~500 ms before asserting persistence. Closing or hiding the page
+  writes at once (`persist` in `src/hooks/use-persist.ts`, the panel layout goes through it too).
 - `browser.open({ viewport })` ignores `isMobile`/`hasTouch` and `tab.screenshot({ path })`
   does not always write the file — for phone emulation and screenshots use raw Puppeteer
   inside `tab.run`: `page.setViewport({ …, isMobile: true, hasTouch: true })`,

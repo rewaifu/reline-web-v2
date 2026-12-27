@@ -12,6 +12,7 @@ import type { StackNode } from "~/types/node";
 import { createNodesDispatch } from "~/context/reducer";
 import { pluginRuntime } from "~/lib/plugins/runtime";
 import { bindStore } from "~/context/store-bridge";
+import { persist } from "~/hooks/use-persist";
 import {
   AnalysisContext,
   NodesContext,
@@ -119,18 +120,7 @@ export const App: Component = () => {
   // persist the initial state. The write is debounced: serialisation subscribes
   // to every option leaf, so typing in a number field would otherwise block the
   // main thread once per keystroke.
-  let saveTimer: number | undefined;
-  effect(() => {
-    const json = JSON.stringify(nodes);
-    untrack(() => {
-      clearTimeout(saveTimer);
-      saveTimer = window.setTimeout(() => {
-        // a full or blocked storage keeps the app usable: the write is lost
-        storage.set(STORAGE_KEY, json);
-      }, 300);
-    });
-  });
-  onCleanup(() => clearTimeout(saveTimer));
+  persist(STORAGE_KEY, () => nodes);
 
   return (
     <NodesContext value={nodes}>

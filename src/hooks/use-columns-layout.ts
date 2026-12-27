@@ -1,4 +1,5 @@
-import { effect, onCleanup, signal } from "reze-js";
+import { signal } from "reze-js";
+import { persist } from "~/hooks/use-persist";
 import { storage } from "~/lib/storage";
 import {
   LAYOUT_STORAGE_KEY,
@@ -85,15 +86,7 @@ export const createColumnsLayout = () => {
 
   // Layout changes stream in per pointermove frame during a column drag —
   // a synchronous localStorage write per frame would stutter the gesture.
-  let saveTimer: number | undefined;
-  effect(() => {
-    const json = JSON.stringify(layout);
-    saveTimer = window.setTimeout(() => {
-      // storage full or unavailable — layout just won't persist
-      storage.set(LAYOUT_STORAGE_KEY, json);
-    }, 300);
-    onCleanup(() => clearTimeout(saveTimer));
-  });
+  persist(LAYOUT_STORAGE_KEY, () => layout);
 
   let active: ActiveResize | null = null;
 
