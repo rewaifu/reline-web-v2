@@ -506,6 +506,16 @@
   }
 }
 
+// Always as wide as its longer label: the row must not wrap, and move all that is
+// below it, when "Stop" becomes "Don't wait".
+.runStop::after {
+  content: attr(data-wide);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
 .runId {
   margin: 0;
   color: var(--color-text-muted);
@@ -646,6 +656,11 @@
   .presetTrigger {
     flex: 1 1 auto;
     width: auto;
+  }
+
+  // the three buttons fit in one row on a 390 px phone
+  .runControls {
+    column-gap: var(--space-1);
   }
 }
 

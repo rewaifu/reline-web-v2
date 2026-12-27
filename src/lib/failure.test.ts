@@ -76,6 +76,8 @@ describe("the advice", () => {
         dict.run.reconnectFailedHint,
         dict.run.noStopAckHint,
         dict.run.stopNotSentHint,
+        dict.run.stopLostHint,
+        dict.run.stopHeardHint,
       ].flatMap((text) => [...text.matchAll(quoted)].map(([, name]) => name));
       expect(named.length).toBeGreaterThan(10);
       expect(named.filter((name) => !labels.has(name))).toEqual([]);

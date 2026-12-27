@@ -50,6 +50,9 @@ const LOG_LINE_CLASS: Record<RunMessage["kind"], string> = {
  * by the module like the client: the tab may be closed and opened meanwhile. */
 let preparing = signal<AbortController | undefined>(undefined);
 
+/** Two presses closer than this are one: nobody has read the new label yet. */
+const SAME_PRESS_MS = 700;
+
 /** How a link state is drawn: the dot's colour says whether to wait, to act or
  * that all is well. */
 const linkTone = (state: LinkState): "ok" | "wait" | "bad" | "unsure" => {
@@ -177,7 +180,17 @@ export const RunTab: Component = () => {
     for (const text of skipped) run.report("warn", text);
   };
 
-  const stop = () => {
+  let lastPress = -Infinity;
+  const stop = (click: MouseEvent) => {
+    // The second half of a double click or a double tap on “Stop” is not a
+    // change of mind. By the clock: `detail` is always 1 in Safari on iOS. A
+    // press that is ignored counts too, or a series of them gets through.
+    const again = click.timeStamp - lastPress < SAME_PRESS_MS;
+    lastPress = click.timeStamp;
+    if (run.stopAsked()) {
+      if (!again) run.giveUp();
+      return;
+    }
     if (preparing === undefined) {
       run.stop();
       return;
@@ -212,6 +225,8 @@ export const RunTab: Component = () => {
   };
 
   const stageText = () => {
+    // the runner may still be working, or be out of reach: the click was heard
+    if (run.stopAsked()) return t("run.stopping");
     const current = run.progress();
     return current === undefined ? t("run.preparing") : describeStage(current);
   };
@@ -325,11 +340,16 @@ export const RunTab: Component = () => {
         </button>
         <button
           type="button"
-          class={styles.runBtn}
-          disabled={!taken() || phase() === "stopping"}
+          class={[styles.runBtn, styles.runStop]}
+          disabled={!taken()}
+          data-wide={t("panel.run.giveUp")}
+          // a held Enter presses over and over, at the pace set in the system
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && e.repeat) e.preventDefault();
+          }}
           onClick={stop}
         >
-          {t("panel.run.stop")}
+          {run.stopAsked() ? t("panel.run.giveUp") : t("panel.run.stop")}
         </button>
       </div>
       <Show when={analysis().diagnostics.length > 0}>
