@@ -81,7 +81,8 @@ const fetchModels = (): Promise<MdbModel[]> => {
   return inflight;
 };
 
-const isStale = (): boolean =>
+
+export const modelsStale = (): boolean =>
   loadedAt === undefined || Date.now() - loadedAt >= CACHE_TTL_MS;
 
 /** The model list. Served from memory; a copy past the TTL is served as it is
@@ -90,7 +91,7 @@ const isStale = (): boolean =>
 export const modelNames = (): Promise<MdbModel[]> => {
   if (models === undefined) return fetchModels();
   // the stale copy is good enough to answer with; a failed refresh changes nothing
-  if (isStale()) void fetchModels().catch(() => undefined);
+  if (modelsStale()) void fetchModels().catch(() => undefined);
   return Promise.resolve(models);
 };
 
@@ -123,7 +124,7 @@ export const seedModelNames = (): void => {
  * old. Never rejects — an import without links is better than no import. */
 export const preloadModelNames = async (): Promise<void> => {
   seedModelNames();
-  if (!isStale()) return;
+  if (!modelsStale()) return;
   try {
     await fetchModels();
   } catch {

@@ -1,14 +1,30 @@
-import { computed, effect, Show, signal, useContext } from "reze-js";
+import { computed, effect, onCleanup, Show, signal, useContext } from "reze-js";
 import { highlightJson } from "~/lib/highlight-json";
-import { AnalysisContext, NodesDispatchContext } from "~/context/contexts";
+import {
+  AnalysisContext,
+  NodesContext,
+  NodesDispatchContext,
+} from "~/context/contexts";
 import { NodesActionType } from "~/types/actions";
 import type { Component } from "~/types/component";
 import { allPresets, getPresetByName } from "~/lib/presets";
 import { copyText } from "~/lib/clipboard";
-import { stringToNodes } from "~/lib/config";
-import { errorText } from "~/lib/local-error";
-import { modelUrl, preloadModelNames } from "~/lib/model-db";
-import type { LegacyMigration } from "~/lib/convert";
+import { parseConfig } from "~/lib/config";
+import { errorText, LocalError } from "~/lib/local-error";
+import {
+  modelsStale,
+  modelUrl,
+  preloadModelNames,
+  resolveModelName,
+} from "~/lib/model-db";
+import {
+  convertToStack,
+  isLegacyConfig,
+  type LegacyMigration,
+} from "~/lib/convert";
+import { unlinkedModels } from "~/lib/convert/upscale";
+import { sanitizeNodes } from "~/lib/node-shape";
+import type { PureConfig, PureNode, StackNode } from "~/types/node";
 import { message, render as localText, t, type LocalText } from "~/lib/i18n";
 import { Icon, UiSelect } from "~/components/ui";
 import styles from "../config-panel.module.scss";
@@ -85,7 +101,7 @@ const legacyNotice = (
     if (urls.length > 0) {
       parts.push(t("panel.legacy.urls", { names: urls.join(", ") }));
     }
-    if (missing.length > 0) {
+    if (missing.length > 0 && !modelsStale()) {
       parts.push(t("panel.legacy.missing", { names: missing.join(", ") }));
     }
   }
@@ -100,23 +116,67 @@ const legacyNotice = (
   return message("panel.legacy.notice", { details: parts.join("; ") });
 };
 
+/** A config read against the model list as it is now, and the models of a
+ * legacy one that list gave no link for. */
+const readNodes = (config: PureConfig | PureNode[]) => {
+  const found: { migration?: LegacyMigration } = {};
+  const nodes = convertToStack(config, {
+    urlOf: modelUrl,
+    onLegacy: (m) => (found.migration = m),
+  });
+  const unlinked = unlinkedModels(
+    isLegacyConfig(config) ? sanitizeNodes(nodes) : [],
+  );
+  return { nodes, migration: found.migration, unlinked };
+};
+
+
+let waiting = signal(false);
+let status = signal<{ ok: boolean; parts: LocalText[] } | undefined>(undefined);
+let attempt = 0;
+
+const dropImport = () => {
+  attempt += 1;
+  waiting = false;
+};
+
+/** A `stackKey` with the model names the editor settles on: once the list is
+ * there it replaces a typed name by the nearest one, which is no edit. */
+const settledKey = async (key: string): Promise<string> => {
+  if (modelsStale()) return key;
+  const stack = JSON.parse(key) as Pick<StackNode, "options">[];
+  for (const { options } of stack)
+    if (options.is_own_model === false && typeof options.model === "string")
+      options.model = (await resolveModelName(options.model))?.name;
+  return JSON.stringify(stack);
+};
+
 export const CodeTab: Component = () => {
+  const nodes = useContext(NodesContext);
   const dispatch = useContext(NodesDispatchContext);
   // one-time snapshot: the select below reads allPresets() reactively
   let presetName = signal(allPresets()[0]?.name ?? "");
   let copied = signal(false);
   let editing = signal(false);
   let draft = signal("");
-  // parts, not a string: the line re-renders in the current language, and an
-  // import can produce two of them (what happened — what it rewrote)
-  let status = signal<{ ok: boolean; parts: LocalText[] } | undefined>(
-    undefined,
-  );
+  // the line is about the visit it appeared in, unless an import is still going
+  onCleanup(() => {
+    if (!waiting) status = undefined;
+  });
 
   // the app-wide analysis: the same text the run sends, and the report of a
   // node that could not be built — it must show next to the code too
   const analysis = useContext(AnalysisContext);
   const code = () => analysis().text;
+
+  const stackKey = () =>
+    JSON.stringify(
+      nodes.map((node) => ({
+        ...node,
+        collapsed: undefined,
+        options: { ...node.options, model_url: undefined },
+      })),
+    );
   const convertFailures = () =>
     analysis().diagnostics.filter(
       (d) => d.code === "node.convert" && d.severity === "error",
@@ -125,6 +185,7 @@ export const CodeTab: Component = () => {
   const applyPreset = (name: string) => {
     const preset = getPresetByName(name);
     if (!preset) return;
+    dropImport();
     presetName = name;
     dispatch({
       type: NodesActionType.IMPORT,
@@ -139,31 +200,60 @@ export const CodeTab: Component = () => {
   /** Parses and dispatches a config, migrating the pre-preprocess format on
    * the way: a legacy one names its models by path and keeps the download /
    * unarchive nodes inside the pipeline, so their links have to come from the
-   * model list — wait for it before parsing (instant while the
-   * localStorage copy is fresh, otherwise the runner is asked). */
+   * model list. Only a legacy config with a link still to find waits for that
+   * list, and only while there is no fresh one; it is converted again after. */
   const importConfig = async (
     read: () => string | Promise<string>,
     success: (migration: LegacyMigration | undefined) => LocalText[],
   ) => {
+    dropImport();
+    const mine = attempt;
     try {
       const text = await read();
-      await preloadModelNames();
-      let migration: LegacyMigration | undefined;
-      const parsed = stringToNodes(text, {
-        urlOf: modelUrl,
-        onLegacy: (m) => {
-          migration = m;
-        },
-      });
-      dispatch({ type: NodesActionType.IMPORT, payload: parsed });
+      if (mine !== attempt) return;
+      const config = parseConfig(text);
+      let imported = readNodes(config);
+      const lacksLink =
+        imported.unlinked.downloaded.length + imported.unlinked.mounted.length >
+        0;
+      if (lacksLink && modelsStale()) {
+        const before = stackKey();
+        status = undefined;
+        waiting = true;
+        await preloadModelNames();
+        const [was, is] = [
+          await settledKey(before),
+          await settledKey(stackKey()),
+        ];
+        if (mine !== attempt) return;
+        waiting = false;
+        if (is !== was)
+          throw new LocalError(message("panel.legacy.stackChanged"));
+        imported = readNodes(config);
+      }
+      dispatch({ type: NodesActionType.IMPORT, payload: imported.nodes });
       editing = false;
-      status = { ok: true, parts: success(migration) };
+      const parts = success(imported.migration);
+      if (modelsStale()) {
+        const { downloaded, mounted } = imported.unlinked;
+        if (downloaded.length > 0)
+          parts.push(
+            message("panel.legacy.linkAtRun", { names: downloaded.join(", ") }),
+          );
+        if (mounted.length > 0)
+          parts.push(
+            message("panel.legacy.noList", { names: mounted.join(", ") }),
+          );
+      }
+      status = { ok: true, parts };
     } catch (error) {
+      if (mine !== attempt) return;
       status = { ok: false, parts: [errorText(error)] };
     }
   };
 
   const startEdit = () => {
+    dropImport();
     draft = code();
     status = undefined;
     editing = true;
@@ -248,7 +338,10 @@ export const CodeTab: Component = () => {
                   class={styles.action}
                   aria-label={t("panel.code.cancel")}
                   title={t("panel.code.cancel")}
-                  onClick={() => (editing = false)}
+                  onClick={() => {
+                    dropImport();
+                    editing = false;
+                  }}
                 >
                   <Icon name="x" size={16} />
                 </button>
@@ -315,7 +408,13 @@ export const CodeTab: Component = () => {
         }
       >
         <div class={styles.codeShell}>
-          <CodeEditor value={draft} onInput={(v) => (draft = v)} />
+          <CodeEditor
+            value={draft}
+            onInput={(v) => {
+              dropImport();
+              draft = v;
+            }}
+          />
         </div>
       </Show>
       <Show when={convertFailures().length > 0}>
@@ -325,6 +424,11 @@ export const CodeTab: Component = () => {
               .map((d) => localText(d.message))
               .join("; "),
           })}
+        </p>
+      </Show>
+      <Show when={waiting}>
+        <p class={styles.status} attr:role="status">
+          {t("panel.legacy.waiting")}
         </p>
       </Show>
       <Show when={status}>

@@ -157,6 +157,7 @@ const importContext = (
   preprocess: readonly PureNode[] | undefined,
   postprocess: readonly PureNode[] | undefined,
   options: StackImportOptions,
+  legacy: boolean,
 ): StackImportContext => {
   const downloadedModels = new Map<string, string | undefined>();
   const unarchivedPaths = new Set<string>();
@@ -224,6 +225,7 @@ const importContext = (
     cleanedPaths,
     postprocessByParent,
     helpers,
+    legacy,
     urlOf,
     migration,
   };
@@ -288,25 +290,32 @@ const convertPureList = (
   return ensureUids(result as StackNode[]);
 };
 
+
+export const isLegacyConfig = (pure: PureConfig | PureNode[]): boolean =>
+  Array.isArray(pure) ||
+  (pure.nodes ?? []).some((node) => DISSOLVED.has(node.type));
+
 export const convertToStack = (
   pure: PureConfig | PureNode[],
   options: StackImportOptions = {},
 ): StackNode[] => {
   // a top-level array is the pre-preprocess format: its download/unarchive
   // nodes live in the pipeline instead of a `preprocess` section
-  const legacy = Array.isArray(pure);
-  const nodes = legacy ? pure : (pure.nodes ?? []);
+  const flat = Array.isArray(pure);
+  const nodes = flat ? pure : (pure.nodes ?? []);
+  const legacy = isLegacyConfig(pure);
   const ctx = importContext(
     nodes,
-    legacy ? undefined : pure.preprocess,
-    legacy ? undefined : (pure.postprocess ?? []),
+    flat ? undefined : pure.preprocess,
+    flat ? undefined : (pure.postprocess ?? []),
     options,
+    legacy,
   );
   // a helper that is switched off belongs to a node that is: a writer that runs
   // must not take over the cleaning of its neighbour with the same folder
   const running = (list: readonly PureNode[] | undefined) =>
     list?.filter((helper) => helper.meta?.disabled !== true);
-  const runningCtx: StackImportContext = legacy
+  const runningCtx: StackImportContext = flat
     ? ctx
     : {
         ...importContext(
@@ -314,6 +323,7 @@ export const convertToStack = (
           running(pure.preprocess),
           running(pure.postprocess),
           options,
+          legacy,
         ),
         migration: ctx.migration,
       };

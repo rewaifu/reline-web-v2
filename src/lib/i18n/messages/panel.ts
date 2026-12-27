@@ -80,6 +80,14 @@ export const ru = {
       urls: "ссылки из базы: {names}",
       missing: "ссылка не найдена: {names}",
       unarchives: "распаковка: {names}",
+      waiting:
+        "Конфиг старого формата: загрузка списка моделей с раннера, чтобы найти ссылки…",
+      linkAtRun:
+        "раннер не прислал список моделей, ссылку поищу при запуске: {names}",
+      noList:
+        "раннер не прислал список моделей, поэтому модель осталась путём: {names}. Когда он ответит, импортируйте исходный конфиг ещё раз",
+      stackChanged:
+        "Конфиг не применён: пока он ждал раннер, ноды изменились. Импортируйте его ещё раз",
     },
     run: {
       address: "Адрес запуска",
@@ -174,6 +182,14 @@ export const en: typeof ru = {
       urls: "links from the database: {names}",
       missing: "no link found: {names}",
       unarchives: "unarchive: {names}",
+      waiting:
+        "Legacy config: waiting for the runner's model list to find the links…",
+      linkAtRun:
+        "the runner did not send the model list, the link will be looked up at the start of a run: {names}",
+      noList:
+        "the runner did not send the model list, so the model is still a path: {names}. Import the original config again once it answers",
+      stackChanged:
+        "The config was not applied: the nodes changed while it waited for the runner. Import it again",
     },
     run: {
       address: "Run address",

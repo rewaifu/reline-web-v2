@@ -219,6 +219,23 @@ describe("sanitizeNode resize modes", () => {
   });
 });
 
+describe("sanitizeNode upscale link", () => {
+  const linkOf = (options: Record<string, unknown>) =>
+    sanitizeNode({ type: "upscale", options })?.options.model_url;
+  const { model, model_url } = defaultOptions("upscale")!;
+
+  it("does not lend the default model's link to another model", () => {
+    expect(linkOf({ model: "other", is_own_model: false })).toBeUndefined();
+  });
+
+  it("keeps a link of the node's own, and the default model's", () => {
+    expect(linkOf({ model: "other", model_url: "https://x/other" })).toBe(
+      "https://x/other",
+    );
+    expect(linkOf({ model })).toBe(model_url);
+  });
+});
+
 describe("sanitizeNodes", () => {
   it("keeps the order and drops garbage", () => {
     const nodes = sanitizeNodes([

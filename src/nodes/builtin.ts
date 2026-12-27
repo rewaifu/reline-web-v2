@@ -75,6 +75,19 @@ const prepareUpscale: PrepareRun = async (node) => {
   return { model: hit.name, model_url: hit.url };
 };
 
+const DEFAULT_MODEL = {
+  model: "4x_dwtp_ds_moesr_v2",
+  model_url: "https://bucket.yor.ovh/torch_models/4x_dwtp_ds_moesr_v2.tar.xz",
+};
+
+const normalizeUpscale: NodeDef["normalize"] = (options) => {
+  if (
+    options.model !== DEFAULT_MODEL.model &&
+    options.model_url === DEFAULT_MODEL.model_url
+  )
+    delete options.model_url;
+};
+
 /** Resize defaults carry `width` (the BY_WIDTH mode's value). A stored
  * BY_HEIGHT node persists without `width` (undefined is dropped by JSON), so a
  * plain merge resurrects the default width next to the height — and the backend
@@ -143,9 +156,7 @@ const BUILTINS: NodeDef[] = [
     label: "node.upscale",
     schema: UpscaleOptionsSchema,
     defaults: () => ({
-      model: "4x_dwtp_ds_moesr_v2",
-      model_url:
-        "https://bucket.yor.ovh/torch_models/4x_dwtp_ds_moesr_v2.tar.xz",
+      ...DEFAULT_MODEL,
       is_own_model: false,
       dtype: DType.F32,
       tiler: TilerType.EXACT,
@@ -154,6 +165,7 @@ const BUILTINS: NodeDef[] = [
     }),
     toPure: convertUpscaleToPure,
     fromPure: convertUpscaleToStack,
+    normalize: normalizeUpscale,
     validate: upscaleRules,
     prepare: prepareUpscale,
   },

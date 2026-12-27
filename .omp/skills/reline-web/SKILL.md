@@ -566,12 +566,15 @@ A top-level **array** (instead of `{nodes, preprocess}`) is the old shape: `down
   `unarchive{path: <dir>}` becomes the reader's `unarchive: true` flag and its `.zip` archive on
   the way out; a legacy `download{name}` makes the upscale an mdb model.
 - The download link is looked up by name through `StackImportOptions.urlOf` — pass
-  `modelUrl` from `model-db.ts`. `convertToStack`/`stringToNodes` take `{urlOf, onLegacy}`; the
-  Code tab awaits `preloadModelNames()` before parsing (instant when warm) and renders
-  `LegacyMigration` as the status notice.
-- **Oldness check** = the produced `LegacyMigration` has any non-empty list. A current config
-  yields `undefined` → no notice (verified in the browser: re-importing the app's own export
-  says just «Конфиг применён»).
+  `modelUrl` from `model-db.ts`. `convertToStack`/`stringToNodes` take `{urlOf, onLegacy}`.
+  The Code tab parses first; only a legacy config (`isLegacyConfig`) whose nodes still lack a link (`unlinkedModels`),
+  with no fresh list (`modelsStale()`), waits for `preloadModelNames()`, says so, and is converted again. A current
+  config never waits.
+  `LegacyMigration` is rendered as the status notice.
+- **Oldness check** = `isLegacyConfig`: a bare list, or helpers still among the nodes. Only there is a
+  `/content/models/…` path looked up in the model list; in a current config it is an own model, so the result
+  never depends on whether the list is loaded. The notice needs a `LegacyMigration` with a non-empty list
+  (re-importing the app's own export says just «Конфиг применён»).
 - Don't invent models: a bare name with no download entry stays `is_own_model: true`, and a
   legacy path the database does not know keeps its path and stays an own model (nothing is
   rewritten, so nothing is reported).
