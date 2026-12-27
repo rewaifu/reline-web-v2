@@ -8,6 +8,7 @@ import {
 } from "~/lib/failure";
 import { message, raw, type LocalText } from "~/lib/i18n";
 import { storage } from "~/lib/storage";
+import { newUid } from "~/lib/uid";
 import type { PureConfig } from "~/types/node";
 import { STOP_WATCHDOG_MS } from "~/lib/ws/protocol";
 import {
@@ -302,6 +303,10 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
   /** How many times this run's `start` went out: once more after every drop
    * that came before `accepted`. */
   let startsSent = 0;
+  /** The number this run was asked for with. A repeated `start` carries the same
+   * one, and a runner that has seen it answers for that run instead of doing the
+   * work twice. An older runner gives a number of its own in `accepted`. */
+  let startId = "";
   /** The runner has confirmed, on this socket, that it follows a run for us.
    * Until then an `error` is a refusal: no `done` will come after it. */
   let following = false;
@@ -371,8 +376,9 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     over = false,
   ) => {
     const { text } = trouble;
-    leftBehind =
-      over || runId === undefined ? undefined : { id: runId, url: runUrl };
+    // a `start` that got no answer may have been taken up under our number
+    const id = runId ?? (startsSent > 0 ? startId : undefined);
+    leftBehind = over || id === undefined ? undefined : { id, url: runUrl };
     watching = false;
     // a retry in flight (or a socket callback on its way) must not resurrect
     // the run we are closing here
@@ -512,9 +518,9 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
   };
 
   /** Dial the server and ask where the run stands. The job survives a dead
-   * socket on the server (WS_API.md), so a reconnect is `status` → `attach`,
-   * never a second `start`: repeating the config would write the outputs
-   * twice and earn `worker busy` anyway.
+   * socket on the server (WS_API.md), so a reconnect is `status` → `attach`.
+   * Only a `start` that got no answer goes out again, and under the same number:
+   * the runner may have taken the run up, and must not do it twice.
    *
    * Bounded by time, not by a count: a followed run is waited for ten minutes,
    * a dial that never reached the runner thirty seconds. Then the run ends with
@@ -548,7 +554,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
   const hello = () => {
     if (watchMode === "start") {
       startsSent += 1;
-      send("start", { pipeline: runPipeline });
+      send("start", { pipeline: runPipeline, run_id: startId });
       return;
     }
     const id = runId;
@@ -571,6 +577,9 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
       }
       case "status": {
         const named = readText(d.run_id);
+        // found here: if this runner forgets the run later, it was restarted, and
+        // what it is doing then is not our run
+        moved = false;
         if (named !== undefined) rememberRun(named);
         if (readText(d.status) === "idle") {
           finish({ kind: "info", text: "run.nothingToRecover" }, true);
@@ -605,14 +614,25 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
       case "error": {
         const failure = refusalOf(d);
         const busyWith = readText(d.run_id);
+        // An older runner cannot know the number our `start` went out with, and is
+        // asked about any run, as one at a new address is. A newer one answers for
+        // the number itself (`own`): what it is doing is not our run.
+        if (
+          failure?.code === "unknown_run" &&
+          runId === startId &&
+          d.own !== false
+        )
+          moved = true;
         // The gate is busy with a run. After a `start` that got no answer (the
         // socket dropped first) that run is ours: attach instead of arguing.
         // On the first `start` it is somebody else's, and taking it for our own
         // would show a stranger's progress — and put it under our Stop button.
+        // A runner that knows our run by its number says so itself (`own`).
         if (
           failure?.code === "busy" &&
           busyWith !== undefined &&
-          startsSent > 1
+          startsSent > 1 &&
+          d.own !== false
         ) {
           rememberRun(busyWith);
           runPipeline = undefined;
@@ -753,8 +773,12 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     runPipeline = pipeline;
     rememberRun(undefined);
     leftBehind = undefined;
+    moved = false;
     record = { url, config: pipeline };
     startsSent = 0;
+    // as long as the runner's own numbers: the panel shows it
+    startId = newUid().slice(-12);
+    sent = { id: startId, config: pipeline };
     watching = true;
     attempt = 0;
     droppedAt = undefined;
