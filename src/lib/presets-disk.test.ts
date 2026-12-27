@@ -28,6 +28,7 @@ const runner = vi.hoisted(() => ({
   down: false,
   /** The code a delete is refused with. */
   refusal: undefined as string | undefined,
+  beforeReply: undefined as ((call: string) => void) | undefined,
   files: new Map<string, string>(),
   calls: [] as string[],
 }));
@@ -46,9 +47,10 @@ vi.mock("~/lib/ws", () => {
     WsRequestError,
     wsHub: {
       call: async (name: string, data: Record<string, unknown>) => {
-        runner.calls.push(
-          name === "config_list" ? name : `${name} ${String(data.name)}`,
-        );
+        const call =
+          name === "config_list" ? name : `${name} ${String(data.name)}`;
+        runner.calls.push(call);
+        runner.beforeReply?.(call);
         if (runner.down) throw new WsRequestError("closed", name);
         const file = String(data.name);
         switch (name) {
@@ -97,6 +99,7 @@ beforeEach(() => {
   runner.enabled = true;
   runner.down = false;
   runner.refusal = undefined;
+  runner.beforeReply = undefined;
   runner.files = new Map();
   runner.calls = [];
   vi.stubGlobal("localStorage", new MemoryStorage());
@@ -293,4 +296,56 @@ describe("saving and deleting after a sync", () => {
     p.deletePreset("default");
     expect(runner.calls).toEqual([]);
   });
+});
+
+describe("saving and deleting during a sync", () => {
+  const syncAndMeanwhile = async (
+    call: string,
+    act: (p: Awaited<ReturnType<typeof fresh>>) => void,
+  ) => {
+    runner.files.set("user-1.json", fileOf("user-1"));
+    localStorage.setItem("reline-web:presets", `[${fileOf("user-2")}]`);
+    const p = await fresh();
+    runner.beforeReply = (current) => {
+      if (current !== call) return;
+      runner.beforeReply = undefined;
+      act(p);
+    };
+    await p.syncPresets();
+    return p;
+  };
+
+  it.each([
+    ["user-1", "config_list", "user-2"],
+    ["user-1", "config_read user-1.json", "user-2"],
+    ["user-1", "config_write user-2.json", "user-2"],
+    ["user-2", "config_write user-2.json", "user-1"],
+  ])("%s deleted during %s does not come back", async (gone, call, left) => {
+    const p = await syncAndMeanwhile(call, (presets) =>
+      presets.deletePreset(gone),
+    );
+    expect(p.presetsDisk()).toBe("synced");
+    expect([...runner.files.keys()]).toEqual([`${left}.json`]);
+
+    await p.syncPresets();
+    expect(names(p.allPresets())).toContain(left);
+    expect(names(p.allPresets())).not.toContain(gone);
+  });
+
+  it("a preset saved meanwhile reaches the disk too", async () => {
+    let saved = "";
+    await syncAndMeanwhile("config_write user-2.json", (presets) => {
+      saved = presets.saveUserPreset("Meanwhile", [node()]).id;
+    });
+    expect([...runner.files.keys()]).toContain(`${saved}.json`);
+  });
+});
+
+it("a deleted preset is removed from the disk even if its file cannot be read", async () => {
+  localStorage.setItem("reline-web:presets:deleted", '["user-1"]');
+  runner.files.set("user-1.json", "{ not json");
+  const p = await fresh();
+  await p.syncPresets();
+  expect(runner.files.size).toBe(0);
+  expect(localStorage.getItem("reline-web:presets:deleted")).toBeNull();
 });

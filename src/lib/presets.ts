@@ -218,12 +218,12 @@ export const syncPresets = async (): Promise<void> => {
             !onDisk.has(preset.id) && !occupied.has(`${preset.id}.json`),
         )
         .map(writeDiskPreset),
-      ...[...deleted]
-        .filter((id) => onDisk.has(id))
-        .map((id) => deleteDiskPreset(id)),
+      ...[...deleted].map((id) => deleteDiskPreset(id)),
     ]);
-    writeDeleted([]);
+    writeDeleted(readDeleted().filter((id) => !deleted.has(id)));
     disk = "synced";
+    const changedMeanwhile = userPresets !== merged;
+    if (changedMeanwhile) await syncPresets();
   } catch (error) {
     diskFailed(error);
   }
