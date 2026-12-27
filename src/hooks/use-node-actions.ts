@@ -1,23 +1,29 @@
 import { useContext } from "reze-js";
 import { NodesContext, NodesDispatchContext } from "~/context/contexts";
 import { createNode } from "~/lib/nodes";
+import { placeFor } from "~/lib/pipeline/order";
 import { NodesActionType } from "~/types/actions";
 import type { NodeType } from "~/types/enums";
 import type { StackNode } from "~/types/node";
 
 /**
- * Appends a node of the given type to the stack and selects it.
+ * Adds a node of the given type to the stack and selects it.
  * Shared by the left panel and the phone stack panel: a phone hides the node
  * list, so the stack itself has to be able to grow. Takes the wire type, not
  * the displayed name: identity must never come from text the language
  * switcher rewrites.
  */
 export const useAddNode = (onSelect: (uid: string) => void) => {
+  const nodes = useContext(NodesContext);
   const dispatch = useContext(NodesDispatchContext);
   return (type: NodeType) => {
     const node = createNode(type, false);
     if (node === undefined) return;
-    dispatch({ type: NodesActionType.ADD, payload: node });
+    dispatch({
+      type: NodesActionType.ADD,
+      payload: node,
+      index: placeFor(type, nodes),
+    });
     onSelect(node.uid);
   };
 };

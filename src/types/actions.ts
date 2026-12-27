@@ -14,6 +14,7 @@ export enum NodesActionType {
 interface AddNodeActionType {
   type: NodesActionType.ADD;
   payload: StackNode;
+  index?: number;
 }
 
 interface DeleteNodeActionType {

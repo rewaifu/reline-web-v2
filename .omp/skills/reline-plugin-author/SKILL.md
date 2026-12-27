@@ -110,7 +110,7 @@ check, upload, download, copy, swap, search, refresh, play, stop, arrow-up, arro
 **`pipeline`** — `use(stage, fn, { id?, before?, after?, timeoutMs? })`, `failures()`.
 
 **`store`** — `nodes()` (live reactive stack), `dispatch(action)`, `action(type, reducer)` (type `<id>:<name>`),
-`observe(listener)`. Built-in actions (type strings): `ADD {payload: StackNode}`, `DELETE {payload: uid}`,
+`observe(listener)`. Built-in actions (type strings): `ADD {payload: StackNode, index?}`, `DELETE {payload: uid}`,
 `CHANGE {payload: { uid, options?: Partial, name?, enabled?, collapsed?, ext? }}`, `MOVE {from, to}`, `IMPORT
 {payload: StackNode[]}`, `SWAP {uid, nodeType}`, `NORMALIZE {payload: type}`. Per-plugin node data: `CHANGE` with
 `ext: { "<your id>": … }` (merged by key; exported as `meta.ext`).

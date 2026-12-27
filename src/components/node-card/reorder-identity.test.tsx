@@ -66,8 +66,9 @@ describe("stack identity", () => {
     const before = cards();
     const added = createNode(NodeType.LEVEL, false);
     if (added === undefined) throw new Error("no level node");
-    dispatch({ type: NodesActionType.ADD, payload: added });
+    dispatch({ type: NodesActionType.ADD, payload: added, index: 1 });
     tick();
+    expect(cards()[1].dataset.nodeId).toBe(added.uid);
     before.forEach((card) => expect(cards()).toContain(card));
     dispatch({
       type: NodesActionType.DELETE,

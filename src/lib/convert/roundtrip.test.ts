@@ -225,6 +225,29 @@ describe("preprocess generation from parent nodes", () => {
     expect(marks(true)).toEqual([undefined, undefined]);
   });
 
+  it("a hole in a plugin's list does not go out", () => {
+    onTestFinished(
+      nodeRegistry.define({
+        type: "acme.holes",
+        label: raw("Holes"),
+        defaults: () => ({}),
+        toPure: () => [undefined, { type: "acme.work", options: {} }] as never,
+      }),
+    );
+    for (const enabled of [true, false])
+      expect(
+        convertToPure([
+          {
+            uid: "h1",
+            type: "acme.holes",
+            options: {},
+            collapsed: false,
+            enabled,
+          },
+        ]).nodes,
+      ).toHaveLength(1);
+  });
+
   it("writer psd block becomes a postprocess entry with the owner uid", () => {
     const pure = convertToPure([
       {

@@ -63,6 +63,7 @@ const switchedOff = (entry: PureNode): PureNode => ({
 export const convertToPure = (
   nodes: readonly StackNode[],
   onIssue?: (issue: ConvertIssue) => void,
+  owners = new Map<PureNode, string>(),
 ): PureConfig => {
   const config: PureNode[] = [];
   const preprocess: PureNode[] = [];
@@ -88,7 +89,10 @@ export const convertToPure = (
     }
     // a plugin may reshape what this node produced (the failed node's
     // passthrough included — it is still what goes out)
-    converted = pipeline.apply("toPure.node", converted, node);
+    converted = pipeline
+      .apply("toPure.node", converted, node)
+      .filter(Boolean)
+      .map((entry) => ({ ...entry }));
     // keep UI-only state on the head pure node of the group (API ignores it)
     if (converted[0]) {
       const meta: PureNode["meta"] = {};
@@ -105,6 +109,7 @@ export const convertToPure = (
       own.preprocess = own.preprocess.map(switchedOff);
       own.postprocess = own.postprocess.map(switchedOff);
     }
+    if (converted[0]) owners.set(converted[0], node.uid);
     config.push(...converted);
     preprocess.push(...own.preprocess);
     postprocess.push(...own.postprocess);
@@ -119,10 +124,15 @@ export const convertToPure = (
 /** `convertToPure` that reports instead of throwing. */
 export const exportConfig = (
   nodes: readonly StackNode[],
-): { config: PureConfig; issues: ConvertIssue[] } => {
+): {
+  config: PureConfig;
+  issues: ConvertIssue[];
+  owners: ReadonlyMap<PureNode, string>;
+} => {
   const issues: ConvertIssue[] = [];
-  const config = convertToPure(nodes, (issue) => issues.push(issue));
-  return { config, issues };
+  const owners = new Map<PureNode, string>();
+  const config = convertToPure(nodes, (issue) => issues.push(issue), owners);
+  return { config, issues, owners };
 };
 
 /**

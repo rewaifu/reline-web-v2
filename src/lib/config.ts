@@ -13,6 +13,7 @@ import {
 import { message } from "~/lib/i18n";
 import { errorText, LocalError } from "~/lib/local-error";
 import { pipeline } from "~/lib/pipeline/hooks";
+import { orderRules } from "~/lib/pipeline/order";
 import { validateNodes } from "~/lib/pipeline/validate";
 import type { Diagnostic } from "~/lib/pipeline/types";
 
@@ -105,7 +106,7 @@ export interface Analysis {
  * UI calls this inside a memo, where an exception halts Solid's reactive
  * system. */
 export const analyze = (nodes: readonly StackNode[]): Analysis => {
-  const { config, issues } = exportConfig(nodes);
+  const { config, issues, owners } = exportConfig(nodes);
   const found = validateNodes(nodes);
   // a node the schema already flagged would be reported twice: its converter
   // fails on the very same value
@@ -131,6 +132,8 @@ export const analyze = (nodes: readonly StackNode[]): Analysis => {
   ];
   let text = "";
   try {
+    // guarded as well: a hook may leave anything in a config it edits in place
+    diagnostics.push(...orderRules(config, owners));
     text = serializeConfig(config);
   } catch (error) {
     diagnostics.push({

@@ -16,9 +16,9 @@ const codes = (nodes: readonly StackNode[]) =>
 describe("built-in rules", () => {
   it("the starter stack and every stock preset are clean", () => {
     // a rule that flags the app's own defaults would block every first run
-    expect(validateNodes(createDefaultNodes())).toEqual([]);
+    expect(analyze(createDefaultNodes()).diagnostics).toEqual([]);
     for (const preset of CONFIG_PRESETS)
-      expect(validateNodes(preset.nodes), preset.id).toEqual([]);
+      expect(analyze(preset.nodes).diagnostics, preset.id).toEqual([]);
   });
 
   it("every built-in default passes its own schema", () => {

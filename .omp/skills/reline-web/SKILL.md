@@ -106,6 +106,12 @@ A node the schema already flags is not reported again as `node.convert`. The sta
 stock preset must stay free of findings (`validate.test.ts` — it caught `sharp.diapason_*` being
 `min 0` while the form and the default use `-1`).
 
+The runner works from a reader to the first writer below it and skips the rest without a word. `pipeline/order.ts`
+marks the skipped nodes and gives "+" the place where a new node runs (an `ADD` without `index` appends). The marks
+are judged on the finished config, not on the stack: only there is a plugin's reader a `folder_reader`. `owners` of
+`exportConfig` lead from an entry back to its node; an entry that a hook put in place of another has no owner and
+gets no mark.
+
 ## Plugins (`src/lib/plugins`, `sdk/`; author-facing docs: `docs/PLUGINS.en.md` / `docs/PLUGINS.ru.md`; the AI skill for writing plugins is `reline-plugin-author`)
 
 A plugin = ES module + `plugin.json` (id, caps, `integrity` sha384, `sandbox`). Installed **by link to the
