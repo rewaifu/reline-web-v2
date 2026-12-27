@@ -4,6 +4,7 @@ import { FilterType, ResizeType } from "~/types/enums";
 export interface PureResizeOptions {
   width?: number;
   height?: number;
+  /** A share of the source size, not percents: 0.5 halves both sides. */
   percent?: number;
   filter: FilterType;
   spread: boolean;
@@ -21,6 +22,13 @@ export const resizeOptionsSchema = v.object({
 });
 
 export type ResizeNodeOptions = v.InferOutput<typeof resizeOptionsSchema>;
+
+/** A stored `percent` as the share it has to be. The form shows percents and used
+ * to store them as they were, while the runner multiplies by the number: 50 made
+ * a picture fifty times larger instead of half as large. Nobody enlarges a page
+ * more than tenfold, so a number like that is a percent. */
+export const percentToShare = (stored: number): number =>
+  stored > 10 ? stored / 100 : stored;
 
 export type ResizeSizeParam = "width" | "height" | "percent";
 

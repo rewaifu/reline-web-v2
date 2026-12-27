@@ -1,5 +1,6 @@
 import type { StackNode } from "~/types/node";
 import { Show } from "reze-js";
+import * as v from "valibot";
 import type { Component } from "~/types/component";
 import { FilterType, ResizeType } from "~/types/enums";
 import {
@@ -10,7 +11,10 @@ import {
   ComboboxRow,
 } from "./shared";
 import type { ResizeNodeOptions, ResizeSizeParam } from "~/types/options";
-import { RESIZE_MODE_PARAMS as MODE_PARAMS } from "~/types/options/resize";
+import {
+  percentToShare,
+  RESIZE_MODE_PARAMS as MODE_PARAMS,
+} from "~/types/options/resize";
 import { t } from "~/lib/i18n";
 import { storage } from "~/lib/storage";
 import styles from "./forms.module.scss";
@@ -19,21 +23,30 @@ type FormProps = { node: StackNode };
 
 const STASH_KEY = "reline-web:resize-stash";
 
-const readStash = (): Partial<Record<ResizeSizeParam, number>> => {
-  const stored = storage.getJson(STASH_KEY);
-  return typeof stored === "object" && stored !== null && !Array.isArray(stored)
-    ? (stored as Partial<Record<ResizeSizeParam, number>>)
-    : {};
-};
+/** What each mode was last set to. The percent is a slider, and a slider cannot
+ * look empty: it starts at a half. */
+const Stash = v.fallback(
+  v.object({
+    width: v.optional(v.number()),
+    height: v.optional(v.number()),
+    percent: v.optional(v.pipe(v.number(), v.transform(percentToShare)), 0.5),
+  }),
+  { percent: 0.5 },
+);
 
 export const ResizeForm: Component<FormProps> = (props) => {
   const form = useNodeForm(() => props.node);
   const options = () => form.options() as ResizeNodeOptions;
   const type = () => options().resize_type;
+  const percent = () => {
+    const share = options().percent;
+    // rounded: 0.29 * 100 is 28.999999999999996
+    return share === undefined ? undefined : Math.round(share * 10_000) / 100;
+  };
 
   const changeType = (next: ResizeType) => {
     const current = options();
-    const stash = readStash();
+    const stash = v.parse(Stash, storage.getJson(STASH_KEY));
     for (const key of ["width", "height", "percent"] as const) {
       const value = current[key];
       if (value !== undefined) stash[key] = value;
@@ -101,10 +114,10 @@ export const ResizeForm: Component<FormProps> = (props) => {
       <Show when={type() === ResizeType.PERCENT}>
         <SliderRow
           label={t("form.resize.percent")}
-          value={options().percent}
-          min={0}
+          value={percent()}
+          min={1}
           max={100}
-          onInput={(percent) => form.set({ percent })}
+          onInput={(shown) => form.set({ percent: shown / 100 })}
         />
       </Show>
       <ComboboxRow

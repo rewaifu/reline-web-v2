@@ -49,7 +49,7 @@ import {
   sharpNodeOptionsSchema,
   UpscaleOptionsSchema,
 } from "~/types/options";
-import { RESIZE_MODE_PARAMS } from "~/types/options/resize";
+import { percentToShare, RESIZE_MODE_PARAMS } from "~/types/options/resize";
 import type { ResizeNodeOptions } from "~/types/options";
 
 /**
@@ -81,6 +81,8 @@ const normalizeResize: NodeDef["normalize"] = (options) => {
     owned[key] = true;
   for (const key of ["width", "height", "percent"] as const)
     if (!owned[key]) delete resize[key];
+  if (typeof resize.percent === "number")
+    resize.percent = percentToShare(resize.percent);
 };
 
 /** Old writer stores predate the flags: a missing clean_before is off, and a

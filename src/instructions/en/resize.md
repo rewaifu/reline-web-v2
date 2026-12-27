@@ -9,7 +9,8 @@ Resizes an image to a given width, height or proportionally.
   - `height` — opens the height: resize to it proportionally.
   - `absolute` — opens both: width and height are set independently, proportions
     are not kept.
-  - `percent` — opens the percent: resize by that share, proportionally.
+  - `percent` — opens the percent: the size in percent of the source, 50 halves
+    both sides. In the config it is a share: `0.5`.
 - **Filter** (typed input, combobox). A name is a base filter plus an optional
   prefix; the number in it is the window size — bigger means softer and slower.
   - `i*` (`ilinear`, `ilanczos`, …) — interpolation: very rough, strongly prone to

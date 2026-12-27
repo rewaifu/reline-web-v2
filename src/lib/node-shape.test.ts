@@ -202,6 +202,21 @@ describe("sanitizeNode resize modes", () => {
     expect(width?.options).toMatchObject({ width: 2000 });
     expect(width?.options).not.toHaveProperty("height");
   });
+
+  it.each([
+    // stored by the form while it wrote percents
+    [50, 0.5],
+    [100, 1],
+    // a share, typed into a config by hand or stored since
+    [0.5, 0.5],
+    [2, 2],
+  ])("reads a stored percent of %d as the share %d", (percent, share) => {
+    const node = sanitizeNode({
+      type: "resize",
+      options: { resize_type: "percent", percent },
+    });
+    expect(node?.options).toMatchObject({ percent: share });
+  });
 });
 
 describe("sanitizeNodes", () => {
