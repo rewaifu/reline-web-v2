@@ -387,6 +387,8 @@ export const PathRow: Component<PathRowProps> = (props) => {
   const id = createUniqueId();
   const listId = createUniqueId();
   let entries = signal<string[]>([]);
+  let allNames: string[] = [];
+  let lastSource: PathRowProps["source"];
   let dirs = signal<ReadonlySet<string>>(new Set());
   let open = signal(false);
   let active = signal(0);
@@ -399,6 +401,7 @@ export const PathRow: Component<PathRowProps> = (props) => {
   // across the debounce boundary, mdb + ls interleaved) must never overwrite
   // the results of a newer query
   let seq = 0;
+  let dismissed = false;
   // element refs are read from event handlers and async continuations only
   let inputEl: HTMLInputElement | undefined;
   let listEl: HTMLUListElement | undefined;
@@ -409,13 +412,40 @@ export const PathRow: Component<PathRowProps> = (props) => {
    * answer go too — the arrows would pick from a folder that is not on screen. */
   const failed = (error: unknown) => {
     entries = [];
+    allNames = [];
     open = false;
     if (document.activeElement === inputEl) problem = errorText(error);
+  };
+
+  const dismiss = () => {
+    clearTimeout(timer);
+    seq++;
+    dismissed = true;
+    open = false;
+  };
+
+  /** The list is of another folder: picking from it would give `raws/raws/`. */
+  const staleList = () =>
+    dirOf(props.value) !== lastDir || props.source !== lastSource;
+
+  const show = (rows: string[]) => {
+    active = active > 0 ? Math.max(0, rows.indexOf(entries[active])) : 0;
+    entries = rows;
+  };
+
+  const narrow = (value: string) => {
+    const typed = value.slice(dirOf(value).length);
+    const fit = staleList()
+      ? []
+      : allNames.filter((n) => n.startsWith(typed)).slice(0, 8);
+    if (fit.length > 0) show(fit);
+    else active = -1;
   };
 
   const lookup = (value: string) => {
     clearTimeout(timer);
     const mine = ++seq;
+    dismissed = false;
     // capture the props the async continuation needs before it runs
     const source = props.source;
     const query = () => {
@@ -430,6 +460,9 @@ export const PathRow: Component<PathRowProps> = (props) => {
             mdbHits = hits;
             problem = undefined;
             entries = hits.map((m) => m.name);
+            allNames = [];
+            lastSource = source;
+            lastDir = dirOf(value);
             dirs = new Set<string>();
             active = 0;
             open = hits.length > 0;
@@ -457,16 +490,17 @@ export const PathRow: Component<PathRowProps> = (props) => {
           // server returns raw readdir order — sort for a stable list
           let names = r.entries.slice().sort();
           if (source === "dirs") names = names.filter((n) => listed.has(n));
+          allNames = names;
           names = names.slice(0, 8);
           problem = undefined;
-          entries = names;
           dirs = listed;
           // fresh directory starts at the top; a re-listing of the same dir
           // (e.g. after arrow-reopen) keeps the highlighted row
           const dir = dirOf(value);
-          if (dir !== lastDir || names.length === 0) active = 0;
-          else if (active >= names.length) active = names.length - 1;
+          if (dir !== lastDir) active = 0;
+          show(names);
           lastDir = dir;
+          lastSource = source;
           open = names.length > 0;
           // rows were replaced: keep the highlighted row inside the viewport
           const ul = listEl;
@@ -494,6 +528,7 @@ export const PathRow: Component<PathRowProps> = (props) => {
   };
 
   const complete = (name: string) => {
+    if (staleList()) return;
     const head = dirOf(props.value);
     const isDir = dirs.has(name);
     const next = head + name + (isDir ? "/" : "");
@@ -507,7 +542,7 @@ export const PathRow: Component<PathRowProps> = (props) => {
         const hit = mdbHits.find((m) => m.name === name);
         props.onPick?.(next, { url: hit?.url });
       }
-      open = false;
+      dismiss();
     }
   };
 
@@ -550,19 +585,22 @@ export const PathRow: Component<PathRowProps> = (props) => {
           attr:role="combobox"
           aria-expanded={open ? "true" : "false"}
           aria-controls={listId}
-          aria-activedescendant={open ? `${listId}-${active}` : undefined}
+          aria-activedescendant={
+            open && active >= 0 ? `${listId}-${active}` : undefined
+          }
           autocomplete="off"
           placeholder={props.placeholder}
           value={props.value}
           onInput={(e) => {
             props.onInput(e.currentTarget.value);
+            narrow(e.currentTarget.value);
             lookup(e.currentTarget.value);
           }}
           // entering the field lists the whole directory; the last-segment
           // prefix filters only once the user starts editing
           onFocus={() => lookup(dirOf(props.value))}
           onBlur={() => {
-            open = false;
+            dismiss();
             problem = undefined;
             if (props.source !== "mdb") return;
             const typed = props.value;
@@ -574,6 +612,7 @@ export const PathRow: Component<PathRowProps> = (props) => {
                 if (hit === undefined) return;
                 // refocused meanwhile: the user is typing again, don't fight it
                 if (document.activeElement === inputEl) return;
+                if (props.value !== typed || props.source !== "mdb") return;
                 if (hit.name !== typed) onInput(hit.name);
                 onPick?.(hit.name, { url: hit.url });
               })
@@ -584,12 +623,15 @@ export const PathRow: Component<PathRowProps> = (props) => {
           }}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
-              open = false;
+              dismiss();
               problem = undefined;
             }
-            // no candidates yet: arrows keep their normal caret semantics
-            if (entries.length === 0) return;
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              // no candidates yet: arrows keep their normal caret semantics
+              if (!open && (entries.length === 0 || staleList())) {
+                if (dismissed) lookup(props.value);
+                return;
+              }
               // preventDefault stops the caret jump; reopen the menu if it
               // was closed (Esc / fresh focus) and refresh a stale listing
               e.preventDefault();
