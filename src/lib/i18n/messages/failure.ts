@@ -202,7 +202,7 @@ export const ru = {
       },
       unknown_run: {
         title: "Раннер не помнит этот прогон",
-        hint: "Он закончился давно или раннер перезапускали. Проверьте папку с результатом и, если нужно, запустите заново",
+        hint: "Он закончился давно, раннер перезапускали или запуск до него не дошёл. Проверьте папку с результатом и, если нужно, запустите заново",
       },
       no_active_run: {
         title: "На раннере ничего не запущено",
@@ -433,7 +433,7 @@ export const en: typeof ru = {
       },
       unknown_run: {
         title: "The runner does not remember this run",
-        hint: "It ended long ago or the runner was restarted. Check the output folder and start again if needed",
+        hint: "It ended long ago, the runner was restarted, or the start never reached it. Check the output folder and start again if needed",
       },
       no_active_run: {
         title: "Nothing is running on the runner",

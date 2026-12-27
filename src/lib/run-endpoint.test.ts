@@ -147,7 +147,7 @@ describe("the run frame", () => {
     vi.stubGlobal("WebSocket", StubSocket);
   });
 
-  it("carries the config and nothing else", async () => {
+  it("carries the config, the run's number and nothing else", async () => {
     const run = await loadRun();
     const client = run.createRunClient();
     client.start("ws://runner/run", { nodes: [], preprocess: [] });
@@ -161,7 +161,7 @@ describe("the run frame", () => {
     expect(frame.m).toBe("start");
     // where the runner reads and writes is a launch parameter, never a frame
     // field the UI could get wrong
-    expect(Object.keys(frame.d)).toEqual(["pipeline"]);
+    expect(Object.keys(frame.d)).toEqual(["pipeline", "run_id"]);
     client.stop();
   });
 });
