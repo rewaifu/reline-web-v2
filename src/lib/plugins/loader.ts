@@ -1,6 +1,10 @@
 import * as v from "valibot";
 import { storage } from "~/lib/storage";
-import { PluginManifestSchema, type PluginManifest } from "./manifest";
+import {
+  PluginManifestObject,
+  PluginManifestSchema,
+  type PluginManifest,
+} from "./manifest";
 
 /** Why a plugin could not be fetched or accepted. `kind` is for the UI to pick
  * a message; `message` is for the log. */
@@ -125,7 +129,9 @@ const sameSite = (a: URL, b: URL): boolean =>
  * `shipped`: the plugin is a file of this very deployment (see `bundled.ts`),
  * so the deployer vouches for it. The scheme and pin rules do not apply — a
  * desktop shell serves its assets from `tauri://localhost` — but both files
- * must come from the page's own site and nothing else is trusted. */
+ * must come from the page's own site and nothing else is trusted. Of the
+ * manifest only the shape is checked: refusing one that asks for too little
+ * would leave the version before it running with all it had been granted. */
 export const fetchManifest = async (
   input: string,
   base: string = window.location.href,
@@ -155,7 +161,10 @@ export const fetchManifest = async (
   } catch {
     throw new PluginLoadError("manifest", "the manifest is not JSON");
   }
-  const parsed = v.safeParse(PluginManifestSchema, json);
+  const parsed = v.safeParse(
+    shipped ? PluginManifestObject : PluginManifestSchema,
+    json,
+  );
   if (!parsed.success) {
     const issue = parsed.issues[0];
     throw new PluginLoadError(

@@ -123,14 +123,19 @@ sight. Pieces:
 - `loader.ts` (fetch + policy: https or loopback, pin required except loopback, origin allow-list
   `reline-web:plugins:allow`, size limits), `store.ts` (persisted list; `current` is a plain variable and
   the source of truth, `revision` is a signal that only tells subscribers to read again — the array answers
-  at once, so `put` then `get` returns the new list; the same shape is in `i18n/plugin-dict.ts`,
+  at once, so `put` then `get` returns the new list; a `storage` event makes it read the list again, or this tab's next
+  write would undo what another one changed — code already running is left alone; the same shape is in `i18n/plugin-dict.ts`,
   `lib/nodes/registry.ts`, `lib/ui/registry.ts`, `lib/pipeline/hooks.ts`), `runtime.ts` (activate/deactivate/boot,
   per-plugin `root(...)` with a disposer list, 5 s activate timeout, late registrations after teardown are
   undone), `api.ts` (`createPluginApi`: namespaces exist only for granted
   caps; names must carry the plugin id — node types `<id>.x`, actions `<id>:x`, WS `x.<id>.x`, hook ids
   `<id>:…`; `ws.*`/`store.action` stages need the `ws`/`store` cap), `worker-host.ts` (sandbox tier: Web
-  Worker, `pipeline` cap only, `beforeRun` only — the one async stage).
+  Worker, `pipeline` cap only, `beforeRun` only — the one async stage; `activate` does not start it without that
+  cap).
 - `caps` are **consent information, not a sandbox** for the `page` tier; only `sandbox: "worker"` is enforced.
+- An update never gives back what the user took away: the card starts from `preview.deniedCaps`, `install` keeps
+  `enabled`. Rules for a manifest go to `PluginManifestSchema` (checked when it is fetched); the stored record is read
+  with `PluginManifestObject`, or a new rule would drop installed plugins from the list without a word.
 - Recovery: `?plugins=off`; boot flag `reline-web:plugins:booting` written by `start()`, cleared by the
   watchdog's `onHealthy` (3 ticks the DOM followed) or `pagehide`; a flag found on the next start switches
   those plugins off (`disabledReason: "crash"`); the halt overlay offers "disable plugins and reload".
@@ -146,9 +151,10 @@ sight. Pieces:
   orphan nodes (`NORMALIZE`) when their type gets defined.
 - **Bundled plugins** (`bundled.ts`, `scripts/bundle-plugins.mjs`): a deployment (Tauri) lists plugins in `plugins/bundled.json`;
   `start()` runs `syncBundled()` (after the safe-mode check, before the enabled list is picked): installs with all manifest caps,
-  `bundled: true`, refreshes on version/pin change, keeps a user's off/crash state, prunes dropped ones only after a fully clean read, leaves a
+  `bundled: true`, refreshes on any change of the manifest or pin, keeps a user's off/crash state, prunes dropped ones only after a fully clean read, leaves a
   user's own same-id install alone. `fetchManifest(..., { shipped: true })` requires the page's own scheme+host (compare `protocol`+`host`;
-  `URL.origin` is `"null"` for `tauri://`) and skips https/pin rules. `remove()` refuses a bundled plugin.
+  `URL.origin` is `"null"` for `tauri://`), skips https/pin rules and checks only the shape of the manifest: a refused one leaves
+  the old record running with what it was granted. `remove()` refuses a bundled plugin.
 - Example plugins: `examples/sequence` (built with `relinePlugin()` → `public/plugins/sequence`, contract test
   `examples/sequence/sequence.test.tsx` runs the real source against the real API), `examples/writer-suffix`
   (worker tier, pinned by `scripts/pin-plugin.mjs` into `public/plugins/examples/` — **not in the catalog**). `public/plugins/**` is excluded from oxfmt/oxlint — the hash
