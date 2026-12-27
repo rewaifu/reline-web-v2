@@ -255,6 +255,14 @@
   gap: var(--space-2);
 }
 
+// room for the overhang of `hit-area`, or the tab scrolls sideways
+.presetDisk,
+.runLink,
+.runLogHead,
+.instructionsHeader {
+  padding-right: var(--space-1);
+}
+
 // the runner's folder: one muted line and a button to sync by hand
 .presetDisk {
   display: flex;
