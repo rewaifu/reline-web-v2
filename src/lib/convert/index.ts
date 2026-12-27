@@ -49,6 +49,11 @@ const passthrough = (node: StackNode): PureNode => ({
   options: { ...node.options },
 });
 
+const switchedOff = (entry: PureNode): PureNode => ({
+  ...entry,
+  meta: { ...entry.meta, disabled: true },
+});
+
 /**
  * Stack → wire config. Without `onIssue` a node that cannot be serialised
  * throws (tests, strict callers); with it the failure is reported and the node
@@ -88,17 +93,18 @@ export const convertToPure = (
     if (converted[0]) {
       const meta: PureNode["meta"] = {};
       if (node.name) meta.name = node.name;
-      if (node.enabled === false) meta.disabled = true;
       if (node.ext !== undefined && Object.keys(node.ext).length > 0)
         meta.ext = { ...node.ext };
-      if (meta.name !== undefined || meta.disabled || meta.ext !== undefined)
+      if (meta.name !== undefined || meta.ext !== undefined)
         converted[0].meta = meta;
     }
-    // the runner runs a helper on its own mark, not on its parent's: without it
-    // a writer that is off would still have its folder emptied
-    if (node.enabled === false)
-      for (const helper of [...own.preprocess, ...own.postprocess])
-        helper.meta = { ...helper.meta, disabled: true };
+    // the runner goes by the mark on each entry: without it a writer that is off
+    // would still have its folder emptied
+    if (node.enabled === false) {
+      converted = converted.map(switchedOff);
+      own.preprocess = own.preprocess.map(switchedOff);
+      own.postprocess = own.postprocess.map(switchedOff);
+    }
     config.push(...converted);
     preprocess.push(...own.preprocess);
     postprocess.push(...own.postprocess);
@@ -144,7 +150,10 @@ const dedupeDownloads = (preprocess: PureNode[]): PureNode[] => {
     ]);
     existing.meta = { ...existing.meta, parents: [...parents] };
     // one of them runs: the model is needed
-    if (node.meta?.disabled !== true) delete existing.meta.disabled;
+    if (existing.meta.disabled && !node.meta?.disabled) {
+      existing.options = node.options;
+      delete existing.meta.disabled;
+    }
   }
   return [...byName.values(), ...rest];
 };

@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { convertToPure, convertToStack } from "~/lib/convert";
+import { raw } from "~/lib/i18n";
+import { nodeRegistry } from "~/lib/nodes";
 import {
   DType,
   NodeType,
@@ -177,6 +179,50 @@ describe("preprocess generation from parent nodes", () => {
     expect(download(false, false)).toMatchObject([
       { meta: { disabled: true, parents: ["u0", "u1"] } },
     ]);
+  });
+
+  it("a shared download keeps the link of the node that runs", () => {
+    const on = upscaleStack("4x_shared", "on", false, "https://x/on.pth");
+    const off = (link?: string) => ({
+      ...upscaleStack("4x_shared", "off", false, link),
+      enabled: false,
+    });
+    for (const stack of [
+      [off(), on],
+      [on, off()],
+      [off("https://x/off.pth"), on],
+      [off(), off("https://x/off.pth"), on],
+    ])
+      expect(convertToPure(stack).preprocess).toMatchObject([
+        { options: { name: "4x_shared", url: "https://x/on.pth" } },
+      ]);
+  });
+
+  it("every entry of a switched-off node is off, until the node is on again", () => {
+    const entries = [
+      { type: "acme.work", options: {} },
+      { type: "acme.save", options: {} },
+    ];
+    onTestFinished(
+      nodeRegistry.define({
+        type: "acme.split",
+        label: raw("Split"),
+        defaults: () => ({}),
+        toPure: () => entries,
+      }),
+    );
+    const marks = (enabled: boolean) =>
+      convertToPure([
+        {
+          uid: "s1",
+          type: "acme.split",
+          options: {},
+          collapsed: false,
+          enabled,
+        },
+      ]).nodes.map((entry) => entry.meta?.disabled);
+    expect(marks(false)).toEqual([true, true]);
+    expect(marks(true)).toEqual([undefined, undefined]);
   });
 
   it("writer psd block becomes a postprocess entry with the owner uid", () => {

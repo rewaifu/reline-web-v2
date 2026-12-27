@@ -390,8 +390,9 @@ A failure answers three questions on screen — what, where, what to do — and 
   versions, the journal, the config as sent — without the runner's address and the logins or keys of links.
 - Copy through `copyText` (`lib/clipboard.ts`): `navigator.clipboard` does not exist on plain http.
 - **A wait has an end and a refusal has a line** where the user is looking: a field, a card, the journal.
-- The helpers of a switched-off node (`cleandir`, `unarchive`, `download`, `psd_postprocess`) go out with
-  `meta.disabled`; without it the runner empties the folder of a writer nobody wanted to run.
+- All entries of a switched-off node, its helpers too (`cleandir`, `unarchive`, `download`,
+  `psd_postprocess`), go out with `meta.disabled`; without it the runner empties the folder of a writer
+  nobody wanted to run.
 
 ## i18n (ru / en)
 
