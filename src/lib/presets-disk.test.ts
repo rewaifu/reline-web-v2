@@ -204,6 +204,26 @@ describe("presets on the runner's disk", () => {
     ).toEqual([]);
   });
 
+  it("a file that cannot be read is skipped, a lost link is a failure", async () => {
+    runner.files.set("user-1.json", fileOf("user-1"));
+    runner.files.set("user-2.json", fileOf("user-2"));
+    const p = await fresh();
+    runner.beforeReply = (call) => {
+      if (call === "config_read user-1.json")
+        runner.files.delete("user-1.json");
+    };
+    await p.syncPresets();
+    expect(p.presetsDisk()).toBe("synced");
+    expect(names(p.allPresets())).toContain("user-2");
+
+    runner.beforeReply = (call) => {
+      if (call === "config_read user-2.json") runner.down = true;
+    };
+    await p.syncPresets();
+    expect(p.presetsDisk()).toBe("failed");
+    expect(p.presetsDiskProblem()).toEqual({ raw: "config_read: closed" });
+  });
+
   it("takes only user presets from the disk", async () => {
     runner.files.set("default.json", fileOf("default", "Hijack"));
     const p = await fresh();

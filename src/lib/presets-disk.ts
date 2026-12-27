@@ -76,7 +76,11 @@ export const listDiskPresets = async (): Promise<DiskList> => {
             description: readDescription(file.description),
             nodes: sanitizeNodes(file.nodes),
           });
-        } catch {
+        } catch (error) {
+          const linkLost =
+            error instanceof WsRequestError &&
+            (error.kind === "closed" || error.kind === "addressChanged");
+          if (linkLost) throw error;
           skipped.push(name);
         }
       }),
