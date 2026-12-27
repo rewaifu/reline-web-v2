@@ -729,14 +729,15 @@ export async function collect(page, origin, options = {}) {
         (j) =>
           document
             .querySelectorAll("section[data-node-id]")
-            [j].querySelector("input[type=number]")?.value ?? null,
+            [j].querySelector("input[type=number], input[inputmode]")?.value ??
+          null,
         i,
       );
     const typeNum = async (i, text) => {
       await page.evaluate((j) => {
         const el = document
           .querySelectorAll("section[data-node-id]")
-          [j].querySelector("input[type=number]");
+          [j].querySelector("input[type=number], input[inputmode]");
         el?.focus();
         el?.select();
       }, i);

@@ -36,7 +36,7 @@ const setup = (options: Record<string, unknown>) => {
     return el;
   };
   return {
-    field: () => find<HTMLInputElement>('input[type="number"]'),
+    field: () => find<HTMLInputElement>("input[inputmode]"),
     slider: () => find<HTMLInputElement>('input[type="range"]'),
     sent: () => convertToPure(nodes).nodes[0].options,
     /** Picks a mode from the keyboard: its first letter, then Enter. */
@@ -94,5 +94,19 @@ describe("resize by percent", () => {
     expect(sent()).toMatchObject({ width: 2000 });
     pick("percent");
     expect(sent()).toMatchObject({ percent: 0.4 });
+  });
+});
+
+describe("resize by height", () => {
+  afterEach(cleanup);
+
+  it("asks for the height again when the first one is erased", () => {
+    const { field, sent } = setup({ resize_type: "height" });
+    for (const text of ["15", ""]) {
+      field().value = text;
+      fire(field(), "input");
+    }
+    fire(field(), "blur");
+    expect(sent().height).toBeUndefined();
   });
 });

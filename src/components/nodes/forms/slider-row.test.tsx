@@ -27,7 +27,7 @@ const setup = (start = 250, min = 0, max = 255, step = 1) => {
     );
   });
   const field = () =>
-    view.el.querySelector('input[type="number"]') as HTMLInputElement | null;
+    view.el.querySelector("input[inputmode]") as HTMLInputElement | null;
   const arrow = (dir: "up" | "down") =>
     view.el.querySelector<HTMLButtonElement>(
       `button[aria-label="${t(dir === "up" ? "ui.increase" : "ui.decrease", { label: "High input" })}"]`,
@@ -43,7 +43,15 @@ const setup = (start = 250, min = 0, max = 255, step = 1) => {
     if (el === null) throw new Error("no number field");
     fire(el, "blur");
   };
-  return { seen, field, arrow, type, blur };
+  const press = (key: string) =>
+    field()?.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true }),
+    );
+  const allows = (data: string) =>
+    field()?.dispatchEvent(
+      new InputEvent("beforeinput", { data, bubbles: true, cancelable: true }),
+    );
+  return { seen, field, arrow, type, blur, press, allows };
 };
 
 describe("slider row: entry and steppers respect the limits", () => {
@@ -95,6 +103,66 @@ describe("slider row: entry and steppers respect the limits", () => {
     expect(seen).toEqual([]);
     blur();
     expect(seen).toEqual([]);
+  });
+
+  it.each(["2,", "2,5", "1.", "-"])("shows %s as it was typed", (text) => {
+    const { field, type } = setup(1, -1, 10, 0.1);
+    type(text);
+    tick();
+    expect(field()?.value).toBe(text);
+  });
+
+  it.each([
+    ["1.5", 1.5],
+    ["1,5", 1.5],
+    ["-1", -1],
+    ["2 000", 2000],
+  ])("reads %s as %d", (text, value) => {
+    const { seen, type } = setup(1, -1, 5000, 0.1);
+    type(text);
+    expect(seen).toEqual([value]);
+  });
+
+  it.each([
+    ["", ["5", ",", "-"]],
+    ["1", ["5", ","]],
+    ["1,5", ["5"]],
+  ])("after %o takes only %o", (text, taken) => {
+    const { type, allows } = setup(1, -1, 10, 0.1);
+    type(text);
+    expect(["5", ",", "-", "e"].filter((sign) => allows(sign))).toEqual(taken);
+  });
+
+  it("takes a comma typed over the selected number", () => {
+    const { field, allows } = setup(1.5, 0, 10, 0.1);
+    expect(allows(",")).toBe(false);
+    field()?.select();
+    expect(allows(",")).toBe(true);
+  });
+
+  it("takes no minus when the numbers start at zero", () => {
+    const { type, allows } = setup(1, 0, 10, 0.1);
+    type("");
+    expect(allows("-")).toBe(false);
+  });
+
+  it("goes back to the former number when the field is left empty", () => {
+    const { field, type, blur } = setup(200);
+    for (const text of ["20", "2", ""]) {
+      type(text);
+      tick();
+    }
+    blur();
+    tick();
+    expect(field()?.value).toBe("200");
+  });
+
+  it("steps with the arrow keys from what is typed", () => {
+    const { seen, type, press } = setup(200);
+    type("999");
+    press("ArrowDown");
+    press("ArrowUp");
+    expect(seen).toEqual([255, 254, 255]);
   });
 
   it("steps a fractional number by its own step", () => {

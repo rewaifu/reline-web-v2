@@ -55,7 +55,7 @@ export const useNodeForm = (node: () => StackNode): NodeForm => {
 export interface NumberRowProps {
   label: string;
   value: number | undefined;
-  onInput: (value: number) => void;
+  onInput: (value: number | undefined) => void;
   min?: number;
   max?: number;
   step?: number;
@@ -67,7 +67,7 @@ export interface NumberFieldProps {
   /** Named in the steppers' aria-labels. */
   label: string;
   value: number | undefined;
-  onInput: (value: number) => void;
+  onInput: (value: number | undefined) => void;
   min?: number;
   max?: number;
   step?: number;
@@ -95,7 +95,7 @@ const snapToStep = (value: number, step: number, dir: 1 | -1): number => {
 
 /** Numeric entry with ▲/▼ steppers, clamped to the limits it is given.
  *
- * While focused the field holds a local string draft: "-1", "1." and "1e" are
+ * While focused the field holds a local string draft: "-1" and "1." are
  * intermediate states a number round-trip through the store would reject
  * mid-typing (rewriting the field under the caret). Edits that already sit
  * inside the limits commit as they are typed — a slider bound to the same value
@@ -107,6 +107,16 @@ export const NumberField: Component<NumberFieldProps> = (props) => {
   /** Something was typed since the last commit: a field that was only passed
    * through must not have its value clamped behind the user's back. */
   let edited = false;
+  let valueBeforeEdit: number | undefined;
+  const takesMinus = () => props.min === undefined || props.min < 0;
+  const canBeEntered = (text: string) => {
+    if (!takesMinus() && text.includes("-")) return false;
+    return /^-?\d*([.,]\d*)?$/.test(text.replace(/\s/g, ""));
+  };
+  const readNumber = (text: string) =>
+    canBeEntered(text)
+      ? Number.parseFloat(text.replace(/\s/g, "").replace(",", "."))
+      : Number.NaN;
   const clamp = (value: number) => {
     let v = value;
     if (props.min !== undefined) v = Math.max(props.min, v);
@@ -131,37 +141,45 @@ export const NumberField: Component<NumberFieldProps> = (props) => {
     draft = undefined;
     if (!edited) return;
     edited = false;
-    if (value.trim() === "") return;
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) props.onInput(clamp(parsed));
+    const typed = readNumber(value);
+    const next = Number.isNaN(typed) ? valueBeforeEdit : clamp(typed);
+    if (next !== props.value) props.onInput(next);
   };
 
   return (
     <div class={[styles.stepper, props.class]}>
       <Input
         id={props.id}
-        type="number"
+        inputmode={takesMinus() ? "text" : "decimal"}
         class={styles.stepInput}
-        min={props.min}
-        max={props.max}
-        step={props.step}
         value={shown()}
         disabled={props.disabled}
+        onBeforeInput={(e) => {
+          if (e.data === null) return;
+          const { value, selectionStart, selectionEnd } = e.currentTarget;
+          const before = value.slice(0, selectionStart ?? 0);
+          const after = value.slice(selectionEnd ?? 0);
+          if (!canBeEntered(before + e.data + after)) e.preventDefault();
+        }}
         onInput={(e) => {
           const raw = e.currentTarget.value;
+          if (!edited) valueBeforeEdit = props.value;
           draft = raw;
           edited = true;
-          const parsed = Number(raw);
+          const typed = readNumber(raw);
           // inside the limits: follow as it is typed. Outside or incomplete:
           // keep the draft (the store keeps the old value) until commit.
-          if (raw.trim() === "" || !Number.isFinite(parsed)) return;
-          if (parsed !== clamp(parsed)) return;
-          props.onInput(parsed);
+          if (typed === clamp(typed)) props.onInput(typed);
         }}
         onBlur={(e) => commit(e.currentTarget.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.currentTarget.blur();
+          }
+          if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            e.preventDefault();
+            commit(e.currentTarget.value);
+            step(e.key === "ArrowUp" ? 1 : -1);
           }
         }}
       />
@@ -267,7 +285,7 @@ export const SliderRow: Component<SliderRowProps> = (props) => {
           min={props.min}
           max={props.max}
           step={props.step}
-          onInput={props.onInput}
+          onInput={(next) => props.onInput(next ?? value())}
         />
       </div>
     </div>
