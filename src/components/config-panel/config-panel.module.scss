@@ -643,6 +643,18 @@
     min-height: var(--touch-min);
   }
 
+  // `hit-area` adds the missing 8px and 12px: a full box would stretch the row
+  .presetDiskSync,
+  .runLinkCheck {
+    width: calc(var(--touch-min) - 8px);
+    height: calc(var(--touch-min) - 12px);
+  }
+
+  // the icon stays level with the first line of the text
+  .runLinkCheck {
+    align-items: flex-start;
+  }
+
   .runLogClear {
     width: var(--touch-min);
     height: var(--touch-min);
