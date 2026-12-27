@@ -373,6 +373,9 @@ export interface PathRowProps {
 
 const WEIGHT_EXTS = ["pth", "pt", "safetensors", "safetensor"];
 
+/** Sooner, the line about waiting would flash under quick answers. */
+const SLOW_ANSWER_MS = 750;
+
 /** Directory part of a path, through the last slash (`/content/raw` →
  * `/content/`, a bare `raws` → ``). Focusing a field lists this whole
  * directory; the last-segment prefix filters only once editing starts. */
@@ -393,7 +396,7 @@ export const PathRow: Component<PathRowProps> = (props) => {
   let open = signal(false);
   let active = signal(0);
   /** Why there is nothing to complete with, while the field is in use. */
-  let problem = signal<LocalText | undefined>(undefined);
+  let problem = signal<"waiting" | LocalText | undefined>(undefined);
   let lastDir = "";
   let mdbHits: MdbModel[] = [];
   let timer: number | undefined;
@@ -410,11 +413,12 @@ export const PathRow: Component<PathRowProps> = (props) => {
 
   /** The list did not come: say why in place of the menu. The rows of an earlier
    * answer go too — the arrows would pick from a folder that is not on screen. */
-  const failed = (error: unknown) => {
+  const explain = (why: "waiting" | LocalText) => {
+    clearTimeout(timer);
     entries = [];
     allNames = [];
     open = false;
-    if (document.activeElement === inputEl) problem = errorText(error);
+    if (document.activeElement === inputEl) problem = why;
   };
 
   const dismiss = () => {
@@ -444,16 +448,21 @@ export const PathRow: Component<PathRowProps> = (props) => {
 
   const lookup = (value: string) => {
     clearTimeout(timer);
+    if (problem === "waiting") problem = undefined;
     const mine = ++seq;
     dismissed = false;
     // capture the props the async continuation needs before it runs
     const source = props.source;
     const query = () => {
       const stale = () => mine !== seq;
+      timer = window.setTimeout(() => {
+        if (!open || staleList()) explain("waiting");
+      }, SLOW_ANSWER_MS);
       if (source === "mdb") {
         modelNames()
           .then((all) => {
             if (stale()) return;
+            clearTimeout(timer);
             // the whole database is already in memory — show every match
             const q = (value.split("/").pop() ?? "").toLowerCase();
             const hits = all.filter((m) => m.name.toLowerCase().includes(q));
@@ -469,7 +478,7 @@ export const PathRow: Component<PathRowProps> = (props) => {
             if (listEl !== undefined) listEl.scrollTop = 0;
           })
           .catch((error: unknown) => {
-            if (!stale()) failed(error);
+            if (!stale()) explain(errorText(error));
           });
         return;
       }
@@ -486,6 +495,7 @@ export const PathRow: Component<PathRowProps> = (props) => {
         )
         .then((r) => {
           if (stale()) return;
+          clearTimeout(timer);
           const listed = new Set(r.dirs);
           // server returns raw readdir order — sort for a stable list
           let names = r.entries.slice().sort();
@@ -515,7 +525,7 @@ export const PathRow: Component<PathRowProps> = (props) => {
           }
         })
         .catch((error: unknown) => {
-          if (!stale()) failed(error);
+          if (!stale()) explain(errorText(error));
         });
     };
     // A warm model index answers from memory, so the debounce (which exists
@@ -678,7 +688,13 @@ export const PathRow: Component<PathRowProps> = (props) => {
           {(reason) => (
             <div class={[styles.pathMenu, styles.pathProblem]}>
               <p attr:role="status">
-                {t("ui.noSuggestions", { reason: localText(reason) })}
+                {reason === "waiting"
+                  ? t(
+                      props.source === "mdb"
+                        ? "ui.waitingModels"
+                        : "ui.waitingFolder",
+                    )
+                  : t("ui.noSuggestions", { reason: localText(reason) })}
               </p>
             </div>
           )}
