@@ -28,6 +28,11 @@ plugin runs and which permissions it asks for (each can be taken away). "Install
 runs. A link like `https://editor/?plugin=<link to plugin.json>` opens the same card; **nothing is
 installed by a link alone**.
 
+**Updating.** "Update" on an installed plugin opens the same card with your earlier choice: a
+permission you took away stays away until you tick it, and one the installed version did not ask for is
+ticked and marked `NEW`. The same mark stands by the place when an isolated plugin moves to the
+editor's page. A plugin that is switched off stays off.
+
 **Catalog.** Below the installed list there is a collapsed "Verified plugins" section: a list read
 from `plugins/index.json`, which is served next to the editor (`public/plugins/index.json`). It is
 loaded on first expand and has a search (name, id, description in any language, permissions).
@@ -49,6 +54,10 @@ own data (`reline-web:plugin:<id>:…`, at most 256 KB per plugin).
 everything it registered (nodes, tabs, hooks, actions) is taken away. Its data stays. Nodes of its
 types stay in the config as they are ("orphans") and come back to life when the plugin is switched
 on again.
+
+**Several tabs.** The installed list is common to all open tabs: a change made in one shows in the
+others at once. A plugin already running in another tab goes on as it was started there until that tab
+is reloaded, even if you switched it off, removed it or took a permission away.
 
 **If something breaks.**
 
@@ -248,6 +257,10 @@ export default {
 };
 ```
 
+The manifest must ask for `pipeline`, the permission for the run config, and for nothing else. Without
+that permission the code does not start. If the user takes it away, or the plugin was installed before
+this rule and never asked for it, the plugin stays in the list and its row says why it is not running.
+
 ## Pipeline stages
 
 | Stage                    | In → out                           | When                                   |
@@ -282,8 +295,9 @@ only what you would trust as code.
 
 **A `"sandbox": "worker"` plugin** runs in a Web Worker: no DOM, no `localStorage`, none of the
 editor's objects. The only input is the run config that arrives in its `beforeRun`; the only output
-is the config it returns. Permissions are limited to `pipeline` (a manifest asking for anything else
-is refused). This is the only tier where the limits are **enforced**. But a worker can still reach
+is the config it returns. Its only permission is `pipeline`: a manifest asking for anything else, or not
+asking for it, is refused, and without the user's consent to it the code does not start. This is the
+only tier where the limits are **enforced**. But a worker can still reach
 the network and sees the configs it is given — isolation limits what a plugin can _get_, not what it
 does with what it received. Hooks of other stages cannot be moved into a worker: they are synchronous
 and run inside a `memo`, which cannot wait for a message.
@@ -317,10 +331,11 @@ Each directory holds a pinned `plugin.json` and its entry (a `vite build` output
 `<site>/plugins/bundled/<id>/` and rewrites `<site>/plugins/bundled.json`, which names exactly the directories given.
 
 At every start the host reads that list and installs what it names, with every capability the manifest asks for
-(the deployer's consent replaces the consent card), refreshes a plugin whose version or code changed, and removes one the list
+(the deployer's consent replaces the consent card), refreshes a plugin whose manifest or code changed, and removes one the list
 dropped. The user can switch a bundled plugin off (it stays off through updates) but not remove it; it shows a
 "built-in" chip. A plugin the user installed by hand under the same id is left alone. `?plugins=off` installs nothing.
-A list or manifest that cannot be read is reported in the Plugins tab and the other plugins still start.
+A list or manifest that cannot be read is reported in the Plugins tab: the plugin in question stays as it was, the others
+still start. An isolated plugin whose manifest does not ask for `pipeline` is installed but not started, its row says why.
 
 Bundled files are trusted as the app's own: they are fetched from the page's own scheme and host only (so `tauri://localhost`
 and `http://tauri.localhost` work), without the `https`/pin rules of a link install. Tauri:

@@ -23,7 +23,8 @@ read the `reline-web` skill before writing reactive code. Canonical human doc:
 | `"sandbox": "worker"` | Web Worker, no DOM/storage   | `api.id`, `api.version`, `api.log`, `api.pipeline.beforeRun(fn)` | you only rewrite the run config just before sending |
 
 `caps` on a `page` plugin are **consent information, not a sandbox**. Only `worker` is enforced; a worker
-manifest may ask for `pipeline` only. Prefer the worker tier whenever `beforeRun` is enough.
+manifest must ask for `pipeline` and nothing else, and the code does not start when the user takes it away.
+Prefer the worker tier whenever `beforeRun` is enough.
 
 ## 2. Minimal plugins
 
@@ -67,7 +68,7 @@ is removed on disable. Always present: `api.id`, `api.version`, `api.apiVersion`
 | `id`           | 3–64 chars, `^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$` (`acme.border`); prefix of everything the plugin owns |
 | `name`         | 1–80 chars                                                                                             |
 | `version`      | `x.y.z[-pre]`; **bump on every release** (installed copies are cached by version/hash)                 |
-| `api`          | literal `1` (`PLUGIN_API_VERSION`)                                                                     |
+| `api`          | literal `2` (`PLUGIN_API_VERSION`)                                                                     |
 | `description`  | ≤ 400 chars, one language (fallback)                                                                   |
 | `descriptions` | optional `{ ru?, en? }`, each ≤ 400; shown in the reader's language, then `description`, then any      |
 | `entry`        | module path relative to the manifest                                                                   |

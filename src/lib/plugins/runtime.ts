@@ -3,6 +3,7 @@ import * as reze from "reze-js";
 import * as reactivity from "reze-js/internal/reactivity";
 import * as runtime from "reze-js/internal/runtime";
 import * as v from "valibot";
+import { message, raw, type LocalText } from "~/lib/i18n";
 import { storage } from "~/lib/storage";
 import { pipeline } from "~/lib/pipeline/hooks";
 import { createPluginApi } from "./api";
@@ -48,7 +49,7 @@ export type PluginState = "off" | "loading" | "active" | "error";
 
 export interface PluginStatus {
   state: PluginState;
-  error?: string;
+  error?: LocalText;
 }
 
 export interface LogLine {
@@ -159,6 +160,22 @@ const missingRequirements = (plugin: InstalledPlugin): string[] =>
 const activate = async (plugin: InstalledPlugin): Promise<void> => {
   const id = plugin.manifest.id;
   if (running.has(id)) return;
+  if (
+    plugin.manifest.sandbox === "worker" &&
+    !plugin.grantedCaps.includes("pipeline")
+  ) {
+    setStatus(id, {
+      state: "error",
+      error: message(
+        plugin.manifest.caps.includes("pipeline")
+          ? "plugins.pipelineDenied"
+          : plugin.bundled === true
+            ? "plugins.pipelineNotAskedBundled"
+            : "plugins.pipelineNotAsked",
+      ),
+    });
+    return;
+  }
   setStatus(id, { state: "loading" });
   const disposers: Dispose[] = [];
   let closed = false;
@@ -230,7 +247,7 @@ const activate = async (plugin: InstalledPlugin): Promise<void> => {
     setStatus(id, { state: "active" });
   } catch (error) {
     teardown();
-    setStatus(id, { state: "error", error: messageOf(error) });
+    setStatus(id, { state: "error", error: raw(messageOf(error)) });
     appendLog(id, `activation failed: ${messageOf(error)}`);
   }
 };
@@ -271,6 +288,8 @@ export interface InstallPreview extends ManifestCandidate {
   existing?: InstalledPlugin;
   /** Capabilities the plugin asks for that the installed version did not. */
   newCaps: Capability[];
+  /** Capabilities the user took away from the installed version. */
+  deniedCaps: Capability[];
   /** Nothing pins the code (a development server). */
   unpinned: boolean;
   /** Requirements that are not met right now. */
@@ -321,6 +340,10 @@ export const pluginRuntime = {
       origin: manifestUrl.origin,
       existing,
       newCaps: candidate.manifest.caps.filter((cap) => !known.has(cap)),
+      deniedCaps:
+        existing?.manifest.caps.filter(
+          (cap) => !existing.grantedCaps.includes(cap),
+        ) ?? [],
       unpinned:
         candidate.manifest.integrity === undefined && isLoopback(manifestUrl),
       missing: Object.entries(candidate.manifest.requires ?? {}).flatMap(
@@ -336,7 +359,8 @@ export const pluginRuntime = {
   },
 
   /** Install (or update) what `preview` showed, with the capabilities the user
-   * agreed to, and start it. */
+   * agreed to, and start it. A plugin that is switched off stays off through an
+   * update. */
   async install(
     preview: InstallPreview,
     granted: readonly Capability[],
@@ -347,19 +371,21 @@ export const pluginRuntime = {
     );
     if (running.has(id)) deactivate(id);
     const now = Date.now();
+    const existing = pluginStore.get(id);
     pluginStore.put({
       manifest: preview.manifest,
       manifestUrl: preview.manifestUrl,
       entryUrl: preview.entryUrl,
       integrity: preview.integrity,
       grantedCaps: allowed,
-      enabled: true,
-      installedAt: preview.existing?.installedAt ?? now,
+      enabled: existing?.enabled ?? true,
+      disabledReason: existing?.disabledReason,
+      installedAt: existing?.installedAt ?? now,
       updatedAt: now,
     });
     pluginStore.cacheCode(id, preview.code);
     const installed = pluginStore.get(id);
-    if (installed !== undefined) await activate(installed);
+    if (installed?.enabled === true) await activate(installed);
   },
 
   async enable(id: string): Promise<void> {
