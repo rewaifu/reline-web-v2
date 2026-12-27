@@ -60,11 +60,19 @@ export const ru = {
         user: "Пользовательский пресет",
       },
     },
+    tabBroken:
+      "Эта вкладка сломалась: внутренняя ошибка. Остальное работает, ноды сохранены. Откройте её ещё раз или перезагрузите страницу.",
     status: {
       applied: "Конфиг применён",
       imported: "Импортирован файл «{name}»",
       presetApplied: "Пресет «{name}» применён",
       invalidJson: "Некорректный JSON: {detail}",
+      notConfig: "Это не конфиг Reline: в нём нет списка нод «nodes»",
+      badEntry:
+        "Конфиг не прочитан: запись {number} в списке «{list}» не похожа на ноду",
+      badNode: "Конфиг не прочитан. {node}. {detail}",
+      copyFailed:
+        "Браузер не дал скопировать. Выделите текст конфига или скачайте его файлом",
     },
     legacy: {
       notice: "конфиг старого формата перенесён — {details}",
@@ -146,11 +154,19 @@ export const en: typeof ru = {
         user: "User preset",
       },
     },
+    tabBroken:
+      "This tab broke: an internal error. The rest works and your nodes are saved. Open it again or reload the page.",
     status: {
       applied: "Config applied",
       imported: "Imported the file “{name}”",
       presetApplied: "Preset “{name}” applied",
       invalidJson: "Invalid JSON: {detail}",
+      notConfig: "This is not a Reline config: it has no “nodes” list",
+      badEntry:
+        "The config was not read: entry {number} of the “{list}” list does not look like a node",
+      badNode: "The config was not read. {node}. {detail}",
+      copyFailed:
+        "The browser refused to copy. Select the config text or download it as a file",
     },
     legacy: {
       notice: "legacy config migrated — {details}",

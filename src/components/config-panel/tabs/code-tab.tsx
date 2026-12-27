@@ -4,7 +4,9 @@ import { AnalysisContext, NodesDispatchContext } from "~/context/contexts";
 import { NodesActionType } from "~/types/actions";
 import type { Component } from "~/types/component";
 import { allPresets, getPresetByName } from "~/lib/presets";
+import { copyText } from "~/lib/clipboard";
 import { stringToNodes } from "~/lib/config";
+import { errorText } from "~/lib/local-error";
 import { modelUrl, preloadModelNames } from "~/lib/model-db";
 import type { LegacyMigration } from "~/lib/convert";
 import { message, render as localText, t, type LocalText } from "~/lib/i18n";
@@ -116,7 +118,9 @@ export const CodeTab: Component = () => {
   const analysis = useContext(AnalysisContext);
   const code = () => analysis().text;
   const convertFailures = () =>
-    analysis().diagnostics.filter((d) => d.code === "node.convert");
+    analysis().diagnostics.filter(
+      (d) => d.code === "node.convert" && d.severity === "error",
+    );
 
   const applyPreset = (name: string) => {
     const preset = getPresetByName(name);
@@ -138,10 +142,11 @@ export const CodeTab: Component = () => {
    * model list — wait for it before parsing (instant while the
    * localStorage copy is fresh, otherwise the runner is asked). */
   const importConfig = async (
-    text: string,
+    read: () => string | Promise<string>,
     success: (migration: LegacyMigration | undefined) => LocalText[],
   ) => {
     try {
+      const text = await read();
       await preloadModelNames();
       let migration: LegacyMigration | undefined;
       const parsed = stringToNodes(text, {
@@ -153,15 +158,8 @@ export const CodeTab: Component = () => {
       dispatch({ type: NodesActionType.IMPORT, payload: parsed });
       editing = false;
       status = { ok: true, parts: success(migration) };
-    } catch (err) {
-      status = {
-        ok: false,
-        parts: [
-          message("panel.status.invalidJson", {
-            detail: err instanceof Error ? err.message : String(err),
-          }),
-        ],
-      };
+    } catch (error) {
+      status = { ok: false, parts: [errorText(error)] };
     }
   };
 
@@ -181,26 +179,31 @@ export const CodeTab: Component = () => {
   };
 
   const applyDraft = () =>
-    importConfig(draft, (migration) =>
-      statusParts("panel.status.applied", migration),
+    importConfig(
+      () => draft,
+      (migration) => statusParts("panel.status.applied", migration),
     );
 
-  const importFile = async (file: File) =>
-    importConfig(await file.text(), (migration) =>
-      statusParts(
-        message("panel.status.imported", { name: file.name }),
-        migration,
-      ),
+  const importFile = (file: File) =>
+    importConfig(
+      () => file.text(),
+      (migration) =>
+        statusParts(
+          message("panel.status.imported", { name: file.name }),
+          migration,
+        ),
     );
 
-  const copyCode = () => {
-    navigator.clipboard.writeText(code()).then(
-      () => {
-        copied = true;
-        setTimeout(() => (copied = false), 2000);
-      },
-      (err) => console.error("Copy failed", err),
-    );
+  const copyCode = async () => {
+    copied = await copyText(code());
+    if (!copied) {
+      status = { ok: false, parts: ["panel.status.copyFailed"] };
+      return;
+    }
+    // an old failure is no news after a copy that worked; what an import
+    // rewrote still is
+    if (status?.ok === false) status = undefined;
+    setTimeout(() => (copied = false), 2000);
   };
 
   const downloadCode = () => {

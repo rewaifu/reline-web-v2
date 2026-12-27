@@ -23,6 +23,8 @@ vi.mock("~/lib/ls-client", () => ({
 }));
 
 import { PathRow } from "~/components/nodes/forms/shared";
+import { setLocale } from "~/lib/i18n";
+import { WsRequestError } from "~/lib/ws";
 
 const FOLDER = ["raws", "raws_extra", "other"];
 
@@ -115,5 +117,36 @@ describe("path completion", () => {
     // field lists the whole current directory instead
     await vi.waitFor(() => expect(ls).toHaveBeenCalledWith("./", {}));
     await settle();
+  });
+
+  it("says why there is nothing to complete with, until the field is left", async () => {
+    setLocale("en");
+    const view = mount(() => <Harness />);
+    const input = combobox(view.el);
+    input.focus();
+    typeInto(input, "raws");
+    await vi.waitFor(() =>
+      expect(view.el.querySelector('[role="listbox"]')).not.toBeNull(),
+    );
+
+    // the same field a moment later, with the runner gone
+    ls.mockRejectedValue(new WsRequestError("closed", "ls"));
+    typeInto(input, "raws/ch");
+    const reason = () => view.el.querySelector('[role="status"]')?.textContent;
+    await vi.waitFor(() =>
+      expect(reason()).toBe("No suggestions. No link to the runner"),
+    );
+    // the rows of the folder before are gone with the menu: Tab completes nothing
+    expect(view.el.querySelector('[role="listbox"]')).toBeNull();
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+    );
+    await settle();
+    expect(view.el.querySelector('[role="listbox"]')).toBeNull();
+    expect(input.value).toBe("raws/ch");
+
+    input.blur();
+    await settle();
+    expect(reason()).toBeUndefined();
   });
 });

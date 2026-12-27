@@ -168,9 +168,10 @@ WS methods `x.<id>.<name>`; hooks get the `<id>:` prefix automatically.
 `define(def)` · `patch(type, changes)` · `hide(type)` · `get` · `list` · `create(type)`.
 `NodeDef` is the single description of a type: `defaults()`, `schema` (valibot), `normalize`,
 `Form`, `doc`, `toPure`/`fromPure` (how a node becomes the runner config and back), `validate`,
-`prepare` (the last chance to change a node before a run). `patch` changes **any** type,
-built-ins included. Nodes of a type that has no definition are not lost: they are kept as they are,
-and when a definition appears their options are brought to its schema.
+`prepare` (the last chance to change a node before a run). Neither of the last two is called for a
+switched-off node. `patch` changes **any** type, built-ins included. Nodes of a type that has no
+definition are not lost: they are kept as they are, and when a definition appears their options are
+brought to its schema.
 
 ### `api.ui`
 

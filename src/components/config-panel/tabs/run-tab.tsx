@@ -6,11 +6,18 @@ import {
 } from "~/context/contexts";
 import { NodesActionType } from "~/types/actions";
 import type { Component } from "~/types/component";
-import { analyze } from "~/lib/config";
+import { analyze, type Analysis } from "~/lib/config";
 import { pipeline } from "~/lib/pipeline";
 import { DiagnosticList } from "~/components/diagnostics/diagnostic-list";
 import { nodeLabel, nodeRegistry } from "~/lib/nodes";
-import { locale, message, render as localText, t } from "~/lib/i18n";
+import {
+  locale,
+  message,
+  render as localText,
+  t,
+  type MessageDescriptor,
+} from "~/lib/i18n";
+import { errorText } from "~/lib/local-error";
 import { Icon } from "~/components/ui";
 import { runClient, type RunMessage } from "~/lib/run-client";
 import { isFinalLinkState, type LinkState } from "~/lib/link-probe";
@@ -25,6 +32,7 @@ import {
   formatProgressCounters,
   formatRate,
 } from "~/lib/run-format";
+import { RunTroubles } from "./run-troubles";
 import styles from "../config-panel.module.scss";
 
 /** Journal line colour per kind. Module styles are static, so the lookup is
@@ -32,8 +40,15 @@ import styles from "../config-panel.module.scss";
 const LOG_LINE_CLASS: Record<RunMessage["kind"], string> = {
   info: styles.runLogInfo,
   ok: styles.runLogOk,
+  warn: styles.runLogWarn,
   error: styles.runLogError,
 };
+
+/** The click on "Run" that is still being got ready: the runner is asked for
+ * the model names, which can take as long as its own network does. The client
+ * knows of no run yet, so this is what keeps the panel from looking idle. Owned
+ * by the module like the client: the tab may be closed and opened meanwhile. */
+let preparing = signal<AbortController | undefined>(undefined);
 
 /** How a link state is drawn: the dot's colour says whether to wait, to act or
  * that all is well. */
@@ -63,21 +78,49 @@ export const RunTab: Component = () => {
     el.scrollTop = el.scrollHeight;
   });
 
+  /** “Upscale (node 2)”: two nodes of one type have to be told apart. */
+  const nameOf = (uid: string | undefined): string | undefined => {
+    const index = nodes.findIndex((node) => node.uid === uid);
+    if (index === -1) return undefined;
+    const { name, type } = nodes[index];
+    return t("failure.place.node", {
+      name: name ?? nodeLabel(type),
+      number: index + 1,
+    });
+  };
+
   const connect = async () => {
     const url = endpoint().trim();
     if (!url) return;
     // the setter persists it: the address outlives a reload, and `ls` dials
     // the same one, so the field is the single place an address is entered
     setEndpoint(url);
-    // each node type may adjust its node before the run (the upscale forces a
-    // non-own model onto a real mdb entry, so a run can never see an invalid
-    // model); the store is updated too, so the corrected value stays visible
+    // what the last run left behind says nothing about this one
+    run.clearMessages();
+    const mine = new AbortController();
+    preparing = mine;
+    try {
+      await launch(url, mine.signal);
+    } finally {
+      if (preparing === mine) preparing = undefined;
+    }
+  };
+
+  /** Each node type may adjust its node before the run (the upscale forces a
+   * non-own model onto a real mdb entry, so a run can never see an invalid
+   * model); the store is updated too, so the corrected value stays visible.
+   * A failed preparation (mdb unreachable) must not block the run: the node goes
+   * out with what is typed, and `skipped` tells the journal so. */
+  const prepareNodes = async (cancelled: AbortSignal) => {
     const list = [...nodes];
+    const skipped: MessageDescriptor[] = [];
     for (const [index, node] of list.entries()) {
       const prepare = nodeRegistry.get(node.type)?.prepare;
-      if (prepare === undefined) continue;
+      if (prepare === undefined || node.enabled === false) continue;
       try {
         const patch = await prepare(node);
+        // taken back meanwhile: the stack is left as it is
+        if (cancelled.aborted) break;
         if (patch === undefined) continue;
         dispatch({
           type: NodesActionType.CHANGE,
@@ -85,32 +128,63 @@ export const RunTab: Component = () => {
         });
         list[index] = { ...node, options: { ...node.options, ...patch } };
       } catch (error) {
-        // a failed preparation (mdb unreachable) must not block the run: it
-        // goes out with what is typed, and the journal says what was skipped
-        run.report(
-          "info",
+        skipped.push(
           message("run.prepareFailed", {
-            node: node.name ?? nodeLabel(node.type),
-            detail: error instanceof Error ? error.message : String(error),
+            node: nameOf(node.uid) ?? nodeLabel(node.type),
+            detail: errorText(error),
           }),
         );
       }
+      if (cancelled.aborted) break;
     }
-    // the stack as it stands *now* (the preparation above may have changed
-    // it): an error stops the run here, each reason in the journal — a throw
-    // in this async handler used to vanish entirely
-    const checked = analyze(list);
-    if (checked.errors > 0) {
+    return { list, skipped };
+  };
+
+  /** An error stops the run here, each reason in the journal. */
+  const refuse = ({ errors, diagnostics }: Analysis) => {
+    run.report("error", message("run.refused", { count: String(errors) }));
+    for (const { severity, uid, message: finding } of diagnostics) {
+      if (severity !== "error") continue;
+      const node = nameOf(uid);
       run.report(
         "error",
-        message("run.refused", { count: String(checked.errors) }),
+        node === undefined
+          ? finding
+          : message("diag.at", {
+              node,
+              finding: typeof finding === "string" ? message(finding) : finding,
+            }),
       );
-      for (const found of checked.diagnostics)
-        if (found.severity === "error") run.report("error", found.message);
+    }
+  };
+
+  const launch = async (url: string, cancelled: AbortSignal) => {
+    const { list, skipped } = await prepareNodes(cancelled);
+    if (cancelled.aborted) return;
+    // the stack as it stands *now*: the preparation may have changed it
+    const checked = analyze(list);
+    if (checked.errors > 0) refuse(checked);
+    else {
+      // last word to plugins: they may rewrite the config on its way out
+      const config = await pipeline.applyAsync(checked.config, list);
+      if (cancelled.aborted) return;
+      if (!run.start(url, config)) {
+        run.report("error", "run.overtaken");
+        return;
+      }
+    }
+    // last: a start empties the journal
+    for (const text of skipped) run.report("warn", text);
+  };
+
+  const stop = () => {
+    if (preparing === undefined) {
+      run.stop();
       return;
     }
-    // last word to plugins: they may rewrite the config on its way out
-    run.start(url, await pipeline.applyAsync(checked.config, list));
+    preparing.abort();
+    preparing = undefined;
+    run.report("ok", "run.cancelledEarly");
   };
 
   const phase = run.phase;
@@ -119,6 +193,7 @@ export const RunTab: Component = () => {
     phase() === "running" ||
     phase() === "recovering" ||
     phase() === "stopping";
+  const taken = () => preparing !== undefined || busy();
   // The link is asked about while the tab is open: when it opens, as the
   // address is typed (after a pause — a keystroke is not a question), and when
   // a run ends. While a run is going the client asks it itself, on every retry.
@@ -231,17 +306,19 @@ export const RunTab: Component = () => {
         <button
           type="button"
           class={styles.runBtn}
-          disabled={busy() || !endpoint().trim()}
+          disabled={taken() || !endpoint().trim()}
           onClick={connect}
         >
-          {phase() === "connecting" || phase() === "recovering"
-            ? t("panel.run.connecting")
-            : t("panel.run.start")}
+          {preparing !== undefined
+            ? t("run.preparing")
+            : phase() === "connecting" || phase() === "recovering"
+              ? t("panel.run.connecting")
+              : t("panel.run.start")}
         </button>
         <button
           type="button"
           class={styles.runBtn}
-          disabled={busy() || !endpoint().trim()}
+          disabled={taken() || !endpoint().trim()}
           onClick={() => run.recover()}
         >
           {t("panel.run.resume")}
@@ -249,8 +326,8 @@ export const RunTab: Component = () => {
         <button
           type="button"
           class={styles.runBtn}
-          disabled={!busy() || phase() === "stopping"}
-          onClick={() => run.stop()}
+          disabled={!taken() || phase() === "stopping"}
+          onClick={stop}
         >
           {t("panel.run.stop")}
         </button>
@@ -268,13 +345,7 @@ export const RunTab: Component = () => {
               {t("diag.warnings", { count: analysis().warnings })}
             </Show>
           </p>
-          <DiagnosticList
-            items={analysis().diagnostics}
-            nameOf={(uid) => {
-              const node = nodes.find((n) => n.uid === uid);
-              return node && (node.name ?? nodeLabel(node.type));
-            }}
-          />
+          <DiagnosticList items={analysis().diagnostics} nameOf={nameOf} />
         </div>
       </Show>
       <Show when={run.runId() !== undefined}>
@@ -308,6 +379,7 @@ export const RunTab: Component = () => {
           </div>
         </Show>
       </Show>
+      <RunTroubles />
       <Show when={run.messages().length > 0}>
         <div class={styles.runLogBox}>
           <div class={styles.runLogHead}>

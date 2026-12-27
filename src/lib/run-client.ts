@@ -1,4 +1,11 @@
 import { signal } from "reze-js";
+import {
+  failureHint,
+  failureLine,
+  readFailure,
+  readWarnings,
+  type Failure,
+} from "~/lib/failure";
 import { message, raw, type LocalText } from "~/lib/i18n";
 import { storage } from "~/lib/storage";
 import type { PureConfig } from "~/types/node";
@@ -57,10 +64,31 @@ export interface RunProgress {
  * of a single status slot — and the log outlives the run itself. */
 export interface RunMessage {
   at: number;
-  kind: "info" | "ok" | "error";
+  kind: "info" | "ok" | "warn" | "error";
   /** A key, not formatted text: the journal outlives the run, so its lines
    * follow the language the user is reading right now. */
   text: LocalText;
+}
+
+/** Something the last run has to explain: why it failed, or what it left out.
+ * The journal has the same `text` as a line; this is the rest of the story. */
+export interface RunTrouble {
+  kind: "warn" | "error";
+  /** What happened. */
+  text: LocalText;
+  /** What to do about it. */
+  hint?: LocalText;
+  /** The runner's own description, when it sent one. */
+  failure?: Failure;
+}
+
+/** The last run as it was asked for: what a report about it needs once the run
+ * itself is forgotten. */
+export interface RunRecord {
+  url: string;
+  runId?: string;
+  /** The config as it was sent; absent for a run this page only watched. */
+  config?: PureConfig;
 }
 
 /** Newest journal lines kept; older ones are dropped so a long session (or a
@@ -96,6 +124,10 @@ export interface RunClient {
   readonly phase: () => RunPhase;
   readonly progress: () => RunProgress | undefined;
   readonly messages: () => RunMessage[];
+  /** What went wrong with the last run, the failure first and then the
+   * warnings. Empty for a run that is going or went well. */
+  readonly troubles: () => RunTrouble[];
+  readonly record: () => RunRecord | undefined;
   /** The run we watch, if any — shown in the panel so a resume is expected. */
   readonly runId: () => string | undefined;
   /** Begin a run. `false` when one is already going or there is no address. */
@@ -103,6 +135,7 @@ export interface RunClient {
   stop(): void;
   /** Ask the server what our run is doing and re-attach when it is alive. */
   recover(url?: string, id?: string): void;
+  /** Empty the journal, and the troubles with it. */
   clearMessages(): void;
   /** Told when a run ends, however it ends (done, failed, stopped, given up on).
    * What a sequence of runs waits for. */
@@ -171,12 +204,26 @@ const readProgress = (d: Record<string, unknown>): RunProgress => {
   };
 };
 
-/** The journal line for a `done` payload. Cancellation is tested first: a run
+/** A failure in words. A runner older than the codes sends only its own text,
+ * which `spoken` wraps. */
+const troubleOf = (
+  failure: Failure | undefined,
+  spoken: LocalText,
+): Omit<RunTrouble, "kind"> =>
+  failure === undefined
+    ? { text: spoken, hint: "failure.legacyHint" }
+    : { text: failureLine(failure), hint: failureHint(failure), failure };
+
+/** How a run ended, as the journal and the panel tell it. */
+interface Ending extends Omit<RunTrouble, "kind"> {
+  kind: RunMessage["kind"];
+  cancelled?: boolean;
+}
+
+/** The end of a run from its `done` payload. Cancellation is tested first: a run
  * stopped by the user reports `ok: false, cancelled: true` (WS_API.md), and
  * "stopped" is not an error. */
-const doneMessage = (
-  d: Record<string, unknown>,
-): Omit<RunMessage, "at"> & { cancelled?: boolean } => {
+const endingOf = (d: Record<string, unknown>): Ending => {
   if (d.cancelled === true)
     return { kind: "ok", text: "run.stopped", cancelled: true };
   if (d.ok === true) {
@@ -191,8 +238,27 @@ const doneMessage = (
   }
   return {
     kind: "error",
-    text: message("run.error", { detail: describePayload(d.error) }),
+    ...troubleOf(
+      readFailure(d.failure, readText(d.error)),
+      message("run.error", { detail: describePayload(d.error) }),
+    ),
   };
+};
+
+/** The refusals the client acts on, as runners older than the codes word them. */
+const SPOKEN_CODES: readonly (readonly [text: string, code: string])[] = [
+  ["worker busy", "busy"],
+  ["unknown run_id", "unknown_run"],
+];
+
+/** The failure an `error` frame carries. */
+const refusalOf = (d: Record<string, unknown>): Failure | undefined => {
+  const said = readText(d.message);
+  const spoken = SPOKEN_CODES.find(([text]) => said?.includes(text));
+  return (
+    readFailure(d.failure, said) ??
+    (spoken === undefined ? undefined : readFailure({ code: spoken[1] }, said))
+  );
 };
 
 /** Backoff between redials: 1 s, 2 s, 4 s, 8 s, then every 10 s. Long enough
@@ -229,23 +295,52 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
   let droppedAt: number | undefined;
   /** What the link last said, so a change is journaled and a repeat is not. */
   let lastLink: LinkState | undefined;
+  /** Between `start`/`recover` and `finish`: there is a run to dial about. */
+  let watching = false;
   /** What the open socket is for: a fresh `start`, or watching a known run. */
   let watchMode: "start" | "recover" = "start";
+  /** How many times this run's `start` went out: once more after every drop
+   * that came before `accepted`. */
+  let startsSent = 0;
+  /** The runner has confirmed, on this socket, that it follows a run for us.
+   * Until then an `error` is a refusal: no `done` will come after it. */
+  let following = false;
   /** The run as the user asked for it, so a reconnect can resume it. */
   let runUrl = "";
   let runPipeline: PureConfig | undefined;
   let phase = signal<RunPhase>("idle");
   let progress = signal<RunProgress | undefined>(undefined);
   let messages = signal<RunMessage[]>([]);
+  let troubles = signal<RunTrouble[]>([]);
+  let record = signal<RunRecord | undefined>(undefined);
   const finishListeners = new Set<(outcome: RunOutcome) => void>();
   /** The run we watch. Survives a dropped socket; cleared when the run ends. */
   let runId = signal<string | undefined>(
     typeof window === "undefined" ? undefined : storedRunId(),
   );
+  /** The run we stopped watching without learning how it ended. It may still be
+   * going, so `recover` asks about it — until the page is reloaded: a runner
+   * that is gone for good must not be dialled on every load. */
+  let leftBehind: { id: string; url: string } | undefined;
+  /** We are asking about that run at a new address. A tunnel that moved leads to
+   * the same runner; any other runner has never heard of it, and then the
+   * question is what that one is doing. */
+  let moved = false;
+  /** The last run this page started: when it is met again after the watch was
+   * lost, its config is still known. */
+  let sent: { id: string; config: PureConfig } | undefined;
 
   const rememberRun = (id: string | undefined) => {
     runId = id;
     rememberRunId(id);
+    if (id === undefined) return;
+    // a config still waiting to be accepted: this is the id it got
+    if (runPipeline !== undefined) sent = { id, config: runPipeline };
+    record = {
+      url: runUrl,
+      runId: id,
+      config: sent?.id === id ? sent.config : undefined,
+    };
   };
 
   /** Append one journal line, dropping the oldest past the cap. Only `start`
@@ -267,13 +362,18 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     conn?.send(m, d);
   };
 
-  /** End the run: drop the socket, the watchdog and any pending retry, and
-   * leave one journal line that outlives the busy phase. */
+  /** Stop watching: drop the socket, the watchdog and any pending retry, and
+   * leave one journal line that outlives the busy phase — with the explanation
+   * behind it, when the run did not end well. `over` when the runner itself said
+   * that there is nothing left to watch. */
   const finish = (
-    kind: RunMessage["kind"],
-    text: LocalText,
-    cancelled = false,
+    { kind, cancelled = false, ...trouble }: Ending,
+    over = false,
   ) => {
+    const { text } = trouble;
+    leftBehind =
+      over || runId === undefined ? undefined : { id: runId, url: runUrl };
+    watching = false;
     // a retry in flight (or a socket callback on its way) must not resurrect
     // the run we are closing here
     ticket += 1;
@@ -287,6 +387,8 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     phase = "idle";
     rememberRun(undefined);
     log(kind, text);
+    if (kind === "error" || kind === "warn")
+      troubles = [{ kind, ...trouble }, ...troubles];
     const outcome: RunOutcome = {
       ok: kind === "ok" && !cancelled,
       cancelled,
@@ -301,12 +403,24 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     }
   };
 
+  /** The run is over, live or as a snapshot tells it: what it left out first,
+   * then how it ended — the last journal line is the outcome. */
+  const conclude = (d: Record<string, unknown>) => {
+    const warnings = readWarnings(d.warnings).map((warning): RunTrouble => ({
+      kind: "warn",
+      ...troubleOf(warning, "run.unknown"),
+    }));
+    for (const { text } of warnings) log("warn", text);
+    troubles = warnings;
+    finish(endingOf(d), true);
+  };
+
   /** A snapshot (`status` / `attached`) places the bar at once: the progress
    * stream resumes from wherever the run is, not from zero. `done` inside a
-   * snapshot (a run that finished while we were away) ends the watch. */
+   * snapshot (a run that finished while we were away) ends the watch: `false`,
+   * there is nothing left to follow. */
   const applySnapshot = (d: Record<string, unknown>): boolean => {
     const status = readText(d.status);
-    if (status === "idle") return false;
     if (
       d.progress !== undefined &&
       typeof d.progress === "object" &&
@@ -315,14 +429,12 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
       progress = readProgress(d.progress as Record<string, unknown>);
     if (status === "done" || status === "failed" || status === "cancelled") {
       const result = (d.result ?? {}) as Record<string, unknown>;
-      const line = doneMessage({
+      conclude({
+        ...result,
         ok: status === "done" ? true : result.ok,
         cancelled: status === "cancelled" ? true : result.cancelled,
-        error: result.error,
-        output: result.output,
-      } as Record<string, unknown>);
-      finish(line.kind, line.text, line.cancelled);
-      return true;
+      });
+      return false;
     }
     return true;
   };
@@ -360,17 +472,43 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         );
       }
       if (isFinalLinkState(report.state)) {
-        finish(
-          "error",
-          message("run.linkLost", {
-            state: linkText(report.state),
-            hint: message(`link.hint.${report.state}`),
-          }),
-        );
+        finish({
+          kind: "error",
+          text: message("run.linkLost", { state: linkText(report.state) }),
+          hint: `link.hint.${report.state}`,
+        });
         return;
       }
     }
     connect();
+  };
+
+  /** What to say when the retries ran out. */
+  const gaveUp = (ms: number): Ending => {
+    const state = linkText(lastLink);
+    if (runId !== undefined)
+      return {
+        kind: "error",
+        text: message("run.reconnectFailed", {
+          url: runUrl,
+          state,
+          time: waited(ms),
+        }),
+        hint: "run.reconnectFailedHint",
+      };
+    // the runner answers over HTTP and still no socket opens: the state alone
+    // would say "all is well" about a run that never began
+    if (lastLink === "online")
+      return {
+        kind: "error",
+        text: message("run.noWebSocket", { url: runUrl }),
+        hint: "run.noWebSocketHint",
+      };
+    return {
+      kind: "error",
+      text: message("run.dialFailed", { url: runUrl, state }),
+      hint: lastLink === undefined ? undefined : `link.hint.${lastLink}`,
+    };
   };
 
   /** Dial the server and ask where the run stands. The job survives a dead
@@ -382,24 +520,14 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
    * a dial that never reached the runner thirty seconds. Then the run ends with
    * one honest journal line naming what the link last said. */
   const reconnect = (reason?: LocalText) => {
-    if (runId === undefined && runPipeline === undefined) return;
+    if (!watching) return;
     if (reason !== undefined) log("info", reason);
     const now = Date.now();
     droppedAt ??= now;
     const budget =
       runId !== undefined ? RECONNECT_WINDOW_RUN_MS : RECONNECT_WINDOW_DIAL_MS;
     if (now - droppedAt >= budget) {
-      const state = linkText(lastLink);
-      finish(
-        "error",
-        runId !== undefined
-          ? message("run.reconnectFailed", {
-              url: runUrl,
-              state,
-              time: waited(now - droppedAt),
-            })
-          : message("run.dialFailed", { url: runUrl, state }),
-      );
+      finish(gaveUp(now - droppedAt));
       return;
     }
     attempt += 1;
@@ -419,6 +547,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
    * we were away — then there is nothing to attach to). */
   const hello = () => {
     if (watchMode === "start") {
+      startsSent += 1;
       send("start", { pipeline: runPipeline });
       return;
     }
@@ -435,6 +564,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         const id = readText(d.run_id);
         rememberRun(id);
         runPipeline = undefined;
+        following = true;
         phase = "running";
         log("info", "run.accepted");
         break;
@@ -442,22 +572,11 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
       case "status": {
         const named = readText(d.run_id);
         if (named !== undefined) rememberRun(named);
-        const status = readText(d.status);
-        if (status === "idle") {
-          finish("info", "run.nothingToRecover");
+        if (readText(d.status) === "idle") {
+          finish({ kind: "info", text: "run.nothingToRecover" }, true);
           return;
         }
-        if (
-          status === "done" ||
-          status === "failed" ||
-          status === "cancelled"
-        ) {
-          // the run finished while we were away: the snapshot already
-          // carried its outcome, there is nothing to attach to
-          applySnapshot(d);
-          return;
-        }
-        applySnapshot(d);
+        if (!applySnapshot(d)) return;
         const id = runId;
         log("info", "run.recovered");
         phase = "running";
@@ -467,8 +586,10 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
       case "attached": {
         const named = readText(d.run_id);
         if (named !== undefined) rememberRun(named);
-        applySnapshot(d);
+        // the run may have ended between our `status` and this answer
+        if (!applySnapshot(d)) return;
         runPipeline = undefined;
+        following = true;
         log("info", "run.reattached");
         phase = "running";
         break;
@@ -478,36 +599,55 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
           rememberRun(readText(d.run_id));
         progress = readProgress(d);
         break;
-      case "done": {
-        const line = doneMessage(d);
-        finish(line.kind, line.text, line.cancelled);
+      case "done":
+        conclude(d);
         break;
-      }
       case "error": {
-        const detail = describePayload(d.message);
-        // `worker busy` after our own drop carries the run we lost: adopt
-        // it and attach instead of arguing with the gate.
+        const failure = refusalOf(d);
+        const busyWith = readText(d.run_id);
+        // The gate is busy with a run. After a `start` that got no answer (the
+        // socket dropped first) that run is ours: attach instead of arguing.
+        // On the first `start` it is somebody else's, and taking it for our own
+        // would show a stranger's progress — and put it under our Stop button.
         if (
-          typeof d.message === "string" &&
-          d.message.includes("worker busy") &&
-          typeof d.run_id === "string" &&
-          d.run_id.length > 0 &&
-          runId === undefined
+          failure?.code === "busy" &&
+          busyWith !== undefined &&
+          startsSent > 1
         ) {
-          rememberRun(d.run_id as string);
+          rememberRun(busyWith);
           runPipeline = undefined;
           phase = "recovering";
-          send("attach", { run_id: d.run_id });
+          send("attach", { run_id: busyWith });
           log("info", "run.recovered");
           return;
         }
-        const text = message("run.serverError", { detail });
-        // `fatal` means the server drops the connection right after sending
-        // (WS_API.md): end the run here, with the reason as its last line,
-        // instead of leaving the buttons busy until onclose arrives. A
-        // non-fatal error is part of a live run — the failed `done` follows.
-        if (d.fatal === true) finish("error", text);
-        else log("error", text);
+        if (failure?.code === "unknown_run" && moved) {
+          moved = false;
+          rememberRun(undefined);
+          record = { url: runUrl };
+          send("status");
+          return;
+        }
+        const trouble = troubleOf(
+          failure,
+          message("run.serverError", { detail: describePayload(d.message) }),
+        );
+        // Inside a run an error is a journal line: the failed `done` follows.
+        // Before the runner has taken the run up it is the answer itself —
+        // nothing else will come, and waiting for `done` hung the panel. The
+        // same goes for `fatal`: the server hangs up right after sending it.
+        if (following && d.fatal !== true) {
+          log("error", trouble.text);
+          return;
+        }
+        finish(
+          {
+            // a run the runner has forgotten is not known to have failed
+            kind: failure?.code === "unknown_run" ? "warn" : "error",
+            ...trouble,
+          },
+          !following,
+        );
         break;
       }
     }
@@ -517,9 +657,10 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
    * `start`, `recover` and every retry come through here, so there is one
    * place where a connection becomes a watched run. */
   const connect = () => {
-    if (runPipeline === undefined && runId === undefined) return;
+    if (!watching) return;
     const mine = ++ticket;
     closeSocket();
+    following = false;
     // The config is all a fresh `start` sends: where the runner reads and
     // writes is the deployment's business (`--root` / `--models`, WS_API.md).
     watchMode = runPipeline !== undefined ? "start" : "recover";
@@ -551,8 +692,8 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
           if (!current()) return;
           conn = undefined;
           // No idle check here: a run that is over already went through
-          // `finish`, which bumped the ticket and cleared `runId`/`runPipeline`
-          // — both checked inside `reconnect()`. Testing the phase instead made
+          // `finish`, which bumped the ticket and cleared `watching`, checked
+          // inside `reconnect()`. Testing the phase instead made
           // the most common failure silent: a socket that dies *before* it
           // opens never set `running`, so a dead address retried zero times
           // and logged nothing.
@@ -567,19 +708,34 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
           );
         },
         badFrame: () => {
-          if (current()) finish("error", "run.badFrame");
+          if (current())
+            finish({
+              kind: "error",
+              text: "run.badFrame",
+              hint: "run.badFrameHint",
+            });
         },
         frame: (msg) => {
           if (current()) handleFrame(msg);
         },
       });
-    } catch (err) {
-      // a malformed address cannot be fixed by retrying
+    } catch (error) {
+      // neither a malformed address nor one the browser refuses to dial (ws://
+      // from an https page) is fixed by retrying
+      const blocked =
+        error instanceof DOMException && error.name === "SecurityError";
       finish(
-        "error",
-        message("run.badAddress", {
-          detail: err instanceof Error ? err.message : String(err),
-        }),
+        blocked
+          ? {
+              kind: "error",
+              text: "link.state.blocked",
+              hint: "link.hint.blocked",
+            }
+          : {
+              kind: "error",
+              text: message("run.badAddress", { url: runUrl }),
+              hint: "link.hint.badAddress",
+            },
       );
       return;
     }
@@ -591,11 +747,15 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     window.clearTimeout(retryTimer);
     progress = undefined;
     // a new run gets a fresh journal; the previous run's lines are its own
-    messages = [];
+    clearMessages();
     // kept while the socket is down: the retry resumes this exact run
     runUrl = url;
     runPipeline = pipeline;
     rememberRun(undefined);
+    leftBehind = undefined;
+    record = { url, config: pipeline };
+    startsSent = 0;
+    watching = true;
     attempt = 0;
     droppedAt = undefined;
     lastLink = undefined;
@@ -612,8 +772,16 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     if (!address) return;
     runUrl = address;
     runPipeline = undefined;
+    startsSent = 0;
+    moved =
+      id === undefined &&
+      leftBehind !== undefined &&
+      leftBehind.url !== address;
+    troubles = [];
+    record = { url: address };
     if (id !== undefined) rememberRun(id);
-    else if (runId === undefined) rememberRun(storedRunId());
+    else if (runId === undefined) rememberRun(leftBehind?.id ?? storedRunId());
+    watching = true;
     progress = undefined;
     attempt = 0;
     droppedAt = undefined;
@@ -628,7 +796,18 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     if (phase !== "running" && phase !== "connecting" && phase !== "recovering")
       return;
     if (phase === "connecting" || phase === "recovering") {
-      finish("ok", "run.cancelledEarly", true);
+      finish(
+        // a `start` that got no answer may have been taken up all the same
+        runId === undefined && startsSent === 0
+          ? { kind: "ok", text: "run.cancelledEarly", cancelled: true }
+          : {
+              // the runner cannot be told: saying "stopped" would be a lie
+              kind: "warn",
+              text: "run.stopNotSent",
+              hint: "run.stopNotSentHint",
+              cancelled: true,
+            },
+      );
       return;
     }
     phase = "stopping";
@@ -636,18 +815,26 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     send("stop", id === undefined ? {} : { run_id: id });
     window.clearTimeout(stopWatchdog);
     stopWatchdog = window.setTimeout(() => {
-      if (phase === "stopping") finish("error", "run.noStopAck");
+      if (phase === "stopping")
+        finish({
+          kind: "error",
+          text: "run.noStopAck",
+          hint: "run.noStopAckHint",
+        });
     }, STOP_WATCHDOG_MS);
   };
 
   const clearMessages = () => {
     messages = [];
+    troubles = [];
   };
 
   return {
     phase: () => phase,
     progress: () => progress,
     messages: () => messages,
+    troubles: () => troubles,
+    record: () => record,
     runId: () => runId,
     start,
     stop,

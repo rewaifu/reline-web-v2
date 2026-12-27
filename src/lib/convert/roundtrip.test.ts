@@ -88,6 +88,97 @@ describe("preprocess generation from parent nodes", () => {
     expect(pure.preprocess[0].meta?.parents).toEqual(["r1"]);
   });
 
+  it("a folder picked from the list ends with a slash: the archive is still beside it", () => {
+    for (const path of ["/raws/", "/raws//", "/raws"]) {
+      const reader = {
+        uid: "r1",
+        type: NodeType.FOLDER_READER,
+        options: {
+          path,
+          mode: ReaderNodeMode.GRAY,
+          recursive: false,
+          unarchive: true,
+        },
+        collapsed: false,
+      };
+      const pure = convertToPure([reader]);
+      expect(pure.preprocess[0].options).toEqual({ path: "/raws.zip" });
+      // and the flag comes back with the path as it was typed
+      expect(convertToStack(pure)[0].options).toEqual(reader.options);
+    }
+  });
+
+  it("the helpers of a switched-off node are off with it, and come back as its flags", () => {
+    const off = [
+      {
+        uid: "r1",
+        type: NodeType.FOLDER_READER,
+        options: {
+          path: "/raws",
+          mode: ReaderNodeMode.GRAY,
+          recursive: false,
+          unarchive: true,
+        },
+        collapsed: false,
+        enabled: false,
+      },
+      {
+        uid: "w1",
+        type: NodeType.FOLDER_WRITER,
+        options: {
+          path: "/out",
+          format: WriterNodeFormat.PNG,
+          clean_before: true,
+          postprocess: {
+            psd: {
+              source_path: "/raws",
+              fit: "original",
+              enabled: true,
+              delete_originals: true,
+            },
+          },
+        },
+        collapsed: false,
+        enabled: false,
+      },
+    ];
+    const pure = convertToPure(off);
+    expect(
+      [...pure.preprocess, ...(pure.postprocess ?? [])].map((helper) => [
+        helper.type,
+        helper.meta,
+      ]),
+    ).toEqual([
+      [PureNodeType.UNARCHIVE, { parents: ["r1"], disabled: true }],
+      [PureNodeType.CLEANDIR, { parents: ["w1"], disabled: true }],
+      [PureNodeType.PSD_POSTPROCESS, { parents: ["w1"], disabled: true }],
+    ]);
+    const back = convertToStack(pure);
+    expect(back.map((node) => node.options)).toEqual(
+      off.map((node) => node.options),
+    );
+    expect(back.map((node) => node.enabled)).toEqual([false, false]);
+  });
+
+  it("a shared download is off only when every node that needs it is", () => {
+    const download = (...enabled: boolean[]) =>
+      convertToPure(
+        enabled.map((on, index) => ({
+          ...upscaleStack("4x_shared", `u${index}`),
+          enabled: on,
+        })),
+      ).preprocess;
+    for (const mixed of [
+      [true, false],
+      [false, true],
+      [false, true, false],
+    ])
+      expect(download(...mixed)[0].meta).not.toHaveProperty("disabled");
+    expect(download(false, false)).toMatchObject([
+      { meta: { disabled: true, parents: ["u0", "u1"] } },
+    ]);
+  });
+
   it("writer psd block becomes a postprocess entry with the owner uid", () => {
     const pure = convertToPure([
       {
@@ -543,5 +634,24 @@ describe("noise passthrough", () => {
       },
     ] as never[]);
     expect(pure.nodes[0].options).toMatchObject({ seed: null });
+  });
+});
+
+describe("helpers of a switched-off node", () => {
+  it("do not move to a neighbour with the same folder", () => {
+    const writer = (uid: string, enabled: boolean, clean_before: boolean) => ({
+      uid,
+      type: NodeType.FOLDER_WRITER,
+      enabled,
+      options: { path: "/out", format: "png", clean_before },
+      collapsed: false,
+    });
+    const back = convertToStack(
+      convertToPure([writer("a", true, false), writer("b", false, true)]),
+    );
+    expect(back.map((node) => node.options.clean_before)).toEqual([
+      false,
+      true,
+    ]);
   });
 });

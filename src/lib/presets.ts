@@ -9,6 +9,7 @@ import {
   listDiskPresets,
   writeDiskPreset,
 } from "~/lib/presets-disk";
+import { errorText } from "~/lib/local-error";
 
 export interface ConfigPreset {
   id: string;
@@ -155,6 +156,15 @@ export type PresetsDisk = "idle" | "syncing" | "synced" | "off" | "failed";
 let disk = signal<PresetsDisk>("idle");
 export const presetsDisk = (): PresetsDisk => disk;
 
+/** Why the disk is `failed`. */
+let diskProblem = signal<LocalText | undefined>(undefined);
+export const presetsDiskProblem = (): LocalText | undefined => diskProblem;
+
+const diskFailed = (error: unknown) => {
+  disk = "failed";
+  diskProblem = errorText(error);
+};
+
 /** Presets deleted here that the disk may still hold: a delete that could not
  * reach the runner must not be undone by the next sync reading the file back. */
 const DELETED_KEY = "reline-web:presets:deleted";
@@ -178,6 +188,7 @@ const isUserId = (id: string): boolean => id.startsWith("user-");
 export const syncPresets = async (): Promise<void> => {
   if (disk === "syncing") return;
   disk = "syncing";
+  diskProblem = undefined;
   try {
     const remote = await listDiskPresets();
     if (!remote.enabled) {
@@ -213,8 +224,8 @@ export const syncPresets = async (): Promise<void> => {
     ]);
     writeDeleted([]);
     disk = "synced";
-  } catch {
-    disk = "failed";
+  } catch (error) {
+    diskFailed(error);
   }
 };
 
@@ -222,9 +233,7 @@ export const syncPresets = async (): Promise<void> => {
  * runner known) or after a failure there is nothing to send it to. */
 const toDisk = (task: () => Promise<void>) => {
   if (disk !== "synced") return;
-  task().catch(() => {
-    disk = "failed";
-  });
+  task().catch(diskFailed);
 };
 
 export const saveUserPreset = (

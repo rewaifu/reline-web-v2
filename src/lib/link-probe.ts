@@ -22,7 +22,10 @@ import * as v from "valibot";
  *
  * A page can read these only when the answer carries CORS headers; when it does
  * not, a request that fails outright is told apart from one that was answered
- * but cannot be read (`unverified`) with a second, opaque request.
+ * but cannot be read (`unverified`) with a second, opaque request. Nothing at a
+ * loopback address is `notStarted`: a runner that is not running or listens on
+ * another port — or a browser that keeps the page away from the local network,
+ * which looks the same from here.
  */
 export const LINK_STATES = [
   "online",
@@ -34,6 +37,7 @@ export const LINK_STATES = [
   "unreachable",
   "localDown",
   "noNetwork",
+  "notStarted",
   "noAnswer",
   "notRunner",
   "unverified",
@@ -67,6 +71,8 @@ export interface LinkReport {
   /** Runner only: a run is in flight, and which. */
   busy?: boolean;
   runId?: string;
+  /** Runner only: what it runs on, for an error report. */
+  env?: Readonly<Record<string, string>>;
   at: number;
 }
 
@@ -79,6 +85,8 @@ const HealthSchema = v.object({
   ok: v.literal(true),
   busy: v.optional(v.boolean()),
   run_id: v.optional(v.nullable(v.string())),
+  // the versions are for a report: odd ones do not make it "not a runner"
+  env: v.fallback(v.optional(v.record(v.string(), v.string())), undefined),
 });
 
 const KROT_VERDICTS: Record<string, LinkState | undefined> = {
@@ -90,7 +98,8 @@ const KROT_VERDICTS: Record<string, LinkState | undefined> = {
   "local-down": "localDown",
 };
 
-const isLoopback = (host: string): boolean =>
+/** Is this host name the computer the page is open on? */
+export const isLoopback = (host: string): boolean =>
   host === "localhost" ||
   host === "127.0.0.1" ||
   host === "[::1]" ||
@@ -186,7 +195,7 @@ export const probeLink: LinkProbe = async (address) => {
       );
       return report("unverified");
     } catch {
-      return report("noNetwork");
+      return report(isLoopback(url.hostname) ? "notStarted" : "noNetwork");
     }
   }
 
@@ -210,6 +219,7 @@ export const probeLink: LinkProbe = async (address) => {
       status: response.status,
       busy: health.output.busy,
       runId: health.output.run_id ?? undefined,
+      env: health.output.env,
     });
   } catch {
     return report("notRunner", { status: response.status });

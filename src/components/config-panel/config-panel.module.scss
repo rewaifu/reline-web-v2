@@ -275,6 +275,11 @@
   overflow-wrap: anywhere;
 }
 
+.presetDiskProblem {
+  display: block;
+  color: var(--color-text-muted);
+}
+
 .presetDiskSync {
   @include ghost-button;
   @include hit-area;
@@ -432,6 +437,8 @@
 
 .runControls {
   display: flex;
+  // three buttons are wider than a small phone, and the last one is "Stop"
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
@@ -583,6 +590,10 @@
 
   &.runLogOk {
     color: var(--color-success);
+  }
+
+  &.runLogWarn {
+    color: var(--color-warning);
   }
 
   &.runLogError {

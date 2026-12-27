@@ -239,6 +239,15 @@
   max-height: calc(220px - 4px);
 }
 
+// In the menu's place when the list could not be had: the reason, not a choice.
+.pathProblem p {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
 // Completion rows are 24px on a desktop list; a fingertip needs the same
 // target as every other row, and the menu keeps its 220px window (≈5 rows).
 @media (pointer: coarse) {

@@ -116,6 +116,29 @@ describe("path field under the node store", () => {
     expect(before.value).toBe("raws");
   });
 
+  it("keeps it while a finding about the node comes and goes", async () => {
+    const view = mountStack(
+      () => nodes[0].uid,
+      (uid) => uid === nodes[0].uid,
+    );
+    const input = labelledInput(view.el, pathField());
+    input.focus();
+    for (const [path, findings] of [
+      ["", 1],
+      ["s", 0],
+    ] as const) {
+      input.value = path;
+      fire(input, "input");
+      await vi.waitFor(() =>
+        expect(view.el.querySelectorAll("li[data-severity]")).toHaveLength(
+          findings,
+        ),
+      );
+      expect(labelledInput(view.el, pathField())).toBe(input);
+      expect(document.activeElement).toBe(input);
+    }
+  });
+
   it("accepts an insertion at the start of the value", async () => {
     const view = mountStack(
       () => nodes[0].uid,

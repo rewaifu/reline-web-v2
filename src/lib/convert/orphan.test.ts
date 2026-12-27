@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { convertToPure, convertToStack, exportConfig } from "~/lib/convert";
 import { nodeRegistry } from "~/lib/nodes";
-import { raw } from "~/lib/i18n";
+import { raw, render, setLocale } from "~/lib/i18n";
 import { stringToNodes, nodesToString } from "~/lib/config";
+import { errorText } from "~/lib/local-error";
 import type { PureConfig, StackNode } from "~/types/node";
 
 /** A config that names a node type this build has no definition for (a plugin
@@ -63,6 +64,72 @@ describe("orphan nodes through the converters", () => {
     const nodes = convertToStack(CONFIG);
     dispose();
     expect(nodes[1].type).toBe("acme.denoise");
+  });
+});
+
+describe("a text that is not a config", () => {
+  const said = (text: string): string => {
+    try {
+      stringToNodes(text);
+    } catch (error) {
+      return render(errorText(error));
+    }
+    return "imported";
+  };
+  const config = (...nodes: unknown[]) => JSON.stringify({ nodes });
+
+  it("is refused in words, not taken for an empty stack", () => {
+    setLocale("en");
+    const notConfig = "This is not a Reline config: it has no “nodes” list";
+    for (const text of ['{"foo":1}', "null", "42", '"text"', '{"nodes":{}}'])
+      expect(said(text), text).toBe(notConfig);
+    expect(said("{nodes")).toMatch(/^Invalid JSON: /);
+    expect(said('{"nodes":[],"preprocess":{}}')).toBe(notConfig);
+  });
+
+  it("an entry that is not a node is named by its list and number", () => {
+    setLocale("en");
+    const node = { type: "level", options: {} };
+    expect(said(config(node, "oops"))).toBe(
+      "The config was not read: entry 2 of the “nodes” list does not look like a node",
+    );
+    expect(said(config({ options: {} }))).toContain("entry 1 of");
+    expect(said(config({ type: "level", options: [1] }))).toContain(
+      "entry 1 of",
+    );
+    expect(said('{"nodes":[],"preprocess":[null]}')).toContain("“preprocess”");
+  });
+
+  it("a node with a wrong option is named, with the option", () => {
+    setLocale("en");
+    const reader = { path: "/in", mode: "gray", recursive: false };
+    expect(
+      said(
+        config(
+          { type: "folder_reader", options: reader },
+          { type: "folder_reader", options: { ...reader, mode: "sepia" } },
+        ),
+      ),
+    ).toMatch(
+      /^The config was not read\. Folder Reader \(node 2\)\. Field “mode”: .*"sepia"$/,
+    );
+    expect(
+      said(
+        config({
+          type: "folder_reader",
+          options: { path: "/in" },
+          meta: { name: "Scans" },
+        }),
+      ),
+    ).toMatch(/^The config was not read\. Scans \(node 1\)\. Field “mode”: /);
+  });
+
+  it("a config without the helper sections, or with none in them, is read", () => {
+    expect(said(config())).toBe("imported");
+    expect(said('{"nodes":[],"preprocess":null,"postprocess":null}')).toBe(
+      "imported",
+    );
+    expect(said("[]")).toBe("imported");
   });
 });
 

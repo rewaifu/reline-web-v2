@@ -16,6 +16,7 @@ import {
   deletePreset,
   hiddenStockCount,
   presetsDisk,
+  presetsDiskProblem,
   restoreStockPresets,
   syncPresets,
 } from "~/lib/presets";
@@ -81,6 +82,11 @@ export const PresetsTab: Component = () => {
       <div class={styles.presetDisk} data-state={presetsDisk()}>
         <span class={styles.presetDiskText}>
           {t(`panel.presets.disk.${presetsDisk()}`)}
+          <Show when={presetsDiskProblem()}>
+            {(problem) => (
+              <span class={styles.presetDiskProblem}>{localText(problem)}</span>
+            )}
+          </Show>
         </span>
         <button
           type="button"

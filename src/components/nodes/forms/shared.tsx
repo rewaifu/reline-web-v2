@@ -19,7 +19,8 @@ import {
   UiSelect,
   UiSlider,
 } from "~/components/ui";
-import { t } from "~/lib/i18n";
+import { render as localText, t, type LocalText } from "~/lib/i18n";
+import { errorText } from "~/lib/local-error";
 import { lsClient } from "~/lib/ls-client";
 import {
   modelNames,
@@ -103,6 +104,9 @@ const snapToStep = (value: number, step: number, dir: 1 | -1): number => {
  * the steppers never step past the ends. */
 export const NumberField: Component<NumberFieldProps> = (props) => {
   let draft = signal<string | undefined>(undefined);
+  /** Something was typed since the last commit: a field that was only passed
+   * through must not have its value clamped behind the user's back. */
+  let edited = false;
   const clamp = (value: number) => {
     let v = value;
     if (props.min !== undefined) v = Math.max(props.min, v);
@@ -111,6 +115,7 @@ export const NumberField: Component<NumberFieldProps> = (props) => {
   };
   const step = (dir: 1 | -1) => {
     draft = undefined;
+    edited = false;
     props.onInput(
       clamp(snapToStep(props.value ?? props.min ?? 0, props.step ?? 1, dir)),
     );
@@ -124,6 +129,8 @@ export const NumberField: Component<NumberFieldProps> = (props) => {
   // the last keystroke must commit what the field shows, not a stale draft
   const commit = (value: string) => {
     draft = undefined;
+    if (!edited) return;
+    edited = false;
     if (value.trim() === "") return;
     const parsed = Number(value);
     if (Number.isFinite(parsed)) props.onInput(clamp(parsed));
@@ -143,6 +150,7 @@ export const NumberField: Component<NumberFieldProps> = (props) => {
         onInput={(e) => {
           const raw = e.currentTarget.value;
           draft = raw;
+          edited = true;
           const parsed = Number(raw);
           // inside the limits: follow as it is typed. Outside or incomplete:
           // keep the draft (the store keeps the old value) until commit.
@@ -382,6 +390,8 @@ export const PathRow: Component<PathRowProps> = (props) => {
   let dirs = signal<ReadonlySet<string>>(new Set());
   let open = signal(false);
   let active = signal(0);
+  /** Why there is nothing to complete with, while the field is in use. */
+  let problem = signal<LocalText | undefined>(undefined);
   let lastDir = "";
   let mdbHits: MdbModel[] = [];
   let timer: number | undefined;
@@ -394,6 +404,14 @@ export const PathRow: Component<PathRowProps> = (props) => {
   let listEl: HTMLUListElement | undefined;
 
   onCleanup(() => clearTimeout(timer));
+
+  /** The list did not come: say why in place of the menu. The rows of an earlier
+   * answer go too — the arrows would pick from a folder that is not on screen. */
+  const failed = (error: unknown) => {
+    entries = [];
+    open = false;
+    if (document.activeElement === inputEl) problem = errorText(error);
+  };
 
   const lookup = (value: string) => {
     clearTimeout(timer);
@@ -410,14 +428,15 @@ export const PathRow: Component<PathRowProps> = (props) => {
             const q = (value.split("/").pop() ?? "").toLowerCase();
             const hits = all.filter((m) => m.name.toLowerCase().includes(q));
             mdbHits = hits;
+            problem = undefined;
             entries = hits.map((m) => m.name);
             dirs = new Set<string>();
             active = 0;
             open = hits.length > 0;
             if (listEl !== undefined) listEl.scrollTop = 0;
           })
-          .catch(() => {
-            if (!stale()) open = false;
+          .catch((error: unknown) => {
+            if (!stale()) failed(error);
           });
         return;
       }
@@ -439,6 +458,7 @@ export const PathRow: Component<PathRowProps> = (props) => {
           let names = r.entries.slice().sort();
           if (source === "dirs") names = names.filter((n) => listed.has(n));
           names = names.slice(0, 8);
+          problem = undefined;
           entries = names;
           dirs = listed;
           // fresh directory starts at the top; a re-listing of the same dir
@@ -460,8 +480,8 @@ export const PathRow: Component<PathRowProps> = (props) => {
             }
           }
         })
-        .catch(() => {
-          if (!stale()) open = false;
+        .catch((error: unknown) => {
+          if (!stale()) failed(error);
         });
     };
     // A warm model index answers from memory, so the debounce (which exists
@@ -543,6 +563,7 @@ export const PathRow: Component<PathRowProps> = (props) => {
           onFocus={() => lookup(dirOf(props.value))}
           onBlur={() => {
             open = false;
+            problem = undefined;
             if (props.source !== "mdb") return;
             const typed = props.value;
             const { onInput, onPick } = props;
@@ -562,7 +583,10 @@ export const PathRow: Component<PathRowProps> = (props) => {
               .catch(() => undefined);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Escape") open = false;
+            if (e.key === "Escape") {
+              open = false;
+              problem = undefined;
+            }
             // no candidates yet: arrows keep their normal caret semantics
             if (entries.length === 0) return;
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -607,6 +631,15 @@ export const PathRow: Component<PathRowProps> = (props) => {
               </For>
             </ul>
           </div>
+        </Show>
+        <Show when={problem}>
+          {(reason) => (
+            <div class={[styles.pathMenu, styles.pathProblem]}>
+              <p attr:role="status">
+                {t("ui.noSuggestions", { reason: localText(reason) })}
+              </p>
+            </div>
+          )}
         </Show>
       </div>
     </div>

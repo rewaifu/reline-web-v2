@@ -36,7 +36,7 @@ export const ru = {
      * dead". */
     crash: {
       title: "Интерфейс сломался",
-      hint: "Состояние нод сохранено. Перезапустите интерфейс — если повторяется, пришлите текст ошибки ниже.",
+      hint: "Состояние нод сохранено. Перезагрузите страницу. Если ошибка повторяется, её могут вызывать сами ноды: скопируйте отчёт и сбросьте их.",
       reload: "Перезагрузить страницу",
       resetNodes: "Сбросить ноды и перезагрузить",
       resetNodesAsk:
@@ -45,9 +45,8 @@ export const ru = {
        * reacts any more, so this has to explain what happened without a UI. */
       halted: "Интерфейс перестал реагировать",
       haltedHint:
-        "Страница открыта, но ни один элемент не отвечает: внутренняя ошибка остановила обновления. Ноды сохранены — перезагрузите страницу, и если это повторится, пришлите ошибку ниже.",
+        "Страница открыта, но ни один элемент не отвечает: внутренняя ошибка остановила обновления. Ноды сохранены. Перезагрузите страницу, а если это повторится, отправьте отчёт разработчику.",
       lastError: "Последняя ошибка:",
-      copyError: "Скопировать отчёт",
       disablePlugins: "Выключить плагины и перезагрузить",
     },
   },
@@ -84,16 +83,15 @@ export const en: typeof ru = {
     searchNode: "Find a node…",
     crash: {
       title: "The interface broke",
-      hint: "Your nodes are saved. Restart the interface — if it keeps happening, send the error text below.",
+      hint: "Your nodes are saved. Reload the page. If the error comes back, the nodes themselves may cause it: copy the report and reset them.",
       reload: "Reload the page",
       resetNodes: "Reset nodes and reload",
       resetNodesAsk:
         "Reset every node? The saved configuration will be deleted.",
       halted: "The interface stopped responding",
       haltedHint:
-        "The page is open, but nothing on it reacts: an internal error stopped the updates. Your nodes are saved — reload the page, and if it happens again, send the error below.",
+        "The page is open, but nothing on it reacts: an internal error stopped the updates. Your nodes are saved. Reload the page, and if it happens again, send the report to the developer.",
       lastError: "Last error:",
-      copyError: "Copy the report",
       disablePlugins: "Turn plugins off and reload",
     },
   },

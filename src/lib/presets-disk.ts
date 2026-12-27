@@ -98,12 +98,18 @@ export const writeDiskPreset = async (preset: ConfigPreset): Promise<void> => {
 };
 
 /** Remove a preset's file. A file that is already gone is the goal reached, not
- * a failure: the runner answers it with an error, and that is not retried. */
+ * a failure: the runner answers it with an error, and that is not retried. A
+ * runner that names no reason gets the benefit of the doubt. */
 export const deleteDiskPreset = async (id: string): Promise<void> => {
   try {
     await wsHub.call("config_delete", { name: fileOf(id) });
   } catch (error) {
-    if (error instanceof WsRequestError && error.kind === "remote") return;
+    if (
+      error instanceof WsRequestError &&
+      error.kind === "remote" &&
+      (error.failure === undefined || error.failure.code === "path_not_found")
+    )
+      return;
     throw error;
   }
 };

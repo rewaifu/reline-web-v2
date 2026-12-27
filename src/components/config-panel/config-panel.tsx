@@ -1,7 +1,9 @@
 import { computed, dynamic, effect, Show, signal, untrack } from "reze-js";
+import { BrokenPart } from "~/components/crash/crash";
 import { Errored } from "~/components/errored/errored";
 import { UiTabs } from "~/components/ui";
 import type { Component } from "~/types/component";
+import { t } from "~/lib/i18n";
 import { pipeline } from "~/lib/pipeline/hooks";
 import { uiRegistry } from "~/lib/ui/registry";
 import { pluginRuntime } from "~/lib/plugins/runtime";
@@ -16,7 +18,7 @@ const FALLBACK_TAB = "code";
 
 /** The settings panel: a tab strip over whatever the panel registry holds — the
  * host's four tabs and any a plugin added. Each tab renders inside its own error
- * boundary, so a plugin tab that throws costs that tab, not the panel. */
+ * boundary, so a tab that throws costs that tab, not the panel — and says so. */
 export const ConfigPanel: Component<ConfigPanelProps> = (props) => {
   let chosen = signal<string>(FALLBACK_TAB);
   // a `?plugin=` link opens the tab that asks the user about it
@@ -48,7 +50,11 @@ export const ConfigPanel: Component<ConfigPanelProps> = (props) => {
               <Errored
                 fallback={(error) => {
                   pipeline.report("ui", `tab:${tab.id}`, error());
-                  return null;
+                  return (
+                    <div class={styles.tabScroll}>
+                      <BrokenPart text={t("panel.tabBroken")} error={error} />
+                    </div>
+                  );
                 }}
               >
                 <Show

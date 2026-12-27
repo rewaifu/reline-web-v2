@@ -39,7 +39,8 @@ export interface PureNode {
   /**
    * UI-only metadata carried in the shared config under `meta`, so it never
    * mixes with pipeline data. `name` and `parents` are ignored by the runner;
-   * `disabled: true` is honoured — a switched-off node is not executed.
+   * `disabled: true` is honoured — a switched-off node is not executed, and
+   * neither is a helper of the pre/postprocess sections that carries the mark.
    */
   meta?: {
     name?: string;

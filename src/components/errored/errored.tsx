@@ -1,4 +1,11 @@
-import { catchError, effect, signal, type JSX } from "reze-js";
+import {
+  catchError,
+  effect,
+  effectScope,
+  signal,
+  untrack,
+  type JSX,
+} from "reze-js";
 import type { Component } from "~/types/component";
 
 export interface ErroredProps {
@@ -7,29 +14,22 @@ export interface ErroredProps {
   children?: JSX.Element;
 }
 
+interface Failure {
+  error: unknown;
+}
+
 /**
  * Shows `children`. An error thrown while they render, or by a binding or
  * effect created inside them later, disposes the body and swaps in `fallback`.
  * The error reaches `fallback` through an accessor.
  */
 export const Errored: Component<ErroredProps> = (props) => {
-  let failed = signal(false);
-  let error = signal<unknown>(undefined);
-
-  // True while the body is being built by the closure below, which reads
-  // `failed` right after: a write then is seen at once. Any other failure
-  // happens inside an effect of the parent's (a child binding being evaluated),
-  // and a signal written from inside the effect that reads it does not wake
-  // it — so the write is moved out of the running flush.
-  let building = false;
-  const fail = (caught: unknown): void => {
-    const apply = () => {
-      error = caught;
-      failed = true;
-    };
-    if (building) apply();
-    else queueMicrotask(apply);
-  };
+  // A failure of a body that was already on the page. One that happens while
+  // the body is being built must not be written here: the closure below is run
+  // by an effect of the parent's, and a signal written from inside the effect
+  // that reads it leaves that effect stale — the first update in the fallback,
+  // say a click on its button, would build the fallback anew and lose the click.
+  let late = signal<Failure | undefined>(undefined);
 
   // A child that is a binding (`Show`, `dynamic`, a ternary) builds its nodes
   // when the parent inserts it, after `catchError` below has returned — outside
@@ -48,14 +48,31 @@ export const Errored: Component<ErroredProps> = (props) => {
     return Array.isArray(value) ? value.map(guard) : value;
   };
 
+  const fallback = ({ error }: Failure): JSX.Element =>
+    untrack(() => props.fallback(() => error));
+
   return () => {
-    // a throw while the body is built fails before `catchError` returns, so
-    // `failed` is read after the build, not only when it changes later
-    building = true;
-    const body = failed
-      ? undefined
-      : catchError(() => guard(props.children), fail);
-    building = false;
-    return failed ? props.fallback(() => error) : (body as JSX.Element);
+    if (late !== undefined) return fallback(late);
+    const build: { done: boolean; failure?: Failure } = { done: false };
+    let body: JSX.Element;
+    const dispose = effectScope(() => {
+      body = catchError(
+        () => guard(props.children),
+        // the first failure is the one that counts: the rest follow from it
+        (error) => {
+          if (!build.done) build.failure ??= { error };
+          // thrown inside a running flush, where a write would wake nobody
+          else
+            queueMicrotask(() => {
+              if (late === undefined) late = { error };
+            });
+        },
+      ) as JSX.Element;
+    });
+    build.done = true;
+    if (build.failure === undefined) return body;
+    // what was built before the throw would go on running unseen
+    dispose();
+    return fallback(build.failure);
   };
 };

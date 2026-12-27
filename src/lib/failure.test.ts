@@ -1,0 +1,292 @@
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  describePlace,
+  failureFacts,
+  failureHint,
+  failureLine,
+  readFailure,
+  readWarnings,
+  type Failure,
+} from "~/lib/failure";
+import { render, setLocale } from "~/lib/i18n";
+import { en, ru } from "~/lib/i18n/messages";
+import "~/lib/nodes";
+import type { PureConfig } from "~/types/node";
+
+const read = (value: unknown, said?: string): Failure => {
+  const failure = readFailure(value, said);
+  if (failure === undefined) throw new Error("not a failure");
+  return failure;
+};
+const line = (value: unknown, said?: string) =>
+  render(failureLine(read(value, said)));
+const facts = (code: string, params: object) =>
+  failureFacts(read({ code, params }));
+
+/** Every text of a dictionary. */
+const texts = (value: unknown): string[] =>
+  typeof value === "object" && value !== null
+    ? Object.values(value).flatMap(texts)
+    : [String(value)];
+
+beforeEach(() => setLocale("en"));
+
+describe("the codes", () => {
+  /** Keys that split one code in two, by a value that comes with it. */
+  const VARIANTS = ["out_of_memory_cpu", "path_not_set_source"];
+
+  it("each one in WS_API.md has a title and an advice, and none is left over", () => {
+    // the chapter that lists the codes, with its groups (####) and without the rest
+    const chapter = readFileSync("WS_API.md", "utf8")
+      .split(/\n(?=#{2,3} )/)
+      .find((part) => part.includes("\n| `node_failed`"));
+    if (chapter === undefined) throw new Error("no chapter with the codes");
+    // the table before the first group is of the fields
+    const tables = chapter.slice(chapter.indexOf("\n#### "));
+    const codes = [...tables.matchAll(/^\| `(\w+)`/gmu)].map(
+      ([, code]) => code,
+    );
+    expect(codes.length).toBeGreaterThan(40);
+    expect([...codes, ...VARIANTS].sort()).toEqual(
+      Object.keys(ru.failure.code).sort(),
+    );
+    for (const { failure } of [ru, en])
+      for (const [code, { title, hint }] of Object.entries(failure.code)) {
+        expect(title, code).toBeTruthy();
+        expect(hint, code).toBeTruthy();
+      }
+  });
+});
+
+describe("the advice", () => {
+  // a name with an arrow after it is a step in Colab's own menu, not ours to check
+  it.each([
+    ["ru", ru, /«([^»]+)»(?! →)/gu],
+    ["en", en, /“([^”]+)”(?! →)/gu],
+  ] as const)(
+    "names controls as they are called on screen: %s",
+    (_, dict, quoted) => {
+      // a button's label starts with its glyph
+      const labels = new Set(
+        texts(dict).map((text) => text.replace(/^[▶⟳■] /u, "")),
+      );
+      const named = [
+        ...texts(dict.failure.code),
+        dict.run.reconnectFailedHint,
+        dict.run.noStopAckHint,
+        dict.run.stopNotSentHint,
+      ].flatMap((text) => [...text.matchAll(quoted)].map(([, name]) => name));
+      expect(named.length).toBeGreaterThan(10);
+      expect(named.filter((name) => !labels.has(name))).toEqual([]);
+    },
+  );
+});
+
+describe("readFailure", () => {
+  it("needs a code and nothing else", () => {
+    expect(read({ code: "disk_full" })).toMatchObject({
+      code: "disk_full",
+      params: {},
+      at: {},
+    });
+    for (const value of [undefined, null, "disk_full", {}, { code: "" }])
+      expect(readFailure(value)).toBeUndefined();
+  });
+
+  it("drops a malformed part and keeps the rest", () => {
+    const failure = read(
+      {
+        code: "node_failed",
+        params: ["not", "an", "object"],
+        at: { section: "elsewhere", index: -1, node: "upscale", done: "two" },
+        detail: 7,
+        env: { version: 1 },
+        later: "a field of a newer runner",
+      },
+      "upscale failed",
+    );
+    expect(failure.said).toBe("upscale failed");
+    expect(failure.at.node).toBe("upscale");
+    expect(failure.at.section).toBeUndefined();
+    expect(failure.at.index).toBeUndefined();
+    expect(failure.at.done).toBeUndefined();
+    expect(failure.detail).toBeUndefined();
+    expect(failure.env).toBeUndefined();
+    expect(failureFacts(failure)).toEqual([]);
+  });
+
+  it("reads the warnings it can and skips the others", () => {
+    const warnings = readWarnings([
+      { code: "images_skipped" },
+      "psd_none",
+      { params: {} },
+      { code: "psd_none" },
+    ]);
+    expect(warnings.map(({ code }) => code)).toEqual([
+      "images_skipped",
+      "psd_none",
+    ]);
+    expect(readWarnings(undefined)).toEqual([]);
+    expect(readWarnings({ code: "psd_none" })).toEqual([]);
+  });
+});
+
+describe("failureLine", () => {
+  it("names the thing the failure is about", () => {
+    expect(line({ code: "path_not_found", params: { path: "/raws" } })).toBe(
+      "Folder or file not found: /raws",
+    );
+    expect(line({ code: "model_not_found", params: { model: "4x_a" } })).toBe(
+      "Model not found: 4x_a",
+    );
+    expect(line({ code: "unknown_node", params: { type: "blur" } })).toBe(
+      "The runner does not know this node: blur",
+    );
+    expect(line({ code: "disk_full" })).toBe("The runner's disk is full");
+  });
+
+  it("does not take the file of a node's own error for its subject", () => {
+    const params = { path: "/raws/1.png", reason: "ValueError" };
+    expect(line({ code: "node_failed", params })).toBe(
+      "The node could not process an image",
+    );
+    expect(facts("node_failed", params)).toEqual([
+      "Cause: ValueError",
+      "Path: /raws/1.png",
+    ]);
+  });
+
+  it("speaks of the memory and the path that are really meant", () => {
+    const memory = (device: string) =>
+      read({ code: "out_of_memory", params: { device } });
+    expect(render(failureLine(memory("cuda")))).toBe("Out of video memory");
+    expect(render(failureLine(memory("cpu")))).toBe(
+      "The runner ran out of memory",
+    );
+    expect(failureHint(memory("cpu"))).toBe(
+      "failure.code.out_of_memory_cpu.hint",
+    );
+    expect(
+      line({ code: "path_not_set", params: { option: "source_path" } }),
+    ).toBe("No backgrounds folder for the PSD");
+  });
+
+  it("falls back to the runner's words for a code of a newer runner", () => {
+    const failure = read(
+      { code: "tpu_on_fire", params: { path: "/x" } },
+      "ouch",
+    );
+    expect(render(failureLine(failure))).toBe("ouch");
+    expect(failureHint(failure)).toBe("failure.unknownHint");
+    expect(failureFacts(failure)).toEqual([]);
+    expect(line({ code: "tpu_on_fire" })).toBe("tpu_on_fire");
+    // a name every object has is not a code this build knows
+    expect(line({ code: "constructor" }, "odd")).toBe("odd");
+  });
+
+  it("follows the language", () => {
+    const text = failureLine(
+      read({ code: "no_images", params: { path: "/a" } }),
+    );
+    expect(render(text)).toBe("The folder has no images: /a");
+    setLocale("ru");
+    expect(render(text)).toBe(`${ru.failure.code.no_images.title}: /a`);
+  });
+});
+
+describe("failureFacts", () => {
+  it("lists what the runner knew", () => {
+    expect(
+      facts("download_refused", {
+        model: "4x_a",
+        url: "https://files.example/4x_a.pth",
+        status: 403,
+      }),
+    ).toEqual([
+      "Link: https://files.example/4x_a.pth",
+      "The server answered: 403",
+    ]);
+    expect(
+      facts("download_incomplete", {
+        url: "https://files.example/a",
+        received: 1024 * 1024,
+        total: 3 * 1024 * 1024,
+      }),
+    ).toEqual(["Link: https://files.example/a", "Received 1.0 MB of 3.0 MB"]);
+  });
+
+  it("counts files, and names them when the names are few", () => {
+    const names = ["a.png", "b.png"];
+    expect(facts("images_unreadable", { count: 2, names })).toEqual([
+      "Files: a.png, b.png",
+    ]);
+    expect(facts("images_skipped", { count: 9, names })).toEqual([
+      "Files: 9",
+      "For example: a.png, b.png",
+    ]);
+    expect(facts("psd_skipped", { count: 2, total: 9, names })).toEqual([
+      "Files: 2 of 9",
+      "Files: a.png, b.png",
+    ]);
+  });
+
+  it("leaves out what is empty or zero", () => {
+    expect(facts("no_images", { path: "/raws", files: 0 })).toEqual([]);
+    expect(facts("no_images", { path: "/raws", files: 3 })).toEqual([
+      "Files of other formats: 3",
+    ]);
+    expect(facts("model_invalid", { path: "/m.pth", reason: "" })).toEqual([]);
+  });
+});
+
+describe("describePlace", () => {
+  const CONFIG: PureConfig = {
+    nodes: [
+      { type: "folder_reader", options: {} },
+      { type: "upscale", options: {}, meta: { name: "First pass" } },
+    ],
+    preprocess: [],
+  };
+
+  it("names a node the way the stack shows it", () => {
+    const at = { section: "nodes", index: 0, node: "folder_reader" } as const;
+    expect(describePlace(at)).toBe("Folder Reader (node 1)");
+    expect(describePlace({ ...at, index: 1, node: "upscale" }, CONFIG)).toBe(
+      "First pass (node 2)",
+    );
+  });
+
+  it("names a helper by what it does, not by its place in a hidden list", () => {
+    expect(
+      describePlace({ section: "preprocess", index: 3, node: "download" }),
+    ).toBe("Model download");
+    expect(
+      describePlace({
+        section: "postprocess",
+        index: 0,
+        node: "psd_postprocess",
+      }),
+    ).toBe("PSD assembly");
+  });
+
+  it("adds the image and how far the run got", () => {
+    expect(
+      describePlace({
+        section: "nodes",
+        index: 1,
+        node: "upscale",
+        image: "ch01/003",
+        done: 0,
+        total: 40,
+      }),
+    ).toBe("Upscale (node 2) · image ch01/003 · 0 of 40 done");
+  });
+
+  it("keeps the type of a node this build does not know", () => {
+    expect(describePlace({ section: "nodes", index: 4, node: "blur" })).toBe(
+      "blur (node 5)",
+    );
+    expect(describePlace({})).toBeUndefined();
+  });
+});

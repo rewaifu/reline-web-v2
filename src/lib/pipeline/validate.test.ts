@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { analyze, stringToNodes } from "~/lib/config";
-import { raw } from "~/lib/i18n";
+import { raw, render, setLocale } from "~/lib/i18n";
 import { createDefaultNodes, createNode, nodeRegistry } from "~/lib/nodes";
 import { CONFIG_PRESETS } from "~/lib/presets";
 import { pipeline, validateNodes } from "~/lib/pipeline";
@@ -56,6 +56,63 @@ describe("built-in rules", () => {
       path: "exact_tiler_size",
       severity: "error",
     });
+  });
+
+  it.each([
+    ["folder_reader", { path: "" }, "path", "Fill in “Path to folder”"],
+    ["folder_writer", { path: "  " }, "path", "Fill in “Path to folder”"],
+    [
+      "folder_writer",
+      { postprocess: { psd: { enabled: true, source_path: "" } } },
+      "postprocess.psd.source_path",
+      "Fill in “Backgrounds folder”",
+    ],
+    ["upscale", { model: "" }, "model", "Fill in “Model path”"],
+    [
+      "upscale",
+      { exact_tiler_size: 64 },
+      "exact_tiler_size",
+      "“Tiler size” has to be greater than 64",
+    ],
+    [
+      "upscale",
+      { target_scale: 1 },
+      "target_scale",
+      "“Target scale” has to be greater than 1",
+    ],
+    ["resize", { width: 0 }, "width", "“Width (px)” has to be greater than 0"],
+    [
+      "resize",
+      { resize_type: "height", width: undefined },
+      "height",
+      "Fill in “Height (px)”",
+    ],
+  ])(
+    "what cannot work is said before the run: %s %o",
+    (type, options, path, text) => {
+      setLocale("en");
+      const node = createNode(type)!;
+      Object.assign(node.options, options);
+      const found = validateNodes([node]).filter((d) => d.uid === node.uid);
+      expect(found).toMatchObject([{ severity: "error", path }]);
+      expect(render(found[0].message)).toBe(text);
+      // a node that is off is not run, so it stops nothing
+      expect(
+        validateNodes([{ ...node, enabled: false }]).filter(
+          (d) => d.uid === node.uid,
+        ),
+      ).toEqual([]);
+    },
+  );
+
+  it("an option that is not in use is not checked", () => {
+    const upscale = createNode("upscale")!;
+    Object.assign(upscale.options, { tiler: "no_tiling", exact_tiler_size: 0 });
+    const writer = createNode("folder_writer")!;
+    writer.options.postprocess = { psd: { enabled: false, source_path: "" } };
+    expect(
+      validateNodes([upscale, writer]).filter((d) => d.severity === "error"),
+    ).toEqual([]);
   });
 
   it("an orphan is a warning, not an error", () => {
@@ -119,6 +176,17 @@ describe("analyze", () => {
     expect(result.warnings).toBe(0);
     expect(result.byUid.get(nodes[1].uid)).toHaveLength(1);
     expect(JSON.parse(result.text).nodes).toHaveLength(nodes.length);
+  });
+
+  it("a broken node that is switched off stops nobody", () => {
+    const node = createNode("sharp")!;
+    node.options.canny = "x";
+    expect(analyze([node]).errors).toBe(1);
+    const off = analyze([createNode("level")!, { ...node, enabled: false }]);
+    expect(off.errors).toBe(0);
+    expect(off.byUid.get(node.uid)?.map((d) => d.code)).toEqual([
+      "node.schema",
+    ]);
   });
 
   it("never throws, even when the config cannot become text", () => {

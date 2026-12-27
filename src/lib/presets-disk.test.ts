@@ -26,6 +26,8 @@ class MemoryStorage {
 const runner = vi.hoisted(() => ({
   enabled: true,
   down: false,
+  /** The code a delete is refused with. */
+  refusal: undefined as string | undefined,
   files: new Map<string, string>(),
   calls: [] as string[],
 }));
@@ -35,6 +37,7 @@ vi.mock("~/lib/ws", () => {
     constructor(
       readonly kind: string,
       readonly method: string,
+      readonly failure?: { code: string },
     ) {
       super(`${method}: ${kind}`);
     }
@@ -62,6 +65,10 @@ vi.mock("~/lib/ws", () => {
             runner.files.set(file, String(data.content));
             return { name: file };
           case "config_delete":
+            if (runner.refusal !== undefined)
+              throw new WsRequestError("remote", name, {
+                code: runner.refusal,
+              });
             if (!runner.files.delete(file))
               throw new WsRequestError("remote", name);
             return {};
@@ -89,6 +96,7 @@ const names = (presets: Array<{ id: string }>) => presets.map((p) => p.id);
 beforeEach(() => {
   runner.enabled = true;
   runner.down = false;
+  runner.refusal = undefined;
   runner.files = new Map();
   runner.calls = [];
   vi.stubGlobal("localStorage", new MemoryStorage());
@@ -112,7 +120,34 @@ describe("presets on the runner's disk", () => {
     runner.down = true;
     await p.syncPresets();
     expect(p.presetsDisk()).toBe("failed");
+    expect(p.presetsDiskProblem()).toEqual({ raw: "config_list: closed" });
     expect(p.allPresets().some((preset) => preset.name === "Local")).toBe(true);
+
+    // the reason goes with the failure
+    runner.down = false;
+    await p.syncPresets();
+    expect(p.presetsDisk()).toBe("synced");
+    expect(p.presetsDiskProblem()).toBeUndefined();
+  });
+
+  it("a file the runner could not delete is a failure, a missing one is not", async () => {
+    const p = await fresh();
+    const kept = p.saveUserPreset("Kept", [node()]);
+    await p.syncPresets();
+    runner.refusal = "path_not_found";
+    p.deletePreset(kept.id);
+    await vi.waitFor(() =>
+      expect(runner.calls).toContain(`config_delete ${kept.id}.json`),
+    );
+    // the refusal has to get back before its absence means anything
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(p.presetsDisk()).toBe("synced");
+
+    const locked = p.saveUserPreset("Locked", [node()]);
+    runner.refusal = "no_permission";
+    p.deletePreset(locked.id);
+    await vi.waitFor(() => expect(p.presetsDisk()).toBe("failed"));
+    expect(p.presetsDiskProblem()).toEqual({ raw: "config_delete: remote" });
   });
 
   it("brings the two sides together: disk-only comes here, browser-only goes there", async () => {

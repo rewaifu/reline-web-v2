@@ -99,7 +99,8 @@ safe inside a computed or effect. Hook results are checked with valibot (`ACCEPT
 computed and provides it as `AnalysisContext` — Code tab, node cards (`data-diagnostics`, inset edge
 stripe, `DiagnosticList`) and Run tab read it, nobody re-serialises. A finding is a `Diagnostic`
 (`code`, `severity`, `message: LocalText`, `uid?`, `path?`); built-in rules live in
-`pipeline/validate.ts`, a node type adds its own through `NodeDef.validate`. **Errors refuse a run**
+`pipeline/validate.ts`, a node type adds its own through `NodeDef.validate` (the built-in ones:
+`src/nodes/builtin-rules.ts`), called for switched-on nodes only, like `prepare`. **Errors refuse a run**
 (`RunTab.connect` re-analyses after `prepare`, journals each reason, sends nothing); warnings do not.
 A node the schema already flags is not reported again as `node.convert`. The starter stack and every
 stock preset must stay free of findings (`validate.test.ts` — it caught `sharp.diapason_*` being
@@ -135,7 +136,8 @@ sight. Pieces:
   those plugins off (`disabledReason: "crash"`); the halt overlay offers "disable plugins and reload".
 - UI registry (`lib/ui/registry.ts`, typed by `SlotContext` / `OverrideProps`): `<Slot name>` and
   `overridable(id, Base)` wrap each contribution in `Errored` (an override falls back to the component under
-  it); panel tabs are registered like plugin tabs (`config-panel/builtin-tabs.ts`, orders 10–50). **`ConfigPanel`'s
+  it; a tab or a node form that throws leaves a `BrokenPart` — a line and the report — never an empty place);
+  panel tabs are registered like plugin tabs (`config-panel/builtin-tabs.ts`, orders 10–50). **`ConfigPanel`'s
   `active` must stay a `computed`**: `value` is read inside the `UiTabs` content, and a plain function re-ran
   them — remounting the open tab and dropping its state — on every registry change.
 - Store: `createNodesDispatch` runs `store.action` hooks → reducer (builtin or `storeActions`) → observers; a
@@ -161,10 +163,11 @@ sight. Pieces:
   current flush, the rest of that flush is dropped until the next write, and the system keeps running. The
   symptom is a missing update, not a frozen page: the next write works again. Read the first error in the
   console (`pageerror` / `window.onerror`) before blaming a handler.
-- **`Errored` catches render errors and later binding errors** (it is `catchError` based). Use the JSX
-  form (`<Errored fallback={…}><Workspace/></Errored>`). Open case **F7**: a `dynamic(...)` child under
-  `Errored` is not caught on its first render — keep untrusted data out of such children until P3 follow-up
-  closes it.
+- **`Errored` catches render errors and later binding errors** (it is `catchError` based), those of a function
+  child (`Show`, `dynamic`, a ternary) included, on its first render too. Use the JSX
+  form (`<Errored fallback={…}><Workspace/></Errored>`). A failure of the build itself reaches the fallback
+  through a plain variable, not a signal: written there, a signal left the effect stale, and the first click
+  in the fallback rebuilt it and was lost.
 - **Node data from outside the app is parsed at the door**: `sanitizeNodes` /
   `sanitizeNode` (`src/lib/node-shape.ts`, valibot) run in `App.loadNodes` and in
   the reducer's ADD/IMPORT. They drop non-nodes, fill options the type declares
@@ -316,10 +319,10 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
   top: `run-client.ts` owns a connection per run and its own resume FSM (`status` → `attach`,
   never a second `start`; retries are bounded by _time_ — 10 min for a followed run, 30 s for a dial that never
   reached the runner — with backoff 1/2/4/8 s then 10 s, and from the second failure `lib/link-probe.ts` asks
-  `GET /health` what the link is (online / unknown / expired / closed / offline / unreachable / localDown / noNetwork …,
+  `GET /health` what the link is (online / notStarted / unknown / expired / closed / offline / unreachable / localDown / noNetwork …,
   `X-Krot-Link` verdicts): a _final_ state ends the run at once, the rest is waited for; the Run tab shows the same
   state under the address field via `lib/link-status.ts`); `createHub` / `wsHub` is the shared lazy connection (`ls`, plugin calls)
-  with `request` (matched by id + reply method, queued while connecting, typed `WsRequestError`; an `error` frame with the request's id rejects it as `kind: "remote"` at once instead of timing out),
+  with `request` (matched by id + reply method, queued while connecting, typed `WsRequestError`; an `error` frame with the request's id rejects it as `kind: "remote"` at once instead of timing out, with the runner's `failure` when it sent one),
   `call` (declared methods, `wsMethods.define`, valibot-checked request and reply), `on` (pushes)
   and `open`. Never open a `WebSocket` or `encode`/`decode` anywhere else, and never copy the echo
   logic. `WebSocket` is looked up at call time (tests stub the global). Long-lived timers are
@@ -348,8 +351,8 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
   document only to document requests) — check `-H 'Accept: text/html'` before
   blaming the app.
 - The run UI keeps a **journal** (`RunMessage[]`: `{at, kind, text}`, capped at 50), not a
-  single status line: `start` clears it, every `error` frame / dead socket / unconfirmed stop
-  appends, and nothing else removes a line. A one-slot notice is what made an error look like
+  single status line: a click on «Запустить» clears it (so does its own button), every `error` frame / dead
+  socket / unconfirmed stop / warning appends, and nothing else removes a line. A one-slot notice is what made an error look like
   it "vanished instantly" — the success line of the same run overwrote it.
 - `progress` is detailed: `percent` (monotone, one scale per run), `stage`
   (`download|unarchive|read|process|write`), `label` (what runs now), `node` (wire type — the
@@ -358,6 +361,27 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
   in the pure `src/lib/run-format.ts` (every formatter is total: garbage → `undefined` →
   chip hidden), so the JSX only picks which chips exist. `rx` bars are 8px; a frame with
   neither stage nor percent shows an indeterminate sweep instead of a strip frozen at 0%.
+
+## Errors: what the user reads, what the developer gets
+
+A failure answers three questions on screen — what, where, what to do — and leaves a report behind.
+
+- **The runner names it with a code**: `failure` of `done`/`error`, `warnings` of `done` (tables in
+  `WS_API.md`, «Описание ошибки»). `lib/failure.ts` narrows it and turns it into words; the texts are
+  `failure.code.<code>.{title,hint}` in `messages/failure.ts`. Every part but the code is optional — the
+  two are deployed apart — and an unknown code is shown in the runner's own words. A new code goes into
+  three places: `errors.py` of the runner, the table, the dictionary in both languages
+  (`failure.test.ts` compares the last two).
+- **What the editor throws for a user is a `LocalError`** (`lib/local-error.ts`; `WsRequestError` is one):
+  it carries a `LocalText`, shown through `errorText(error)`. `error.message` is for the console.
+- `RunTroubles` (Run tab) shows the failure and the warnings of the last run, `Crash` / `BrokenPart` what
+  the page itself broke on. All of them end in `CopyReport`; the text is built in `lib/error-report.ts`.
+  Production drops `console.*`, so the report is all a developer gets: labels in English, the traceback, the
+  versions, the journal, the config as sent — without the runner's address and the logins or keys of links.
+- Copy through `copyText` (`lib/clipboard.ts`): `navigator.clipboard` does not exist on plain http.
+- **A wait has an end and a refusal has a line** where the user is looking: a field, a card, the journal.
+- The helpers of a switched-off node (`cleandir`, `unarchive`, `download`, `psd_postprocess`) go out with
+  `meta.disabled`; without it the runner empties the folder of a writer nobody wanted to run.
 
 ## i18n (ru / en)
 
@@ -371,7 +395,7 @@ runner parses. `src/lib/i18n/`:
   `reline-web:locale`, is detected from `navigator.languages`, and defaults to **ru**.
 - `index.ts` — `t(key, params)` (`{name}` placeholders), `render`/`raw`/`message` + the
   `LocalText` type, `MessageKey`, `MessageParams`.
-- `messages/{common,nodes,forms,chrome,panel,run}.ts` — one file per area, each with `ru` and
+- `messages/{common,nodes,forms,chrome,panel,run,diagnostics,failure}.ts` — one file per area, each with `ru` and
   `en: typeof ru` so a missing or misspelled English key is a compile error;
   `messages/index.ts` merges them. No new wording without both languages.
 

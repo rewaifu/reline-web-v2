@@ -1233,6 +1233,28 @@ describe("plugins bundled with the deployment", () => {
     expect(w.pluginRuntime.status("acme.good").state).toBe("active");
   });
 
+  it("a host that answers a missing file with a page has no list, and proves nothing dropped", async () => {
+    let w = await fresh();
+    list(
+      await ship(w, {
+        id: "acme.stays",
+        caps: [],
+        code: "// stays",
+        activate: () => {},
+      }),
+    );
+    await w.pluginRuntime.start();
+
+    w = await fresh();
+    files.set(
+      `${window.location.origin}/plugins/bundled.json`,
+      "\n<!doctype html><title>Reline</title>",
+    );
+    await w.pluginRuntime.start();
+    expect(w.pluginRuntime.bundleFailures()).toEqual([]);
+    expect(w.pluginStore.get("acme.stays")).toBeDefined();
+  });
+
   it("a list that is not valid is one failure", async () => {
     const w = await fresh();
     files.set(

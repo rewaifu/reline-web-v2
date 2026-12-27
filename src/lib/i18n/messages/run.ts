@@ -23,7 +23,7 @@ export const ru = {
     doneOutput: "Готово: {output}",
     stopped: "Остановлено",
     error: "Ошибка: {detail}",
-    serverError: "Ошибка сервера: {detail}",
+    serverError: "Ошибка раннера: {detail}",
     unknown: "неизвестно",
     echoLost: "Соединение потеряно: нет ответа на echo",
     reconnecting: "Переподключение, попытка {attempt}…",
@@ -33,26 +33,40 @@ export const ru = {
     recovered: "Прогон найден, продолжение с места обрыва",
     reattached: "Подключено к прогону, кадры идут",
     nothingToRecover: "На сервере нет активного прогона",
-    reconnectFailed:
-      "Связь не восстановилась за {time} · {url} — {state}. Прогон продолжается на сервере: когда связь вернётся, нажмите «Продолжить»",
+    reconnectFailed: "Связь не восстановилась за {time} · {url} — {state}",
+    reconnectFailedHint:
+      "Прогон продолжается на раннере. Когда связь вернётся, нажмите «Продолжить»",
     dialFailed: "Не удалось подключиться · {url} — {state}",
-    linkLost: "Прогон недоступен: {state}. {hint}",
-    badAddress: "Некорректный адрес: {detail}",
-    badFrame: "Некорректный кадр (не MessagePack)",
+    noWebSocket:
+      "Раннер отвечает, но соединение для запуска не открылось · {url}",
+    noWebSocketHint:
+      "Адрес должен заканчиваться на /run. Если он верный, прокси или туннель перед раннером не пропускает WebSocket",
+    linkLost: "Прогон недоступен: {state}",
+    badAddress: "Некорректный адрес раннера: {url}",
+    badFrame: "По этому адресу отвечает не раннер",
+    badFrameHint:
+      "Пришло сообщение не в формате раннера. Проверьте адрес: на этом порту может работать другая программа",
     accepted: "Запуск принят сервером",
     cancelledEarly: "Отменено до подключения",
-    noStopAck: "Сервер не подтвердил остановку",
+    stopNotSent: "Прогон не остановлен: нет связи с раннером",
+    stopNotSentHint:
+      "Он мог продолжиться. Когда связь вернётся, нажмите «Продолжить», а затем «Стоп»",
+    noStopAck: "Раннер не подтвердил остановку",
+    noStopAckHint:
+      "Прогон мог продолжиться. Нажмите «Продолжить», чтобы проверить, идёт ли он",
     refused: "Запуск отменён: ошибок в конфиге — {count}",
-    prepareFailed: "Не удалось подготовить ноду «{node}»: {detail}",
+    overtaken: "Запуск отменён: пока шла подготовка, начался другой прогон",
+    prepareFailed:
+      "{node}: настройки не проверены и оставлены как есть. {detail}",
     ws: {
-      timeout: "{method}: нет ответа от сервера",
-      closed: "{method}: соединение закрыто",
-      addressChanged: "{method}: адрес изменён",
-      badAddress: "{method}: некорректный адрес",
-      unknownMethod: "{method}: метод не объявлен",
-      remote: "{method}: сервер отказал — {detail}",
-      badRequest: "{method}: некорректный запрос — {detail}",
-      badReply: "{method}: некорректный ответ — {detail}",
+      timeout: "Раннер не ответил вовремя",
+      closed: "Нет связи с раннером",
+      addressChanged: "Адрес раннера изменился, запрос отменён",
+      badAddress: "Некорректный адрес раннера",
+      unknownMethod: "Метод {method} не объявлен",
+      remote: "Раннер отклонил запрос {method}: {detail}",
+      badRequest: "Запрос {method} составлен неверно: {detail}",
+      badReply: "Раннер непонятно ответил на запрос {method}: {detail}",
     },
     duration: {
       seconds: "{value} с",
@@ -92,6 +106,7 @@ export const ru = {
       unreachable: "Туннель оборвался",
       localDown: "Раннер не отвечает за туннелем",
       noNetwork: "Нет соединения с адресом",
+      notStarted: "Раннер на этом компьютере не отвечает",
       noAnswer: "Сервер не отвечает",
       notRunner: "Это не раннер",
       unverified: "Сервер отвечает, но ответ не прочитать",
@@ -115,6 +130,8 @@ export const ru = {
         "Туннель жив, а сервис за ним не принимает соединения: раннер упал или слушает другой порт.",
       noNetwork:
         "Адрес не открывается: нет сети, неверное имя, сертификат или сервер выключен.",
+      notStarted:
+        "Запустите раннер и проверьте порт в адресе. Если он запущен, разрешите сайту в настройках браузера доступ к локальной сети. Если раннер в Colab или на другой машине, вставьте его адрес.",
       noAnswer:
         "Запрос ушёл, ответа нет. Раннер может быть занят или туннель завис; идущий прогон при этом продолжается.",
       notRunner:
@@ -146,7 +163,7 @@ export const en: typeof ru = {
     doneOutput: "Done: {output}",
     stopped: "Stopped",
     error: "Error: {detail}",
-    serverError: "Server error: {detail}",
+    serverError: "Runner error: {detail}",
     unknown: "unknown",
     echoLost: "Connection lost: no reply to the echo",
     reconnecting: "Reconnecting, attempt {attempt}…",
@@ -156,26 +173,39 @@ export const en: typeof ru = {
     recovered: "Run found, resuming where it dropped",
     reattached: "Attached to the run, frames are coming",
     nothingToRecover: "No active run on the server",
-    reconnectFailed:
-      "The link did not come back in {time} · {url} — {state}. The run continues on the server: press “Resume” when the link is back",
+    reconnectFailed: "The link did not come back in {time} · {url} — {state}",
+    reconnectFailedHint:
+      "The run continues on the runner. Press “Resume” when the link is back",
     dialFailed: "Could not connect · {url} — {state}",
-    linkLost: "The run cannot be reached: {state}. {hint}",
-    badAddress: "Invalid address: {detail}",
-    badFrame: "Malformed frame (not MessagePack)",
+    noWebSocket:
+      "The runner answers, but the run connection did not open · {url}",
+    noWebSocketHint:
+      "The address must end with /run. If it does, the proxy or the tunnel in front of the runner does not let WebSocket through",
+    linkLost: "The run cannot be reached: {state}",
+    badAddress: "Invalid runner address: {url}",
+    badFrame: "What answers at this address is not a runner",
+    badFrameHint:
+      "The message is not in the runner's format. Check the address: another program may be using this port",
     accepted: "The server accepted the run",
     cancelledEarly: "Cancelled before connecting",
-    noStopAck: "The server did not confirm the stop",
+    stopNotSent: "The run was not stopped: no link to the runner",
+    stopNotSentHint:
+      "It may still be going. When the link is back, press “Resume” and then “Stop”",
+    noStopAck: "The runner did not confirm the stop",
+    noStopAckHint: "The run may still be going. Press “Resume” to check",
     refused: "Run cancelled: errors in the config — {count}",
-    prepareFailed: "Could not prepare node “{node}”: {detail}",
+    overtaken: "Run cancelled: another run began during the preparation",
+    prepareFailed:
+      "{node}: the settings were not checked and stay as they are. {detail}",
     ws: {
-      timeout: "{method}: no answer from the server",
-      closed: "{method}: connection closed",
-      addressChanged: "{method}: address changed",
-      badAddress: "{method}: malformed address",
-      unknownMethod: "{method}: method is not declared",
-      remote: "{method}: the server refused — {detail}",
-      badRequest: "{method}: malformed request — {detail}",
-      badReply: "{method}: malformed reply — {detail}",
+      timeout: "The runner did not answer in time",
+      closed: "No link to the runner",
+      addressChanged: "The runner's address changed, the request was cancelled",
+      badAddress: "Invalid runner address",
+      unknownMethod: "Method {method} is not declared",
+      remote: "The runner refused the {method} request: {detail}",
+      badRequest: "The {method} request is malformed: {detail}",
+      badReply: "The runner's answer to {method} makes no sense: {detail}",
     },
     duration: {
       seconds: "{value} s",
@@ -215,6 +245,7 @@ export const en: typeof ru = {
       unreachable: "The tunnel dropped",
       localDown: "The runner does not answer behind the tunnel",
       noNetwork: "Cannot connect to the address",
+      notStarted: "The runner on this computer does not answer",
       noAnswer: "The server does not answer",
       notRunner: "This is not a runner",
       unverified: "The server answers, but the answer cannot be read",
@@ -238,6 +269,8 @@ export const en: typeof ru = {
         "The tunnel is alive but the service behind it refuses connections: the runner crashed or listens on another port.",
       noNetwork:
         "The address does not open: no network, a wrong name, a certificate problem or the server is off.",
+      notStarted:
+        "Start the runner and check the port in the address. If it is running, allow this site to access the local network in the browser settings. If the runner is in Colab or on another machine, paste its address.",
       noAnswer:
         "The request left and nothing came back. The runner may be busy or the tunnel stalled; a run in progress keeps going.",
       notRunner:

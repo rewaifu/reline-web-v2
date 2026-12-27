@@ -36,8 +36,9 @@ export interface BundledFailure {
 }
 
 /** The listed manifests. No file at all is a deployment without bundled
- * plugins, not an error. */
-const readList = async (url: URL): Promise<string[]> => {
+ * plugins, not an error. `undefined`: the host answered with a page, as many do
+ * for every missing file — no list, but no proof that one was taken away. */
+const readList = async (url: URL): Promise<string[] | undefined> => {
   let text: string;
   try {
     text = await fetchText(url, MAX_MANIFEST_BYTES);
@@ -45,6 +46,7 @@ const readList = async (url: URL): Promise<string[]> => {
     if (error instanceof PluginLoadError && error.status === 404) return [];
     throw error;
   }
+  if (text.trimStart().startsWith("<")) return undefined;
   let json: unknown;
   try {
     json = JSON.parse(text);
@@ -70,12 +72,13 @@ export const syncBundled = async (): Promise<BundledFailure[]> => {
     `${import.meta.env.BASE_URL}${BUNDLED_LIST_PATH}`,
     window.location.href,
   );
-  let sources: string[];
+  let sources: string[] | undefined;
   try {
     sources = await readList(listUrl);
   } catch (error) {
     return [{ detail: messageOf(error) }];
   }
+  if (sources === undefined) return [];
   const failures: BundledFailure[] = [];
   const listed = new Set<string>();
   for (const source of sources) {

@@ -14,6 +14,21 @@
   color: var(--color-text);
 }
 
+/* A part of the page that threw, in the place of that part. */
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+}
+
+.partText {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-md);
+}
+
 .title {
   margin: 0;
   font-size: var(--font-size-lg);

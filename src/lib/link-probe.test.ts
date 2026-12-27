@@ -159,6 +159,26 @@ describe("probeLink", () => {
     expect(await state()).toBe("noNetwork");
   });
 
+  it("nothing at a loopback address is a runner that was not started", async () => {
+    answer = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    for (const address of [
+      "ws://127.0.0.1:8000/run",
+      "ws://localhost:8000/run",
+      "ws://[::1]:8000/run",
+    ])
+      expect((await probeLink(address)).state, address).toBe("notStarted");
+  });
+
+  it("keeps what the runner runs on, and survives a report it cannot read", async () => {
+    const env = { version: "0.2.0", torch: "2.10.0", device: "cpu" };
+    answer = async () => reply(200, {}, JSON.stringify({ ok: true, env }));
+    expect((await probeLink(RUNNER)).env).toEqual(env);
+    answer = async () => reply(200, {}, JSON.stringify({ ok: true, env: 7 }));
+    expect(await probeLink(RUNNER)).toMatchObject({ state: "online" });
+  });
+
   it("gives up on a server that never answers", async () => {
     vi.useFakeTimers();
     answer = (_url, init) =>
@@ -206,6 +226,7 @@ describe("final states", () => {
       "unreachable",
       "localDown",
       "noNetwork",
+      "notStarted",
       "noAnswer",
       "unverified",
       "notRunner",

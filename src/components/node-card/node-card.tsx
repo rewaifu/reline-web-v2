@@ -255,7 +255,12 @@ const NodeCardImpl: Component<NodeCardProps> = (props) => {
               </button>
             </div>
           </Show>
-          <DiagnosticList items={findings()} class={styles.findings} />
+          {/* In an element of its own (no layout effect): a list that comes and
+              goes right beside the form would rebuild the form with it, and the
+              field that is being filled in would lose its focus. */}
+          <div style={{ display: "contents" }}>
+            <DiagnosticList items={findings()} class={styles.findings} />
+          </div>
           <NodeBody node={props.node} />
           <Slot name="node.card.footer" context={{ node: props.node }} />
         </Show>

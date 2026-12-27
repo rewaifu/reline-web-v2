@@ -1,10 +1,17 @@
-import type { PureConfig, StackNode } from "~/types/node";
+import * as v from "valibot";
+import {
+  OptionsBagSchema,
+  type PureConfig,
+  type PureNode,
+  type StackNode,
+} from "~/types/node";
 import {
   convertToStack,
   exportConfig,
   type StackImportOptions,
 } from "~/lib/convert";
 import { message } from "~/lib/i18n";
+import { errorText, LocalError } from "~/lib/local-error";
 import { pipeline } from "~/lib/pipeline/hooks";
 import { validateNodes } from "~/lib/pipeline/validate";
 import type { Diagnostic } from "~/lib/pipeline/types";
@@ -21,16 +28,64 @@ const serializeConfig = (config: PureConfig): string =>
 export const nodesToString = (nodes: readonly StackNode[]): string =>
   serializeConfig(exportConfig(nodes).config);
 
-/** A config text read as nodes. A hook of the `import.parse` stage sees the
- * parsed JSON first (an older or foreign shape can be rewritten there). */
+const List = v.array(v.unknown());
+/** The current format, and the older one that was the bare list of nodes. */
+const ConfigShape = v.union([
+  List,
+  v.looseObject({
+    nodes: List,
+    preprocess: v.nullish(List, []),
+    postprocess: v.nullish(List, []),
+  }),
+]);
+const EntryShape = v.looseObject({
+  type: v.pipe(v.string(), v.minLength(1)),
+  // which option is missing is for the node's own converter to say
+  options: v.optional(OptionsBagSchema, {}),
+});
+
+const readEntries = (name: string, list: readonly unknown[]): PureNode[] =>
+  list.map((item, index) => {
+    const entry = v.safeParse(EntryShape, item);
+    if (entry.success) return entry.output as PureNode;
+    throw new LocalError(
+      message("panel.status.badEntry", { list: name, number: index + 1 }),
+    );
+  });
+
+/** Is this JSON a config at all? Its nodes are checked one by one later. */
+const readConfig = (value: unknown): PureConfig | PureNode[] => {
+  const shape = v.safeParse(ConfigShape, value);
+  if (!shape.success) throw new LocalError(message("panel.status.notConfig"));
+  const config = shape.output;
+  if (Array.isArray(config)) return readEntries("nodes", config);
+  return {
+    ...config,
+    nodes: readEntries("nodes", config.nodes),
+    preprocess: readEntries("preprocess", config.preprocess ?? []),
+    postprocess: readEntries("postprocess", config.postprocess ?? []),
+  };
+};
+
+const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new LocalError(
+      message("panel.status.invalidJson", { detail: errorText(error) }),
+    );
+  }
+};
+
+/** A config text read as nodes; throws a `LocalError` that says what is wrong
+ * with it. A hook of the `import.parse` stage sees the parsed JSON first (an
+ * older or foreign shape can be rewritten there). */
 export const stringToNodes = (
   text: string,
   options: StackImportOptions = {},
 ): StackNode[] =>
   convertToStack(
-    pipeline.apply("import.parse", JSON.parse(text) as unknown) as Parameters<
-      typeof convertToStack
-    >[0],
+    readConfig(pipeline.apply("import.parse", parseJson(text))),
     options,
   );
 
@@ -56,14 +111,20 @@ export const analyze = (nodes: readonly StackNode[]): Analysis => {
   // a node the schema already flagged would be reported twice: its converter
   // fails on the very same value
   const flagged = new Set(
-    found.filter((d) => d.severity === "error").map((d) => d.uid),
+    found
+      .filter((d) => d.severity === "error" || d.code === "node.schema")
+      .map((d) => d.uid),
+  );
+  // nothing runs a switched-off node: what is wrong with it stops nobody
+  const off = new Set(
+    nodes.filter((node) => node.enabled === false).map((node) => node.uid),
   );
   const diagnostics: Diagnostic[] = [
     ...issues
       .filter((issue) => !flagged.has(issue.uid))
       .map((issue): Diagnostic => ({
         code: "node.convert",
-        severity: "error",
+        severity: off.has(issue.uid) ? "warn" : "error",
         uid: issue.uid,
         message: message("diag.convertFailed", { detail: issue.message }),
       })),

@@ -7,6 +7,11 @@ import { ReaderNodeMode, PureNodeType } from "~/types/enums";
 // preprocessor for `${path}.zip`. The serialized reader itself never
 // carries the flag; ownership is recorded in `meta.parents` by uid.
 
+/** A folder as its name: a path picked from the list ends with a slash, and
+ * `/raws/ch01/` has to find the same `/raws/ch01.zip` as `/raws/ch01`. */
+export const trimSlash = (path: string): string =>
+  path.replace(/(?<=.)[/\\]+$/u, "");
+
 export const convertFolderReaderToPure: ToPure = (node, { preprocess }) => {
   const { unarchive, ...pureOptions } = v.parse(
     folderReaderOptionsSchema,
@@ -15,7 +20,7 @@ export const convertFolderReaderToPure: ToPure = (node, { preprocess }) => {
   if (unarchive) {
     preprocess.push({
       type: PureNodeType.UNARCHIVE,
-      options: { path: `${pureOptions.path}.zip` },
+      options: { path: `${trimSlash(pureOptions.path)}.zip` },
       meta: node.uid ? { parents: [node.uid] } : undefined,
     });
   }
@@ -32,5 +37,8 @@ const readerImportSchema = v.object({
 
 export const convertFolderReaderToStack: FromPure = (node, ctx) => {
   const parsed = v.parse(readerImportSchema, node.options);
-  return { ...parsed, unarchive: ctx.unarchivedPaths.has(parsed.path) };
+  return {
+    ...parsed,
+    unarchive: ctx.unarchivedPaths.has(trimSlash(parsed.path)),
+  };
 };

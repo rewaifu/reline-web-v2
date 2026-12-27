@@ -333,6 +333,21 @@ describe("hub", () => {
     expect((error as Error).message).toContain("No such file");
   });
 
+  it("a refusal without words is named by its code", async () => {
+    const h = hub();
+    const caught = h
+      .request("config_write", { name: "x.json" })
+      .catch((e: unknown) => e);
+    const socket = last();
+    socket.open();
+    socket.server({
+      m: "error",
+      id: socket.sent[0].id,
+      d: { failure: { code: "quota" } },
+    });
+    expect(((await caught) as Error).message).toBe("quota");
+  });
+
   it("an error frame with another id leaves the request alone", async () => {
     const h = hub();
     const pending = h.request("ls", {}, { timeoutMs: 100 });

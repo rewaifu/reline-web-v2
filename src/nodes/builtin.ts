@@ -51,6 +51,12 @@ import {
 } from "~/types/options";
 import { percentToShare, RESIZE_MODE_PARAMS } from "~/types/options/resize";
 import type { ResizeNodeOptions } from "~/types/options";
+import {
+  readerRules,
+  resizeRules,
+  upscaleRules,
+  writerRules,
+} from "./builtin-rules";
 
 /**
  * The built-in node types, defined through the same registry a plugin uses.
@@ -116,6 +122,7 @@ const BUILTINS: NodeDef[] = [
     }),
     toPure: convertFolderReaderToPure,
     fromPure: convertFolderReaderToStack,
+    validate: readerRules,
   },
   {
     type: NodeType.FOLDER_WRITER,
@@ -129,6 +136,7 @@ const BUILTINS: NodeDef[] = [
     normalize: normalizeWriter,
     toPure: convertFolderWriterToPure,
     fromPure: convertFolderWriterToStack,
+    validate: writerRules,
   },
   {
     type: NodeType.UPSCALE,
@@ -146,6 +154,7 @@ const BUILTINS: NodeDef[] = [
     }),
     toPure: convertUpscaleToPure,
     fromPure: convertUpscaleToStack,
+    validate: upscaleRules,
     prepare: prepareUpscale,
   },
   {
@@ -176,6 +185,7 @@ const BUILTINS: NodeDef[] = [
     normalize: normalizeResize,
     toPure: convertResizeToPure,
     fromPure: convertResizeToStack,
+    validate: resizeRules,
   },
   {
     type: NodeType.SCREENTONE,

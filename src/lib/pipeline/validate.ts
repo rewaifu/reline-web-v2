@@ -53,21 +53,26 @@ const nodeRules = (node: StackNode): Diagnostic[] => {
       },
     ];
   const found: Diagnostic[] = [];
+  // nothing runs a switched-off node, so what is wrong with it stops nobody
+  const off = node.enabled === false;
   if (def.schema !== undefined) {
     const result = v.safeParse(def.schema, node.options);
     if (!result.success)
-      for (const issue of result.issues)
+      for (const issue of result.issues) {
+        const path = issue.path?.map((step) => String(step.key)).join(".");
         found.push({
           code: "node.schema",
-          severity: "error",
+          severity: off ? "warn" : "error",
           uid: node.uid,
-          path: issue.path?.map((step) => String(step.key)).join("."),
+          path,
           message: message("diag.field", {
-            field: issue.path?.map((step) => String(step.key)).join(".") ?? "",
+            field: path ?? "",
             detail: raw(issue.message),
           }),
         });
+      }
   }
+  if (off) return found;
   try {
     found.push(
       ...(def.validate?.(node) ?? []).map((d) => ({ ...d, uid: node.uid })),

@@ -1,5 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
-import { createWatchdog } from "./ui-watchdog";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { copyText } from "~/lib/clipboard";
+import { setLocale } from "~/lib/i18n";
+import { createWatchdog, showHaltOverlay } from "./ui-watchdog";
+
+vi.mock("~/lib/clipboard", () => ({ copyText: vi.fn() }));
 
 /** The watchdog exists for the failure a boundary cannot see: an error thrown
  * inside an effect can stall the scheduler, and the page keeps
@@ -148,5 +152,41 @@ describe("onHealthy", () => {
     });
     for (let i = 0; i < 6; i += 1) watchdog.tick();
     expect(healthy).toBe(0);
+  });
+});
+
+describe("the overlay of a halted page", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.mocked(copyText).mockReset();
+  });
+  const copyButton = () =>
+    [...document.querySelectorAll("#reline-halt button")].find(
+      (button) => button.textContent === "Copy the report",
+    ) as HTMLButtonElement;
+
+  it("copies a report with the last error in it", async () => {
+    setLocale("en");
+    vi.mocked(copyText).mockResolvedValue(true);
+    showHaltOverlay("TypeError: x is undefined\n    at form.tsx:3");
+    const copy = copyButton();
+    copy.click();
+    await vi.waitFor(() => expect(copy.textContent).toBe("Report copied"));
+    const [report] = vi.mocked(copyText).mock.calls[0];
+    expect(report).toContain("TypeError: x is undefined\n    at form.tsx:3");
+    expect(report).toContain("## environment");
+  });
+
+  it("leaves the report selected when the browser does not let it be copied", async () => {
+    setLocale("en");
+    vi.mocked(copyText).mockResolvedValue(false);
+    showHaltOverlay("TypeError: x is undefined");
+    copyButton().click();
+    await vi.waitFor(() => expect(copyButton()).toBeUndefined());
+    const [report] = vi.mocked(copyText).mock.calls[0];
+    expect(getSelection()?.toString()).toBe(report);
+    expect(document.querySelector("#reline-halt")?.textContent).toContain(
+      "The browser refused to copy",
+    );
   });
 });

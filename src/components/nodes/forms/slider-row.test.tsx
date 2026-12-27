@@ -126,4 +126,14 @@ describe("slider row: entry and steppers respect the limits", () => {
     tick();
     expect(seen).toEqual([512, 640, 512]);
   });
+
+  it("a field that was only passed through keeps its value", () => {
+    // an imported value the field itself would not let in
+    const { seen, type, blur } = setup(300);
+    blur();
+    expect(seen).toEqual([]);
+    type("400");
+    blur();
+    expect(seen).toEqual([255]);
+  });
 });

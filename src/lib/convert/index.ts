@@ -9,6 +9,8 @@ import {
   type StackNode,
 } from "~/types/node";
 import { psdPostprocessOptionsSchema } from "~/types/options/postprocess";
+import { message, raw, render } from "~/lib/i18n";
+import { LocalError } from "~/lib/local-error";
 import { nodeRegistry } from "~/lib/nodes";
 import { pipeline } from "~/lib/pipeline/hooks";
 import type {
@@ -19,6 +21,7 @@ import type {
 import { DEFAULT_COLLAPSED } from "~/constants";
 import { ensureUids } from "~/lib/uid";
 import { modelKey } from "~/lib/convert/model-name";
+import { trimSlash } from "~/lib/convert/folder-reader";
 
 export type { LegacyMigration, StackImportContext, StackImportOptions };
 
@@ -91,6 +94,11 @@ export const convertToPure = (
       if (meta.name !== undefined || meta.disabled || meta.ext !== undefined)
         converted[0].meta = meta;
     }
+    // the runner runs a helper on its own mark, not on its parent's: without it
+    // a writer that is off would still have its folder emptied
+    if (node.enabled === false)
+      for (const helper of [...own.preprocess, ...own.postprocess])
+        helper.meta = { ...helper.meta, disabled: true };
     config.push(...converted);
     preprocess.push(...own.preprocess);
     postprocess.push(...own.postprocess);
@@ -135,6 +143,8 @@ const dedupeDownloads = (preprocess: PureNode[]): PureNode[] => {
       ...(node.meta?.parents ?? []),
     ]);
     existing.meta = { ...existing.meta, parents: [...parents] };
+    // one of them runs: the model is needed
+    if (node.meta?.disabled !== true) delete existing.meta.disabled;
   }
   return [...byName.values(), ...rest];
 };
@@ -178,7 +188,7 @@ const importContext = (
       ) {
         // strip the ".zip" the reader appended on export; legacy entries
         // point at the directory the archive unpacks into
-        const dir = path.replace(/\.zip$/, "");
+        const dir = trimSlash(path.replace(/\.zip$/, ""));
         unarchivedPaths.add(dir);
         if (legacy) migration.unarchives.push(`${dir}.zip`);
       } else if (
@@ -219,21 +229,49 @@ const importContext = (
   };
 };
 
+/** Which node of the config could not be read, and what about it. */
+const unreadable = (pure: PureNode, index: number, error: unknown) => {
+  const label = nodeRegistry.byPureType(pure.type)?.label;
+  const issue = error instanceof v.ValiError ? error.issues[0] : undefined;
+  const said = raw(error instanceof Error ? error.message : String(error));
+  return new LocalError(
+    message("panel.status.badNode", {
+      node: message("failure.place.node", {
+        name:
+          pure.meta?.name ?? (label === undefined ? pure.type : render(label)),
+        number: index + 1,
+      }),
+      detail:
+        issue === undefined
+          ? said
+          : message("diag.field", {
+              field: v.getDotPath(issue) ?? "options",
+              detail: said,
+            }),
+    }),
+  );
+};
+
 const convertPureList = (
   nodes: PureNode[],
-  ctx: StackImportContext,
+  contextOf: (node: PureNode) => StackImportContext,
 ): StackNode[] => {
   const result: Omit<StackNode, "uid">[] = [];
-  for (const pure of nodes) {
+  for (const [index, pure] of nodes.entries()) {
     // preprocess nodes dissolve into parent flags, they never become stack nodes
     if (DISSOLVED.has(pure.type)) continue;
     const def = nodeRegistry.byPureType(pure.type);
     // a wire type no definition claims is kept as an orphan node carrying its
     // options verbatim: dropping it would silently delete part of the pipeline
     const type = def?.type ?? pure.type;
-    const options: NodeOptions = def?.fromPure
-      ? def.fromPure(pure, ctx)
-      : { ...asOptionsBag(pure.options) };
+    let options: NodeOptions;
+    try {
+      options = def?.fromPure
+        ? def.fromPure(pure, contextOf(pure))
+        : { ...asOptionsBag(pure.options) };
+    } catch (error) {
+      throw unreadable(pure, index, error);
+    }
     const node: Omit<StackNode, "uid"> = {
       type,
       options,
@@ -264,7 +302,24 @@ export const convertToStack = (
     legacy ? undefined : (pure.postprocess ?? []),
     options,
   );
-  const result = convertPureList(nodes, ctx);
+  // a helper that is switched off belongs to a node that is: a writer that runs
+  // must not take over the cleaning of its neighbour with the same folder
+  const running = (list: readonly PureNode[] | undefined) =>
+    list?.filter((helper) => helper.meta?.disabled !== true);
+  const runningCtx: StackImportContext = legacy
+    ? ctx
+    : {
+        ...importContext(
+          nodes,
+          running(pure.preprocess),
+          running(pure.postprocess),
+          options,
+        ),
+        migration: ctx.migration,
+      };
+  const result = convertPureList(nodes, (node) =>
+    node.meta?.disabled === true ? ctx : runningCtx,
+  );
   const { migration } = ctx;
   const migrated =
     migration.downloads.length > 0 ||

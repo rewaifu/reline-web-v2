@@ -1,4 +1,5 @@
 import reze from "@rezejs/vite-plugin";
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { marked } from "marked";
 import { defineConfig, type Plugin } from "vitest/config";
@@ -18,6 +19,18 @@ const markdownHtml = (): Plugin => ({
     return `export default ${JSON.stringify(html)};`;
   },
 });
+
+/** What the page is built from, for error reports. Empty outside a checkout. */
+const commit = (): string => {
+  try {
+    return execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
+  }
+};
 
 export default defineConfig(({ command }) => ({
   // CDN serves the app from a nested path, so the built page must reference
@@ -56,10 +69,12 @@ export default defineConfig(({ command }) => ({
   server: {
     port: 3000,
   },
-  define:
-    process.env.VITEST === undefined
+  define: {
+    "import.meta.env.VITE_COMMIT": JSON.stringify(commit()),
+    ...(process.env.VITEST === undefined
       ? {}
-      : { __REZE_HTML__: "false", __REZE_HYDRATE__: "false" },
+      : { __REZE_HTML__: "false", __REZE_HYDRATE__: "false" }),
+  },
   test: {
     environment: "jsdom",
     globals: false,
