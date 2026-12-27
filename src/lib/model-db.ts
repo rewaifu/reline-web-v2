@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { storage } from "~/lib/storage";
-import { wsHub } from "~/lib/ws";
+import { endpoint, wsHub } from "~/lib/ws";
 import { ModelsReply } from "~/lib/ws/core";
 
 /** The model database: the non-own-model picker completes against these
@@ -33,7 +33,7 @@ let models: MdbModel[] | undefined;
 /** When `models` was fetched (or cached, for a seeded copy). */
 let loadedAt: number | undefined;
 /** In-flight fetch; a rejection clears it, so the next call retries. */
-let inflight: Promise<MdbModel[]> | undefined;
+let inflight: { address: string; list: Promise<MdbModel[]> } | undefined;
 
 const normalize = (files: readonly MdbModel[]): MdbModel[] =>
   files
@@ -65,22 +65,24 @@ const writeCache = (all: MdbModel[]): void => {
  * failure (no runner, an old runner without `models`, a broken reply) rejects
  * and leaves the index as it was, so the next call tries again. */
 const fetchModels = (): Promise<MdbModel[]> => {
-  inflight ??= wsHub
-    .call("models", {})
-    .then((reply) => {
+  const address = endpoint();
+  if (inflight?.address === address) return inflight.list;
+  const list = Promise.allSettled([wsHub.call("models", {})]).then(
+    ([reply]) => {
+      if (endpoint() !== address) return fetchModels();
+      inflight = undefined;
+      if (reply.status === "rejected") throw reply.reason;
       // a changed or broken payload is an error, not an empty list
-      const all = normalize(v.parse(ModelsReply, reply).files);
+      const all = normalize(v.parse(ModelsReply, reply.value).files);
       models = all;
       loadedAt = Date.now();
       writeCache(all);
       return all;
-    })
-    .finally(() => {
-      inflight = undefined;
-    });
-  return inflight;
+    },
+  );
+  inflight = { address, list };
+  return list;
 };
-
 
 export const modelsStale = (): boolean =>
   loadedAt === undefined || Date.now() - loadedAt >= CACHE_TTL_MS;

@@ -558,7 +558,9 @@ property, not the visitor's. `src/lib/model-db.ts` keeps it in memory for the wh
   never rejects) is for the legacy-config import, which needs download links synchronously.
 - `modelsLoaded()` / `modelUrl(name)` read the index synchronously; `modelNames()` is the async
   view. A failed request clears the in-flight promise so the next call retries — never cache a
-  rejection. A reply is validated with `ModelsReply` (`lib/ws/core.ts`); another shape is an error.
+  rejection. A request is shared only while its address is the one in use: after an edit the next call asks
+  the new runner at once, a late answer of the old one is dropped, and whoever waited for it gets the new list.
+  A reply is validated with `ModelsReply` (`lib/ws/core.ts`); another shape is an error.
 - Model completion must never wait on the network: `PathRow` skips its 250 ms debounce when
   `source === "mdb" && modelsLoaded()` (measured focus → populated list: ~5 ms vs a fetch plus
   250 ms before). Keep the debounce for `ls` sources — it exists to spare the runner.

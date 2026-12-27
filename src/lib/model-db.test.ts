@@ -45,7 +45,8 @@ const hub = vi.hoisted(() => ({
     (name: string, data?: Record<string, unknown>) => Promise<unknown>
   >(),
 }));
-vi.mock("~/lib/ws", () => ({ wsHub: hub }));
+const runner = vi.hoisted(() => ({ address: "" }));
+vi.mock("~/lib/ws", () => ({ wsHub: hub, endpoint: () => runner.address }));
 
 const fresh = async () => {
   vi.resetModules();
@@ -61,6 +62,7 @@ const answer = () => ({
 beforeEach(() => {
   hub.call.mockReset();
   hub.call.mockImplementation(async () => answer());
+  runner.address = "ws://one/run";
   vi.stubGlobal("localStorage", new MemoryStorage());
 });
 afterEach(() => {
@@ -155,5 +157,57 @@ describe("model database", () => {
     hub.call.mockRejectedValueOnce(new Error("no runner"));
     await expect(offline.preloadModelNames()).resolves.toBeUndefined();
     expect(offline.modelsLoaded()).toBe(false);
+  });
+});
+
+describe("a list on its way when the address changes", () => {
+  const pendingReply = () => {
+    const reply = Promise.withResolvers<unknown>();
+    hub.call.mockReturnValueOnce(reply.promise);
+    return reply;
+  };
+
+  it("does not hold up the request to the new runner", async () => {
+    const db = await fresh();
+    pendingReply();
+    void db.modelNames();
+    runner.address = "ws://two/run";
+    const asked = db.modelNames();
+    expect(hub.call).toHaveBeenCalledTimes(2);
+    await expect(asked).resolves.toHaveLength(2);
+  });
+
+  it("gives way to the new one for those who still wait", async () => {
+    const db = await fresh();
+    const oldRunner = pendingReply();
+    const newRunner = pendingReply();
+    const imported = vi.fn();
+    void db.preloadModelNames().then(imported);
+    runner.address = "ws://two/run";
+    void db.modelNames();
+    oldRunner.reject(new Error("the address changed"));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(imported).not.toHaveBeenCalled();
+
+    newRunner.resolve(answer());
+    await vi.waitFor(() => expect(imported).toHaveBeenCalled());
+    expect(db.modelUrl("2x_a")).toBeDefined();
+    expect(hub.call).toHaveBeenCalledTimes(2);
+  });
+
+  it("is not kept when it comes late", async () => {
+    const db = await fresh();
+    const oldRunner = pendingReply();
+    const newRunner = pendingReply();
+    const waiting = db.modelNames();
+    runner.address = "ws://two/run";
+    oldRunner.resolve({
+      files: [{ name: "old", url: "https://one.test/old" }],
+    });
+    await vi.waitFor(() => expect(hub.call).toHaveBeenCalledTimes(2));
+    expect(db.modelsLoaded()).toBe(false);
+
+    newRunner.resolve(answer());
+    expect((await waiting).map((m) => m.name)).toEqual(["2x_a", "4x_b"]);
   });
 });
