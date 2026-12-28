@@ -8,7 +8,7 @@ import {
 
 /**
  * One WebSocket to the runner: the envelope codec, the heartbeat contract
- * (`WS_API.md`: echo every 5 s, 15 s of silence = the peer is gone) and the two
+ * (`WS_API.md`: echo every 5 s, 45 s of silence = the peer is gone) and the two
  * frame stages plugins hook into. Nothing else — no reconnect, no request
  * matching, no run logic. Those are policies of whoever owns the connection
  * (the run client resumes a job; the hub retries and matches replies), so the
@@ -54,6 +54,7 @@ export const openConnection = (
   socket.binaryType = "arraybuffer";
   let nextId = 1;
   let lastEcho = 0;
+  let unanswered = 0;
   let echoTimer: ReturnType<typeof setInterval> | undefined;
   let dialTimer: ReturnType<typeof setTimeout> | undefined;
   let detached = false;
@@ -104,7 +105,9 @@ export const openConnection = (
     dialTimer = undefined;
     lastEcho = Date.now();
     echoTimer = setInterval(() => {
-      if (Date.now() - lastEcho > ECHO_TIMEOUT_MS) {
+      // A hidden tab and a sleeping computer hold the timers back while the clock
+      // runs on: a silence in which the runner was not asked proves nothing.
+      if (unanswered >= 2 && Date.now() - lastEcho > ECHO_TIMEOUT_MS) {
         // A silent socket is not necessarily a dead job: drop it and let the
         // owner decide whether to dial again.
         detach();
@@ -115,6 +118,7 @@ export const openConnection = (
       // the heartbeat is the transport's own: it skips the plugin stages and
       // takes its id from the same counter as everything else
       if (write({ m: "echo", id: nextId, d: { t: Date.now() } })) nextId += 1;
+      unanswered += 1;
     }, ECHO_INTERVAL_MS);
     events.open?.();
   };
@@ -128,6 +132,7 @@ export const openConnection = (
     }
     if (frame.m === "echo") {
       lastEcho = Date.now();
+      unanswered = 0;
       return;
     }
     const incoming = pipeline.filter("ws.receive", frame);
