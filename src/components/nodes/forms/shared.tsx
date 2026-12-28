@@ -261,6 +261,7 @@ export interface SliderRowProps {
 export const SliderRow: Component<SliderRowProps> = (props) => {
   const id = createUniqueId();
   const value = () => props.value ?? props.min ?? 0;
+  let beforeTouch = 0;
   return (
     <div class={styles.row}>
       <Label
@@ -286,6 +287,9 @@ export const SliderRow: Component<SliderRowProps> = (props) => {
               props.step === undefined ? next : roundToStep(next, props.step),
             )
           }
+          onPointerDown={() => (beforeTouch = value())}
+          // the thumb jumps to the finger before the browser sees a scroll
+          onPointerCancel={() => props.onInput(beforeTouch)}
         />
         <NumberField
           class={styles.sliderValue}

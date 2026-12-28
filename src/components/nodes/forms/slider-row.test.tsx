@@ -26,6 +26,7 @@ const setup = (start = 250, min = 0, max = 255, step = 1) => {
       />
     );
   });
+  const slider = view.el.querySelector<HTMLInputElement>("input[type=range]")!;
   const field = () =>
     view.el.querySelector("input[inputmode]") as HTMLInputElement | null;
   const arrow = (dir: "up" | "down") =>
@@ -51,7 +52,7 @@ const setup = (start = 250, min = 0, max = 255, step = 1) => {
     field()?.dispatchEvent(
       new InputEvent("beforeinput", { data, bubbles: true, cancelable: true }),
     );
-  return { seen, field, arrow, type, blur, press, allows };
+  return { seen, slider, field, arrow, type, blur, press, allows };
 };
 
 describe("slider row: entry and steppers respect the limits", () => {
@@ -206,6 +207,25 @@ describe("slider row: entry and steppers respect the limits", () => {
     arrow("down")?.click();
     tick();
     expect(seen).toEqual([512, 640, 512]);
+  });
+
+  it("gives the number back when the finger on the slider scrolls", () => {
+    const { seen, slider } = setup(33.33);
+    fire(slider, "pointerdown");
+    slider.value = "90";
+    fire(slider, "input");
+    fire(slider, "pointercancel");
+    expect(seen).toEqual([90, 33.33]);
+  });
+
+  it("keeps the number when a finger lands on it to stop the stack", () => {
+    const { seen, slider } = setup(200);
+    fire(document.body, "scroll");
+    fire(slider, "touchstart");
+    slider.value = "90";
+    fire(slider, "input");
+    expect(seen).toEqual([]);
+    expect(slider.value).toBe("200");
   });
 
   it("a field that was only passed through keeps its value", () => {
