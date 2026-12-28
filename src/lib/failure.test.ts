@@ -5,6 +5,7 @@ import {
   failureFacts,
   failureHint,
   failureLine,
+  failureTitle,
   readFailure,
   readWarnings,
   type Failure,
@@ -187,6 +188,28 @@ describe("failureLine", () => {
     ]);
   });
 
+  it("names the skipped images, the first three of many", () => {
+    const names = ["ch1/1.png", "ch1/2.heic", "ch1/3.png", "ch1/4.png"];
+    const skipped = (sent: string[], count: number) =>
+      read({
+        code: "images_skipped",
+        params: { path: "/raws", count, names: sent },
+      });
+    const lineOf = (failure: Failure) => render(failureLine(failure));
+    expect(lineOf(skipped(names.slice(0, 3), 3))).toBe(
+      "Skipped images: ch1/1.png, ch1/2.heic, ch1/3.png",
+    );
+    const many = skipped(names, 40);
+    expect(lineOf(many)).toBe(
+      "Skipped images: ch1/1.png, ch1/2.heic, ch1/3.png and 37 more",
+    );
+    setLocale("ru");
+    expect(lineOf(many)).toBe(
+      "Пропущены изображения: ch1/1.png, ch1/2.heic, ch1/3.png и ещё 37",
+    );
+    expect(render(failureTitle(many))).toBe("Пропущены изображения");
+  });
+
   it("speaks of the memory and the path that are really meant", () => {
     const memory = (device: string) =>
       read({ code: "out_of_memory", params: { device } });
@@ -246,12 +269,31 @@ describe("failureFacts", () => {
     ).toEqual(["Link: https://files.example/a", "Received 1.0 MB of 3.0 MB"]);
   });
 
+  it("names every skipped image the runner has sent", () => {
+    const names = ["1.png", "2.png", "3.png", "4.png", "5.png", "6.png"];
+    const params = { path: "/raws", names };
+    expect(facts("images_skipped", { ...params, count: 6 })).toEqual([
+      "Path: /raws",
+      "Files: 1.png, 2.png, 3.png, 4.png, 5.png, 6.png",
+    ]);
+    expect(facts("images_skipped", { ...params, count: 1500 })).toEqual([
+      "Path: /raws",
+      "Files: 1.png, 2.png, 3.png, 4.png, 5.png, 6.png and 1494 more",
+    ]);
+    expect(facts("images_skipped", { path: "/raws", count: 7 })).toEqual([
+      "Path: /raws",
+      "Files: 7",
+    ]);
+    const broken = { names: ["1.png", 7], count: { valueOf: 1, toString: 1 } };
+    expect(facts("images_skipped", broken)).toEqual(["Files: 1.png"]);
+  });
+
   it("counts files, and names them when the names are few", () => {
     const names = ["a.png", "b.png"];
     expect(facts("images_unreadable", { count: 2, names })).toEqual([
       "Files: a.png, b.png",
     ]);
-    expect(facts("images_skipped", { count: 9, names })).toEqual([
+    expect(facts("images_unreadable", { count: 9, names })).toEqual([
       "Files: 9",
       "For example: a.png, b.png",
     ]);

@@ -101,10 +101,10 @@ describe("RunTroubles", () => {
       t("failure.code.node_failed.hint"),
     ]);
     expect(lines(warning)).toEqual([
-      "Some images were skipped: /raws",
+      "Skipped images",
       "Folder Reader (node 1)",
-      "Files: 7",
-      "For example: a.png, b.png",
+      "Path: /raws",
+      "Files: a.png, b.png and 5 more",
       t("failure.code.images_skipped.hint"),
     ]);
   });

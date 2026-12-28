@@ -1514,7 +1514,7 @@ describe("what went wrong", () => {
     tick();
     expect(journal(client).slice(-3)).toEqual([
       REDIRECTED,
-      "Часть изображений пропущена: /content/raws",
+      "Пропущены изображения: ch01/003.png",
       "Завершено. Предупреждений: 2",
     ]);
     expect(client.troubles()).toMatchObject([
@@ -1542,9 +1542,7 @@ describe("what went wrong", () => {
     last().server({ m: "attached", id: 3, d: { ...state, warnings } });
     tick();
     expect(client.troubles()).toMatchObject([{ failure: SKIPPED }]);
-    expect(journal(client).at(-1)).toBe(
-      "Часть изображений пропущена: /content/raws",
-    );
+    expect(journal(client).at(-1)).toBe("Пропущены изображения: ch01/003.png");
     last().server({ m: "done", id: 3, d: { ok: true, warnings } });
     expect(outcomes).toMatchObject([{ warnings }]);
   });

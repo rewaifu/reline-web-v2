@@ -2,7 +2,7 @@ import { For, Show, useContext } from "reze-js";
 import { CopyReport } from "~/components/copy-report/copy-report";
 import { AnalysisContext } from "~/context/contexts";
 import { runReport } from "~/lib/error-report";
-import { describePlace, failureFacts } from "~/lib/failure";
+import { describePlace, failureFacts, failureTitle } from "~/lib/failure";
 import { render } from "~/lib/i18n";
 import { runClient } from "~/lib/run-client";
 import type { Component } from "~/types/component";
@@ -10,7 +10,7 @@ import styles from "./run-troubles.module.scss";
 
 /** What went wrong with the last run, in words: what happened, where, what the
  * runner knew about it and what to do. The failure first, then the warnings. The
- * journal above has the same lines among all the others; here they stay in sight
+ * journal above tells the same among all the others; here they stay in sight
  * and come with an explanation. */
 export const RunTroubles: Component = () => {
   const run = runClient;
@@ -31,7 +31,13 @@ export const RunTroubles: Component = () => {
                 {trouble.kind === "error" ? "✕" : "!"}
               </span>
               <div class={styles.body}>
-                <p class={styles.title}>{render(trouble.text)}</p>
+                <p class={styles.title}>
+                  {render(
+                    trouble.failure
+                      ? failureTitle(trouble.failure)
+                      : trouble.text,
+                  )}
+                </p>
                 <Show
                   when={
                     trouble.failure &&

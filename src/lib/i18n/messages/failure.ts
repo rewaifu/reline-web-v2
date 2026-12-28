@@ -17,6 +17,7 @@ export const ru = {
       "Если совет не помог, отправьте отчёт разработчику. В нём есть пути к папкам и конфиг, адрес раннера скрыт",
     details: "Что в отчёте",
     line: "{title}: {subject}",
+    andMore: "{names} и ещё {rest}",
     legacyHint:
       "Раннер не прислал описания: скорее всего, он старой версии. Обновите его, чтобы видеть причину и совет",
     unknownHint:
@@ -227,7 +228,7 @@ export const ru = {
         hint: "Если страницы в них одни и те же, удалите лишнюю папку, чтобы не обрабатывать их дважды",
       },
       images_skipped: {
-        title: "Часть изображений пропущена",
+        title: "Пропущены изображения",
         hint: "Они не открылись, в результате этих страниц нет. Файлы повреждены или в формате, который раннер не читает",
       },
       clean_incomplete: {
@@ -256,6 +257,7 @@ export const en: typeof ru = {
       "If the advice did not help, send the report to the developer. It has folder paths and the config; the runner's address is hidden",
     details: "What is in the report",
     line: "{title}: {subject}",
+    andMore: "{names} and {rest} more",
     legacyHint:
       "The runner sent no description: it is probably an old version. Update it to see the cause and the advice",
     unknownHint:
@@ -469,7 +471,7 @@ export const en: typeof ru = {
         hint: "If they hold the same pages, delete the extra folder so that they are not processed twice",
       },
       images_skipped: {
-        title: "Some images were skipped",
+        title: "Skipped images",
         hint: "They could not be opened, so these pages are missing from the result. The files are damaged or in a format the runner cannot read",
       },
       clean_incomplete: {

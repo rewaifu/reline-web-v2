@@ -109,13 +109,33 @@ const listOf = ({ names, count }: Failure["params"]) => {
     ? names.filter((name) => typeof name === "string")
     : [];
   return {
+    few,
     names: few.join(", "),
     complete: few.length > 0 && readValue(count) === String(few.length),
   };
 };
 
-const subjectOf = ({ code, params }: Failure): string | undefined => {
+const NAMES_IN_LINE = 3;
+
+const firstNames = (
+  params: Failure["params"],
+  most = Infinity,
+): string | MessageDescriptor | undefined => {
+  const { few: all } = listOf(params);
+  if (all.length === 0) return undefined;
+  const first = all.slice(0, most);
+  const names = first.join(", ");
+  const total = v.is(count, params.count) ? params.count : 0;
+  const rest = Math.max(total, all.length) - first.length;
+  return rest > 0 ? message("failure.andMore", { names, rest }) : names;
+};
+
+const subjectOf = ({
+  code,
+  params,
+}: Failure): string | MessageDescriptor | undefined => {
   if (NO_SUBJECT.has(code)) return undefined;
+  if (code === "images_skipped") return firstNames(params, NAMES_IN_LINE);
   if (ABOUT_NAMES.has(code)) {
     const { names, complete } = listOf(params);
     return complete ? names : `${names}…`;
@@ -125,7 +145,7 @@ const subjectOf = ({ code, params }: Failure): string | undefined => {
   );
 };
 
-/** The failure in one line, for the journal and as the heading of its card. */
+/** The failure in one line. */
 export const failureLine = (failure: Failure): MessageDescriptor | RawText => {
   const key = textKeyOf(failure);
   if (key === undefined) return raw(failure.said ?? failure.code);
@@ -140,6 +160,12 @@ export const failureLine = (failure: Failure): MessageDescriptor | RawText => {
     ? title
     : message("failure.line", { title, subject });
 };
+
+/** The heading of its card, which lists the skipped images itself. */
+export const failureTitle = (failure: Failure): MessageDescriptor | RawText =>
+  failure.code === "images_skipped"
+    ? message("failure.code.images_skipped.title")
+    : failureLine(failure);
 
 /** What to do about it. */
 export const failureHint = (failure: Failure): MessageKey => {
@@ -197,6 +223,9 @@ export const failureFacts = (failure: Failure): string[] => {
       facts.push(t("failure.fact.received", { received, total }));
     return facts;
   }
+  const images = code === "images_skipped" ? firstNames(params) : undefined;
+  if (images !== undefined)
+    return [...facts, t("failure.fact.names", { names: images })];
   return [...facts, ...fileFacts(params)];
 };
 
