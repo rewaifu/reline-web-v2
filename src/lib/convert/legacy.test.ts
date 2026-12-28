@@ -7,7 +7,6 @@ import type { PureNode } from "~/types/node";
 const MODEL = "4x_DWTP_DS_ATDl2";
 const URL = `https://bucket.yor.ovh/torch_models/${MODEL}.tar.xz`;
 const RAW_DIR = "/content/drive/MyDrive/raws";
-const RAW_ZIP = `${RAW_DIR}.zip`;
 
 /** The pre-preprocess format: a bare array, `download`/`unarchive` inline in
  * the pipeline and models addressed by their mounted path. */
@@ -74,9 +73,16 @@ describe("legacy flat config import", () => {
     const { migration } = importConfig(LEGACY);
     expect(migration).toEqual({
       downloads: [MODEL],
-      unarchives: [RAW_ZIP],
+      unarchives: [RAW_DIR],
       models: [{ from: `/content/models/${MODEL}.pth`, to: MODEL }],
     });
+  });
+
+  it("names the folder even if the old config has an archive", () => {
+    const { migration } = importConfig(
+      LEGACY.replace(RAW_DIR, `${RAW_DIR}.zip`),
+    );
+    expect(migration.unarchives).toEqual([RAW_DIR]);
   });
 
   it("re-exports as the current format with preprocessors owning their parents", () => {
@@ -94,7 +100,7 @@ describe("legacy flat config import", () => {
       },
       {
         type: "unarchive",
-        options: { path: RAW_ZIP },
+        options: { path: RAW_DIR },
         meta: { parents: [nodes[0].uid] },
       },
     ]);

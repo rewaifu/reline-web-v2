@@ -366,6 +366,7 @@ export interface CheckRowProps {
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  disabled?: boolean;
 }
 
 export const CheckRow: Component<CheckRowProps> = (props) => {
@@ -376,12 +377,17 @@ export const CheckRow: Component<CheckRowProps> = (props) => {
         for={id}
         onClick={(e) => {
           e.preventDefault();
-          props.onChange(!props.checked);
+          if (!props.disabled) props.onChange(!props.checked);
         }}
       >
         {props.label}
       </Label>
-      <UiSwitch id={id} checked={props.checked} onChange={props.onChange} />
+      <UiSwitch
+        id={id}
+        checked={props.checked}
+        disabled={props.disabled}
+        onChange={props.onChange}
+      />
     </div>
   );
 };

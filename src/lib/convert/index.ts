@@ -206,11 +206,12 @@ const importContext = (
         node.type === PureNodeType.UNARCHIVE &&
         typeof path === "string"
       ) {
-        // strip the ".zip" the reader appended on export; legacy entries
-        // point at the directory the archive unpacks into
-        const dir = trimSlash(path.replace(/\.zip$/, ""));
-        unarchivedPaths.add(dir);
-        if (legacy) migration.unarchives.push(`${dir}.zip`);
+        // the folder itself, or `<folder>.zip`, as older versions wrote it
+        const written = trimSlash(path);
+        const folder = trimSlash(written.replace(/\.zip$/, ""));
+        unarchivedPaths.add(written);
+        unarchivedPaths.add(folder);
+        if (legacy) migration.unarchives.push(folder);
       } else if (
         node.type === PureNodeType.CLEANDIR &&
         typeof path === "string"

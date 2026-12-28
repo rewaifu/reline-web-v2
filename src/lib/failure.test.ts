@@ -148,6 +148,21 @@ describe("failureLine", () => {
     expect(line({ code: "disk_full" })).toBe("The runner's disk is full");
   });
 
+  it.each([
+    [
+      "archives_same_name",
+      "Archives with the same name will be unpacked into separate folders",
+    ],
+    ["archive_folder_exists", "The folders for the archives already exist"],
+  ])("names the folders of the archives: %s", (code, title) => {
+    const params = { path: "/raws", count: 2, names: ["ch1_rar", "ch1_zip"] };
+    expect(line({ code, params })).toBe(`${title}: ch1_rar, ch1_zip`);
+    expect(line({ code, params: { ...params, count: 8 } })).toBe(
+      `${title}: ch1_rar, ch1_zip…`,
+    );
+    expect(facts(code, params)).toEqual(["Path: /raws"]);
+  });
+
   it("does not take the file of a node's own error for its subject", () => {
     const params = { path: "/raws/1.png", reason: "ValueError" };
     expect(line({ code: "node_failed", params })).toBe(

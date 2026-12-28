@@ -140,17 +140,17 @@ export const ru = {
         title: "По ссылке лежит не модель",
         hint: "Выберите модель из списка заново или скачайте файл вручную и укажите путь к нему как «Своя модель»",
       },
-      archive_not_found: {
-        title: "Архив не найден",
-        hint: "При включённой «Распаковка архивов» раннер ищет архив рядом с папкой и с её именем: для /raws/ch01 это /raws/ch01.zip. Положите его туда или выключите распаковку",
-      },
       archive_invalid: {
         title: "Архив не распаковался",
-        hint: "Архив повреждён или закрыт паролем. Распакуйте его сами и выключите «Распаковка архивов»",
+        hint: "Архив повреждён или закрыт паролем. Распакуйте его сами и уберите из папки",
       },
       archive_tool_missing: {
         title: "На раннере нет программы для этого архива",
         hint: "Установите программу на машину раннера или перепакуйте архив в zip",
+      },
+      archive_folder_exists: {
+        title: "Папки для архивов уже есть",
+        hint: "Ничего не распаковано. Оставьте что-то одно, папку или архив, и запустите снова",
       },
       cuda_unavailable: {
         title: "Раннер не видит видеокарту NVIDIA",
@@ -215,6 +215,10 @@ export const ru = {
       models_unavailable: {
         title: "Раннер не получил список моделей",
         hint: "Проверьте интернет на его машине. Уже скачанную модель можно указать путём, включив «Своя модель»",
+      },
+      archives_same_name: {
+        title: "Архивы с одинаковыми именами будут распакованы в разные папки",
+        hint: "Если страницы в них одни и те же, удалите лишнюю папку, чтобы не обрабатывать их дважды",
       },
       images_skipped: {
         title: "Часть изображений пропущена",
@@ -371,17 +375,17 @@ export const en: typeof ru = {
         title: "The link does not lead to a model",
         hint: "Pick the model from the list again, or download the file yourself and enter its path as “Own model”",
       },
-      archive_not_found: {
-        title: "Archive not found",
-        hint: "With “Unarchive” on, the runner looks for an archive next to the folder and with its name: for /raws/ch01 it is /raws/ch01.zip. Put it there or turn unarchiving off",
-      },
       archive_invalid: {
         title: "The archive could not be unpacked",
-        hint: "It is damaged or protected with a password. Unpack it yourself and turn “Unarchive” off",
+        hint: "It is damaged or protected with a password. Unpack it yourself and take it out of the folder",
       },
       archive_tool_missing: {
         title: "The runner has no program for this archive",
         hint: "Install one on the runner's machine or repack the archive as zip",
+      },
+      archive_folder_exists: {
+        title: "The folders for the archives already exist",
+        hint: "Nothing was unpacked. Keep one of the two, the folder or the archive, and run again",
       },
       cuda_unavailable: {
         title: "The runner sees no NVIDIA GPU",
@@ -446,6 +450,11 @@ export const en: typeof ru = {
       models_unavailable: {
         title: "The runner has no list of models",
         hint: "Check the internet on its machine. A model you already have can be entered as a path with “Own model” on",
+      },
+      archives_same_name: {
+        title:
+          "Archives with the same name will be unpacked into separate folders",
+        hint: "If they hold the same pages, delete the extra folder so that they are not processed twice",
       },
       images_skipped: {
         title: "Some images were skipped",

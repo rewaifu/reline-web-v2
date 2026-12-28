@@ -583,7 +583,7 @@ A top-level **array** (instead of `{nodes, preprocess}`) is the old shape: `down
 
 - `importContext(nodes, preprocess, options)` absorbs inline preprocessors into the _same_
   context as the `preprocess` section (inline ones are additionally reported), so a legacy
-  `unarchive{path: <dir>}` becomes the reader's `unarchive: true` flag and its `.zip` archive on
+  `unarchive{path: <dir>}` becomes the reader's `unarchive: true` flag and the same folder on
   the way out; a legacy `download{name}` makes the upscale an mdb model.
 - The download link is looked up by name through `StackImportOptions.urlOf` — pass
   `modelUrl` from `model-db.ts`. `convertToStack`/`stringToNodes` take `{urlOf, onLegacy}`.

@@ -15,7 +15,13 @@ unpack archives.
   - `dynamic` — as is: greyscale stays greyscale, colour stays colour.
 - **Recursive** (flag) — also read images in nested folders; off, nested folders
   are skipped.
-- **Unarchive** (flag) — unpack archives before reading, if there are any.
+- **Unarchive** (flag) — before reading, unpack the archives of this folder, each into
+  a folder of its name: `ch1.zip` into `ch1`. With a `ch1.rar` next to it the folders
+  are called `ch1_zip` and `ch1_rar`. If such a folder is already there, the run stops
+  with an error. Archives in nested folders and inside other archives are unpacked too.
+  **Recursive** is always on with it, or the pages of the archives would not be read.
+  Once all are unpacked, the archives are deleted; if one fails, the run stops and the
+  archives stay.
 
 ## Notes
 

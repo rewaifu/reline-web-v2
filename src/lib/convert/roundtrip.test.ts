@@ -67,7 +67,7 @@ describe("preprocess generation from parent nodes", () => {
     expect(pure.preprocess[0].meta?.parents).toEqual(["u1", "u2", "u3"]);
   });
 
-  it("reader unarchive flag spawns an Unarchive preprocessor for path + .zip", () => {
+  it("reader unarchive flag spawns an Unarchive preprocessor for the same folder", () => {
     const pure = convertToPure([
       {
         uid: "r1",
@@ -81,30 +81,36 @@ describe("preprocess generation from parent nodes", () => {
         collapsed: false,
       },
     ] as never[]);
-    expect(pure.nodes[0].options).not.toHaveProperty("unarchive");
+    expect(pure.nodes[0].options).toEqual({
+      path: "/raws",
+      mode: ReaderNodeMode.GRAY,
+      recursive: true,
+    });
     expect(pure.preprocess).toHaveLength(1);
     expect(pure.preprocess[0]).toMatchObject({
       type: PureNodeType.UNARCHIVE,
-      options: { path: "/raws.zip" },
+      options: { path: "/raws" },
     });
     expect(pure.preprocess[0].meta?.parents).toEqual(["r1"]);
   });
 
-  it("a folder picked from the list ends with a slash: the archive is still beside it", () => {
-    for (const path of ["/raws/", "/raws//", "/raws"]) {
+  it("a folder picked from the list ends with a slash: it is unpacked by its name", () => {
+    for (const path of ["/raws/", "/raws//", "/raws", "/raws.zip"]) {
       const reader = {
         uid: "r1",
         type: NodeType.FOLDER_READER,
         options: {
           path,
           mode: ReaderNodeMode.GRAY,
-          recursive: false,
+          recursive: true,
           unarchive: true,
         },
         collapsed: false,
       };
       const pure = convertToPure([reader]);
-      expect(pure.preprocess[0].options).toEqual({ path: "/raws.zip" });
+      expect(pure.preprocess[0].options).toEqual({
+        path: path.replace(/\/+$/, ""),
+      });
       // and the flag comes back with the path as it was typed
       expect(convertToStack(pure)[0].options).toEqual(reader.options);
     }
@@ -118,7 +124,7 @@ describe("preprocess generation from parent nodes", () => {
         options: {
           path: "/raws",
           mode: ReaderNodeMode.GRAY,
-          recursive: false,
+          recursive: true,
           unarchive: true,
         },
         collapsed: false,
@@ -409,7 +415,13 @@ describe("preprocess import dissolves back into flags", () => {
     });
   });
 
-  it("unarchive section restores the reader flag for the matching path", () => {
+  it.each([
+    ["/raws", true],
+    ["/raws/", true],
+    ["/raws.zip", true],
+    ["/raws/.zip", true],
+    ["/raws2", false],
+  ])("unarchive of %s: the flag of /raws is %s", (path, unarchive) => {
     const stack = convertToStack({
       nodes: [
         {
@@ -421,11 +433,9 @@ describe("preprocess import dissolves back into flags", () => {
           },
         },
       ],
-      preprocess: [
-        { type: PureNodeType.UNARCHIVE, options: { path: "/raws.zip" } },
-      ],
+      preprocess: [{ type: PureNodeType.UNARCHIVE, options: { path } }],
     });
-    expect(stack[0].options).toMatchObject({ path: "/raws", unarchive: true });
+    expect(stack[0].options).toMatchObject({ path: "/raws", unarchive });
   });
 
   it("prefixed model without a matching download is treated as an own model", () => {

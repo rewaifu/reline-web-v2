@@ -14,7 +14,7 @@ import type {
 export interface LegacyMigration {
   /** model names a legacy inline `download` node asked for */
   downloads: string[];
-  /** archives a legacy inline `unarchive` node referred to (`<dir>.zip`) */
+  /** folders a legacy inline `unarchive` node referred to */
   unarchives: string[];
   /** models rewritten from the legacy mounted path to the bare mdb name */
   models: { from: string; to: string }[];

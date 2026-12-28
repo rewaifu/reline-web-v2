@@ -11,7 +11,8 @@ export const folderReaderOptionsSchema = v.object({
   path: v.string(),
   mode: v.picklist(Object.values(ReaderNodeMode)),
   recursive: v.boolean(),
-  /** When set, the reader spawns an Unarchive preprocessor for `${path}.zip`. */
+  /** When set, the reader spawns an Unarchive preprocessor for `path` and is
+   * recursive, whatever the flag above says. */
   unarchive: v.boolean(),
 });
 

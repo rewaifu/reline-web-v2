@@ -86,6 +86,11 @@ const textKeyOf = ({ code, params }: Failure): FailureTextKey | undefined => {
 const SUBJECTS = ["path", "model", "type", "method"] as const;
 /** Codes whose title is about the node or the runner; their path is a detail. */
 const NO_SUBJECT: ReadonlySet<string> = new Set(["node_failed", "internal"]);
+/** Codes whose title is about the folders in `names`. */
+const ABOUT_NAMES: ReadonlySet<string> = new Set([
+  "archives_same_name",
+  "archive_folder_exists",
+]);
 
 const readValue = (value: unknown): string | undefined => {
   if (typeof value === "string") return value.trim() || undefined;
@@ -93,12 +98,27 @@ const readValue = (value: unknown): string | undefined => {
   return undefined;
 };
 
-const subjectOf = ({ code, params }: Failure): string | undefined =>
-  NO_SUBJECT.has(code)
-    ? undefined
-    : SUBJECTS.map((name) => readValue(params[name])).find(
-        (value) => value !== undefined,
-      );
+/** The runner lists a few names and counts the rest. */
+const listOf = ({ names, count }: Failure["params"]) => {
+  const few = Array.isArray(names)
+    ? names.filter((name) => typeof name === "string")
+    : [];
+  return {
+    names: few.join(", "),
+    complete: few.length > 0 && readValue(count) === String(few.length),
+  };
+};
+
+const subjectOf = ({ code, params }: Failure): string | undefined => {
+  if (NO_SUBJECT.has(code)) return undefined;
+  if (ABOUT_NAMES.has(code)) {
+    const { names, complete } = listOf(params);
+    return complete ? names : `${names}…`;
+  }
+  return SUBJECTS.map((name) => readValue(params[name])).find(
+    (value) => value !== undefined,
+  );
+};
 
 /** The failure in one line, for the journal and as the heading of its card. */
 export const failureLine = (failure: Failure): MessageDescriptor | RawText => {
@@ -132,21 +152,15 @@ const PLAIN_FACTS = [
 const fileFacts = (params: Failure["params"]): string[] => {
   const total = readValue(params.total);
   const amount = readValue(params.count);
-  const names = Array.isArray(params.names)
-    ? params.names.filter((name) => typeof name === "string")
-    : [];
-  // the runner lists a few names and counts the rest
-  const complete = names.length > 0 && amount === String(names.length);
+  const { names, complete } = listOf(params);
   const facts: string[] = [];
   if (amount !== undefined && total !== undefined)
     facts.push(t("failure.fact.countOf", { count: amount, total }));
   else if (amount !== undefined && !complete)
     facts.push(t("failure.fact.count", { count: amount }));
-  if (names.length > 0)
+  if (names !== "")
     facts.push(
-      t(complete ? "failure.fact.names" : "failure.fact.someNames", {
-        names: names.join(", "),
-      }),
+      t(complete ? "failure.fact.names" : "failure.fact.someNames", { names }),
     );
   return facts;
 };
@@ -161,8 +175,10 @@ export const failureFacts = (failure: Failure): string[] => {
     const value = readValue(params[name]);
     return value === undefined ? [] : [t(`failure.fact.${name}`, { value })];
   });
-  const path = NO_SUBJECT.has(code) ? readValue(params.path) : undefined;
-  if (path !== undefined) facts.push(t("failure.fact.path", { value: path }));
+  const path = readValue(params.path);
+  if (path !== undefined && path !== subjectOf(failure))
+    facts.push(t("failure.fact.path", { value: path }));
+  if (ABOUT_NAMES.has(code)) return facts;
   if (code === "download_incomplete") {
     const received = formatBytes(Number(params.received));
     const total = formatBytes(Number(params.total));
