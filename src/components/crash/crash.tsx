@@ -1,7 +1,7 @@
 import { CopyReport } from "~/components/copy-report/copy-report";
 import { STORAGE_KEY } from "~/constants";
 import type { Component } from "~/types/component";
-import { crashReport } from "~/lib/error-report";
+import { crashReport, errorDetail } from "~/lib/error-report";
 import { t } from "~/lib/i18n";
 import { storage } from "~/lib/storage";
 import styles from "./crash.module.scss";
@@ -18,11 +18,6 @@ export interface CrashProps {
   error: () => unknown;
 }
 
-const describe = (error: unknown): string => {
-  if (error instanceof Error) return error.stack ?? error.message;
-  return String(error);
-};
-
 export interface BrokenPartProps extends CrashProps {
   /** What the user is left without, and what still works. */
   text: string;
@@ -34,7 +29,7 @@ export interface BrokenPartProps extends CrashProps {
 export const BrokenPart: Component<BrokenPartProps> = (props) => (
   <div class={styles.part} attr:role="alert">
     <p class={styles.partText}>{props.text}</p>
-    <CopyReport report={() => crashReport(describe(props.error()))} />
+    <CopyReport report={() => crashReport(props.error())} />
   </div>
 );
 
@@ -57,7 +52,7 @@ export const Crash: Component<CrashProps> = (props) => {
     <div class={styles.crash} attr:role="alert">
       <p class={styles.title}>{t("chrome.crash.title")}</p>
       <p class={styles.hint}>{t("chrome.crash.hint")}</p>
-      <pre class={styles.detail}>{describe(props.error())}</pre>
+      <pre class={styles.detail}>{errorDetail(props.error())}</pre>
       <div class={styles.actions}>
         <button
           type="button"
@@ -70,7 +65,7 @@ export const Crash: Component<CrashProps> = (props) => {
           {t("chrome.crash.resetNodes")}
         </button>
       </div>
-      <CopyReport report={() => crashReport(describe(props.error()))} />
+      <CopyReport report={() => crashReport(props.error())} />
     </div>
   );
 };

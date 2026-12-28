@@ -1,5 +1,5 @@
 import { copyText } from "~/lib/clipboard";
-import { crashReport } from "~/lib/error-report";
+import { crashReport, errorDetail } from "~/lib/error-report";
 import { t } from "~/lib/i18n";
 import styles from "./ui-watchdog.module.scss";
 
@@ -116,17 +116,10 @@ export const rememberedError = (): string | undefined => lastError;
 
 export const rememberErrors = (): (() => void) => {
   const onError = (event: ErrorEvent) => {
-    lastError =
-      event.error instanceof Error
-        ? (event.error.stack ?? event.error.message)
-        : event.message;
+    lastError = errorDetail(event.error ?? event.message);
   };
   const onRejection = (event: PromiseRejectionEvent) => {
-    const reason: unknown = event.reason;
-    lastError =
-      reason instanceof Error
-        ? (reason.stack ?? reason.message)
-        : String(reason);
+    lastError = errorDetail(event.reason);
   };
   window.addEventListener("error", onError);
   window.addEventListener("unhandledrejection", onRejection);

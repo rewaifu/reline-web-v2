@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STORAGE_KEY } from "~/constants";
-import { crashReport, runReport } from "~/lib/error-report";
+import { crashReport, errorDetail, runReport } from "~/lib/error-report";
 import { failureHint, failureLine, readFailure } from "~/lib/failure";
 import { message, setLocale } from "~/lib/i18n";
 import { setLinkReport } from "~/lib/link-status";
@@ -150,39 +150,51 @@ describe("what a report hides", () => {
   });
 
   it.each([
-    ["wss://k3y.tunnel.example/run", "k3y.tunnel.example"],
-    ["wss://K3Y.tunnel.example:8443/run", "k3y.tunnel.example:8443"],
-    ["wss://me:k3y@k3y.tunnel.example/run", "k3y.tunnel.example"],
-    ["wss://tunnel.example/k3y/run", "tunnel.example"],
-    ["wss://tunnel.example/run?key=k3y", "tunnel.example"],
-    ["k3y.tunnel.example/run", "k3y.tunnel.example"],
-    ["tunnel.example/k3y/run?key=k3y", "tunnel.example"],
-  ])("the address of a runner that is not on this machine: %s", (url, host) => {
-    const report = reportFor(url, [
-      line("info", message("run.dialFailed", { url, state: "?" })),
-      line("info", { raw: `the tunnel ${host} is gone` }),
-      line("info", { raw: `asked wss://${host}/health` }),
-    ]);
-    expect(report.toLowerCase()).not.toContain("k3y");
-    expect(report).not.toContain("tunnel.example");
-    expect(report).toContain("<runner>");
+    "wss://k3y.tunnel.example/run",
+    "wss://me:k3y@tunnel.example:8443/k3y/run?key=k3y",
+    "https://k3y.tunnel.example",
+    "k3y.tunnel.example:8443/run",
+    "wss:://k3y.tunnel.example/run?token=k3y",
+    "wss:// k3y.tunnel.example/run",
+    "ws://127.0.0.1:8000/runwss://k3y.tunnel.example/run",
+    "/?api=wss%3A%2F%2Fk3y.tunnel.example%2Frun",
+  ])("the address of a runner, the present or an earlier one: %s", (url) => {
+    for (const present of [url, "wss://k3y.other.example/run"]) {
+      const report = reportFor(
+        present,
+        [line("error", message("run.dialFailed", { url, state: "?" }))],
+        [{ kind: "error", text: message("run.badAddress", { url }) }],
+      );
+      expect(report).not.toMatch(/k3y|tunnel/u);
+      expect(report).toContain("Could not connect · <runner> — ?");
+      expect(report).toContain("Invalid runner address: <runner>");
+    }
   });
 
-  it("an international name in either spelling", () => {
-    const report = reportFor("wss://bücher.example/run", [
-      line("info", { raw: "wss://bücher.example/run, xn--bcher-kva.example" }),
-      line("info", {
-        raw: `dialled ${new URL("wss://bücher.example/run").hostname}`,
-      }),
-    ]);
-    expect(report).not.toContain("bücher.example");
-    expect(report).not.toContain(new URL("wss://bücher.example/run").hostname);
+  it("not how the address begins and ends", () => {
+    expect(reportFor("wss://tunnel.example/k3y/run")).toContain(
+      "runner: wss://<runner>/run\n",
+    );
+    expect(reportFor("tunnel.example/run/")).toContain(
+      "runner: <runner>/run/\n",
+    );
   });
 
-  it("no ordinary word that happens to be a machine's name", () => {
-    const report = reportFor("ws://path:8000/run");
-    expect(report).toContain("ws://<runner>/run");
-    expect(report).toContain('params: {"path":"/content/raws"}');
+  it("the host of the page: the runner may be there too", () => {
+    const { host } = window.location;
+    expect(reportFor(LOCAL)).not.toContain(host);
+    const said = "TypeError: null is not an object (evaluating 'a.b')";
+    expect(crashReport(`${said}\nForm@http://${host}/a.js:1:2`)).toContain(
+      `${said}\nForm@/a.js:1:2`,
+    );
+  });
+
+  it.each([
+    "wss:://k3y.tunnel.example/run?token=k3y is not a valid URL.",
+    "The URL 'wss:// k3y.tunnel.example/run' is invalid.",
+    `Cannot open '${window.location.origin}/?api=wss%3A%2F%2Fk3y.tunnel.example%2Frun'.`,
+  ])("the address in the words of a browser: %s", (said) => {
+    expect(crashReport(`SyntaxError: ${said}`)).not.toMatch(/k3y|tunnel/u);
   });
 });
 
@@ -197,5 +209,21 @@ describe("crashReport", () => {
       "## interface error\nTypeError: x is undefined\n    at Form",
     );
     expect(report).toContain('## nodes as saved\n[{"uid":"a","type":"level"}]');
+  });
+});
+
+describe("errorDetail", () => {
+  const failed = (stack: string) =>
+    Object.assign(new TypeError("x is undefined"), { stack });
+
+  it("adds what happened to a stack without it, as in Safari", () => {
+    expect(errorDetail(failed("Form@index.js:1:2"))).toBe(
+      "TypeError: x is undefined\nForm@index.js:1:2",
+    );
+  });
+
+  it("does not say it twice, as in Chrome", () => {
+    const stack = "TypeError: x is undefined\n    at Form (index.js:1:2)";
+    expect(errorDetail(failed(stack))).toBe(stack);
   });
 });

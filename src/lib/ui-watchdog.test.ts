@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { copyText } from "~/lib/clipboard";
 import { setLocale } from "~/lib/i18n";
-import { createWatchdog, showHaltOverlay } from "./ui-watchdog";
+import {
+  createWatchdog,
+  rememberedError,
+  rememberErrors,
+  showHaltOverlay,
+} from "./ui-watchdog";
 
 vi.mock("~/lib/clipboard", () => ({ copyText: vi.fn() }));
 
@@ -153,6 +158,21 @@ describe("onHealthy", () => {
     for (let i = 0; i < 6; i += 1) watchdog.tick();
     expect(healthy).toBe(0);
   });
+});
+
+it("remembers what an error says when its stack does not, as in Safari", () => {
+  const failed = (message: string) =>
+    Object.assign(new TypeError(message), { stack: "tick@index.js:1:2" });
+  const forget = rememberErrors();
+  window.dispatchEvent(new ErrorEvent("error", { error: failed("thrown") }));
+  expect(rememberedError()).toContain("thrown");
+  window.dispatchEvent(
+    Object.assign(new Event("unhandledrejection"), {
+      reason: failed("rejected"),
+    }),
+  );
+  expect(rememberedError()).toContain("rejected");
+  forget();
 });
 
 describe("the overlay of a halted page", () => {

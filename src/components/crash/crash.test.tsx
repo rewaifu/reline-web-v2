@@ -12,7 +12,10 @@ import { BrokenPart, Crash, clearStoredNodes } from "./crash";
  * actions that actually recover — reload, or drop the saved tree and reload. */
 
 const Boom: Component = () => {
-  throw new Error("boom in a node form");
+  // in Safari the stack does not say what happened
+  throw Object.assign(new Error("boom in a node form"), {
+    stack: "Boom@https://k3y.example/index.js:1:2",
+  });
 };
 
 afterEach(cleanup);
@@ -36,6 +39,7 @@ describe("workspace error boundary", () => {
     const alert = view.el.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain("Интерфейс сломался");
     expect(alert?.textContent).toContain("boom in a node form");
+    expect(alert?.textContent).not.toContain("k3y");
 
     // the point of the boundary: updates outside it still reach the DOM
     expect(view.el.querySelector("#outside")?.textContent).toBe("0");
