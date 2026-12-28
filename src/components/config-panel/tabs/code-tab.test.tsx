@@ -198,6 +198,14 @@ describe("an edit that is not applied yet", () => {
     expect(show().editor()?.value).toBe("{ mine");
   });
 
+  it("is what gets copied", async () => {
+    const { copy, press, type } = show();
+    await press("Edit code");
+    await type("{ mine");
+    fire(copy(), "click");
+    expect(clipboard.copyText).toHaveBeenCalledWith("{ mine");
+  });
+
   it.each([
     ["a preset", pickPreset],
     ["a file", (tab: ReturnType<typeof show>) => tab.choose(CONFIG)],

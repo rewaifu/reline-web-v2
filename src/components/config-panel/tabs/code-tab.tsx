@@ -290,7 +290,7 @@ export const CodeTab: Component = () => {
   };
 
   const copyCode = async () => {
-    copied = await copyText(code());
+    copied = await copyText(shownText());
     if (!copied) {
       status = { ok: false, parts: ["panel.status.copyFailed"] };
       return;
@@ -302,7 +302,7 @@ export const CodeTab: Component = () => {
   };
 
   const downloadCode = () => {
-    const blob = new Blob([code()], { type: "application/json" });
+    const blob = new Blob([shownText()], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
