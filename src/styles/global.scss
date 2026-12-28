@@ -63,6 +63,8 @@ main {
 :focus-visible:not(
   [role="option"],
   [role="menuitem"],
+  [role="tabpanel"],
+  [role="separator"],
   input,
   textarea,
   select

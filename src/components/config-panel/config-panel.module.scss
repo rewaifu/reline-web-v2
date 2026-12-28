@@ -218,6 +218,10 @@
   // rounded row corners instead of showing square corners over them
   overflow: hidden;
 
+  > button:focus-visible {
+    outline-offset: -2px;
+  }
+
   &.active {
     border-color: var(--color-primary);
   }
