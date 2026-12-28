@@ -115,7 +115,7 @@ export const ru = {
       unreachable: "Туннель оборвался",
       localDown: "Раннер не отвечает за туннелем",
       noNetwork: "Нет соединения с адресом",
-      notStarted: "Раннер на этом компьютере не отвечает",
+      notStarted: "Раннер не отвечает",
       noAnswer: "Сервер не отвечает",
       notRunner: "Это не раннер",
       unverified: "Сервер отвечает, но ответ не прочитать",
@@ -140,7 +140,7 @@ export const ru = {
       noNetwork:
         "Адрес не открывается: нет сети, неверное имя, сертификат или сервер выключен.",
       notStarted:
-        "Запустите раннер и проверьте порт в адресе. Если он запущен, разрешите сайту в настройках браузера доступ к локальной сети. Если раннер в Colab или на другой машине, вставьте его адрес.",
+        "Запустите раннер и проверьте порт в адресе. Если он запущен, разрешите сайту в настройках браузера доступ к локальной сети или возьмите адрес wss://. Если раннер в Colab или на другой машине, вставьте его адрес.",
       noAnswer:
         "Запрос ушёл, ответа нет. Раннер может быть занят или туннель завис; идущий прогон при этом продолжается.",
       notRunner:
@@ -263,7 +263,7 @@ export const en: typeof ru = {
       unreachable: "The tunnel dropped",
       localDown: "The runner does not answer behind the tunnel",
       noNetwork: "Cannot connect to the address",
-      notStarted: "The runner on this computer does not answer",
+      notStarted: "The runner does not answer",
       noAnswer: "The server does not answer",
       notRunner: "This is not a runner",
       unverified: "The server answers, but the answer cannot be read",
@@ -288,7 +288,7 @@ export const en: typeof ru = {
       noNetwork:
         "The address does not open: no network, a wrong name, a certificate problem or the server is off.",
       notStarted:
-        "Start the runner and check the port in the address. If it is running, allow this site to access the local network in the browser settings. If the runner is in Colab or on another machine, paste its address.",
+        "Start the runner and check the port in the address. If it is running, allow this site to access the local network in the browser settings or use a wss:// address. If the runner is in Colab or on another machine, paste its address.",
       noAnswer:
         "The request left and nothing came back. The runner may be busy or the tunnel stalled; a run in progress keeps going.",
       notRunner:

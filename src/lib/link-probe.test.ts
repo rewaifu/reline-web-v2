@@ -42,13 +42,10 @@ describe("healthUrl", () => {
     expect(healthUrl("wss://abc.example/run")?.href).toBe(
       "https://abc.example/health",
     );
-    expect(healthUrl("wss://abc.example/run/")?.href).toBe(
-      "https://abc.example/health",
-    );
     expect(healthUrl("wss://abc.example/runner/run?x=1")?.href).toBe(
       "https://abc.example/runner/health",
     );
-    expect(healthUrl("https://abc.example")?.href).toBe(
+    expect(healthUrl("https://abc.example/run")?.href).toBe(
       "https://abc.example/health",
     );
     expect(healthUrl(" wss://abc.example/run ")?.href).toBe(
@@ -60,6 +57,12 @@ describe("healthUrl", () => {
     expect(healthUrl("")).toBeUndefined();
     expect(healthUrl("abc")).toBeUndefined();
     expect(healthUrl("ftp://abc.example/run")).toBeUndefined();
+  });
+
+  it("refuses an address where a run cannot be started", () => {
+    expect(healthUrl("wss://abc.example")).toBeUndefined();
+    expect(healthUrl("wss://abc.example/run/")).toBeUndefined();
+    expect(healthUrl("wss://abc.example/health")).toBeUndefined();
   });
 });
 
@@ -159,7 +162,7 @@ describe("probeLink", () => {
     expect(await state()).toBe("noNetwork");
   });
 
-  it("nothing at a loopback address is a runner that was not started", async () => {
+  it("nothing at a local address is a runner that was not started", async () => {
     answer = async () => {
       throw new TypeError("Failed to fetch");
     };
@@ -167,6 +170,7 @@ describe("probeLink", () => {
       "ws://127.0.0.1:8000/run",
       "ws://localhost:8000/run",
       "ws://[::1]:8000/run",
+      "ws://192.168.1.5:8000/run",
     ])
       expect((await probeLink(address)).state, address).toBe("notStarted");
   });
@@ -192,6 +196,45 @@ describe("probeLink", () => {
     expect((await pending).state).toBe("noAnswer");
     // and does not try the opaque request for a timeout
     expect(calls).toHaveLength(1);
+  });
+
+  it("gives up on a server that falls silent after its headers", async () => {
+    vi.useFakeTimers();
+    answer = async (_url, { signal }) =>
+      new Response(
+        new ReadableStream({
+          start(body) {
+            body.enqueue(new TextEncoder().encode('{"ok":true,'));
+            signal?.addEventListener("abort", () =>
+              body.error(new DOMException("aborted", "AbortError")),
+            );
+          },
+        }),
+      );
+    let said: LinkState | undefined;
+    void state().then((answered) => (said = answered));
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(said).toBe("noAnswer");
+  });
+
+  it("asks a runner in the local network from an https page, and no other plain one", async () => {
+    vi.stubGlobal("location", { protocol: "https:" });
+    answer = async () => reply(200, {}, JSON.stringify({ ok: true }));
+    for (const host of [
+      "10.0.0.5",
+      "100.100.0.5",
+      "169.254.0.5",
+      "172.20.0.5",
+      "192.168.1.5",
+      "mac.local",
+    ])
+      expect(await probeLink(`ws://${host}:8000/run`), host).toMatchObject({
+        state: "online",
+      });
+    for (const host of ["10.example.com", "100.128.0.5", "172.32.0.5"])
+      expect(await probeLink(`ws://${host}:8000/run`), host).toMatchObject({
+        state: "blocked",
+      });
   });
 
   it("refuses a bad address without asking anyone", async () => {
