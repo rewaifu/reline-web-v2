@@ -3,6 +3,7 @@ import type { Component } from "~/types/component";
 import { createDragReorder } from "~/hooks/use-drag-reorder";
 import { flipReorder } from "~/hooks/use-flip-reorder";
 import {
+  removalPaused,
   useAddNode,
   useRemoveNode,
   useToggleEnabled,
@@ -113,6 +114,7 @@ export const NodesList: Component<NodesListProps> = (props) => {
                   aria-label={t("chrome.removeNamed", {
                     name: node.name ?? nodeLabel(node.type),
                   })}
+                  disabled={removalPaused()}
                   onClick={(e) => {
                     e.stopPropagation();
                     remove(node.uid);

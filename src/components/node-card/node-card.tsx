@@ -9,7 +9,11 @@ import { NodesActionType } from "~/types/actions";
 import type { StackNode } from "~/types/node";
 import { createDragReorder, type DragHandlers } from "~/hooks/use-drag-reorder";
 import { flipReorder } from "~/hooks/use-flip-reorder";
-import { useRemoveNode, useToggleEnabled } from "~/hooks/use-node-actions";
+import {
+  removalPaused,
+  useRemoveNode,
+  useToggleEnabled,
+} from "~/hooks/use-node-actions";
 import { nodeLabel } from "~/lib/nodes";
 import { NodeOptionsForm } from "~/components/nodes/node-options-form";
 import { Slot } from "~/components/slot/slot";
@@ -201,6 +205,7 @@ const NodeCardImpl: Component<NodeCardProps> = (props) => {
               class={styles.iconBtn}
               aria-label={t("chrome.remove")}
               title={t("chrome.remove")}
+              disabled={removalPaused()}
               onClick={(e) => {
                 e.stopPropagation();
                 remove(props.node.uid);
@@ -241,6 +246,7 @@ const NodeCardImpl: Component<NodeCardProps> = (props) => {
                 type="button"
                 class={styles.deleteBtn}
                 aria-label={t("chrome.remove")}
+                disabled={removalPaused()}
                 onClick={(e) => {
                   e.stopPropagation();
                   remove(props.node.uid);

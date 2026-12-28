@@ -1,4 +1,4 @@
-import { useContext } from "reze-js";
+import { signal, useContext } from "reze-js";
 import { NodesContext, NodesDispatchContext } from "~/context/contexts";
 import { createNode } from "~/lib/nodes";
 import { placeFor } from "~/lib/pipeline/order";
@@ -30,6 +30,7 @@ export const useAddNode = (onSelect: (uid: string) => void) => {
 
 /** By the clock: `detail` is always 1 in Safari on iOS. */
 const DOUBLE_CLICK_MS = 300;
+const REMOVAL_PAUSE_MS = 100;
 let clickedAt = -Infinity;
 let doubled = false;
 window.addEventListener(
@@ -41,14 +42,22 @@ window.addEventListener(
   true,
 );
 
+let paused = signal(false);
+export const removalPaused = () => paused;
+
 /**
- * Removes a node, but not with the second half of a double click: the first one
- * has just moved another bin under the pointer.
+ * Removes a node, but not with the second half of a double click that began
+ * elsewhere: the first one may have just moved a bin under the pointer.
  */
 export const useRemoveNode = () => {
   const dispatch = useContext(NodesDispatchContext);
   return (uid: string) => {
-    if (!doubled) dispatch({ type: NodesActionType.DELETE, payload: uid });
+    if (doubled || paused) return;
+    // the next click on a bin is one more of a row, not a double one
+    clickedAt = -Infinity;
+    paused = true;
+    setTimeout(() => (paused = false), REMOVAL_PAUSE_MS);
+    dispatch({ type: NodesActionType.DELETE, payload: uid });
   };
 };
 

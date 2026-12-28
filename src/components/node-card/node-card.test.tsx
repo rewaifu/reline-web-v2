@@ -67,7 +67,10 @@ describe("path field under the node store", () => {
     nodes[0].collapsed = false;
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
 
   const readerPath = () => (nodes[0].options as FolderReaderNodeOptions).path;
 
@@ -216,29 +219,38 @@ describe("path field under the node store", () => {
   it.each([
     ["screen", false],
     ["phone", true],
-  ])("removes no node with a double click on a %s", (_, phone) => {
+  ])("tells clicks in a row from a double click on a %s", (_, phone) => {
+    vi.useFakeTimers();
     for (const node of nodes) node.collapsed = false;
     const view = mountStack(
       () => null,
       () => false,
       phone,
     );
-    const click = (el: HTMLElement, timeStamp: number) => {
-      const event = new MouseEvent("click", { bubbles: true });
-      Object.defineProperty(event, "timeStamp", { value: timeStamp });
-      el.dispatchEvent(event);
+    const clickAfter = (pause: number, el: () => HTMLElement) => {
+      vi.advanceTimersByTime(pause);
+      tick();
+      el().click();
       tick();
       return nodes.length;
     };
-    const bin = () => byLabel(view.el, t("chrome.remove"))[0]!;
+    const bins = () => byLabel(view.el, t("chrome.remove"));
+    const bin = () => bins()[0]!;
+    const off = () => bins().filter((el) => el.matches(":disabled")).length;
     const count = nodes.length;
 
-    click(view.el, 0);
-    expect(click(bin(), 250)).toBe(count);
-    expect(click(bin(), 500)).toBe(count);
-    expect(click(bin(), 1000)).toBe(count - 1);
-    expect(click(bin(), 1250)).toBe(count - 1);
-    expect(click(bin(), 1600)).toBe(count - 2);
+    clickAfter(1000, () => view.el);
+    expect(clickAfter(250, bin)).toBe(count);
+    expect(clickAfter(250, bin)).toBe(count);
+    expect(off()).toBe(0);
+    expect(clickAfter(500, bin)).toBe(count - 1);
+    expect(off()).toBe(count - 1);
+    expect(clickAfter(90, bin)).toBe(count - 1);
+    expect(clickAfter(20, bin)).toBe(count - 2);
+    expect(clickAfter(110, bin)).toBe(count - 3);
+    clickAfter(150, () => view.el);
+    expect(off()).toBe(0);
+    expect(clickAfter(250, bin)).toBe(count - 3);
   });
 
   it("marks a disabled node on its stack card", async () => {

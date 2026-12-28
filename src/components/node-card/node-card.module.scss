@@ -133,6 +133,11 @@
     border-color: var(--color-danger);
     background: color-mix(in srgb, var(--color-danger) 15%, transparent);
   }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
 }
 
 .renameInput {
@@ -198,6 +203,11 @@
   &:hover {
     color: var(--color-text);
     background: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
 }
 
