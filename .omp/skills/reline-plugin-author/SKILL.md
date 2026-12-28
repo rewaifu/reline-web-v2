@@ -94,9 +94,9 @@ Names a plugin owns carry its id: node types `<id>.<name>`, store actions `<id>:
 failing field resets to its default), `normalize?(options)` (in place), `Form?: Component<{ node: StackNode }>`,
 `doc?: { ru?, en? }` (Markdown guide), `toPure?(node, ctx: {preprocess, postprocess}) => PureNode[]`,
 `fromPure?(pure, ctx) => NodeOptions`, `validate?(node) => Omit<Diagnostic,"uid">[]`,
-`prepare?(node) => Promise<NodeOptions | undefined>` (last chance before a run; a rejection is a warning in the
-journal, the run goes on). `validate` and `prepare` are not called for a switched-off node. Nodes of a type with no
-definition are kept as-is ("orphans") and re-checked when a definition appears.
+`prepare?(node, log) => Promise<NodeOptions | undefined>` (last chance before a run; `log(text)` adds a line to the
+journal; a rejection is a warning there, the run goes on). `validate` and `prepare` are not called for a switched-off
+node. Nodes of a type with no definition are kept as-is ("orphans") and re-checked when a definition appears.
 
 **`ui`** — `slot(name, Component, { order? })` with names `topbar` (stack toolbar, right side), `stack.footer`,
 `node.card.header` / `node.card.footer` (context `{ node }`); `override("NodeCard" | "NodeBody" | "AddNodeMenu", wrap)`

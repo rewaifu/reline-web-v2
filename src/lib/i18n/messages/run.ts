@@ -66,6 +66,7 @@ export const ru = {
     overtaken: "Запуск отменён: пока шла подготовка, начался другой прогон",
     prepareFailed:
       "{node}: настройки не проверены и оставлены как есть. {detail}",
+    spacesCut: "в поле «{field}» убраны лишние пробелы в начале или в конце",
     ws: {
       timeout: "Раннер не ответил вовремя",
       closed: "Нет связи с раннером",
@@ -213,6 +214,7 @@ export const en: typeof ru = {
     overtaken: "Run cancelled: another run began during the preparation",
     prepareFailed:
       "{node}: the settings were not checked and stay as they are. {detail}",
+    spacesCut: "removed extra spaces at the start or the end of “{field}”",
     ws: {
       timeout: "The runner did not answer in time",
       closed: "No link to the runner",

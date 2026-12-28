@@ -109,15 +109,22 @@ export const RunTab: Component = () => {
    * non-own model onto a real mdb entry, so a run can never see an invalid
    * model); the store is updated too, so the corrected value stays visible.
    * A failed preparation (mdb unreachable) must not block the run: the node goes
-   * out with what is typed, and `skipped` tells the journal so. */
+   * out with what is typed, and `notes` tells the journal so. */
   const prepareNodes = async (cancelled: AbortSignal) => {
     const list = [...nodes];
-    const skipped: MessageDescriptor[] = [];
+    const notes: { kind: "info" | "warn"; text: MessageDescriptor }[] = [];
     for (const [index, node] of list.entries()) {
       const prepare = nodeRegistry.get(node.type)?.prepare;
       if (prepare === undefined || node.enabled === false) continue;
+      const name = nameOf(node.uid) ?? nodeLabel(node.type);
       try {
-        const patch = await prepare(node);
+        const patch = await prepare(node, (finding) => {
+          const text = message("diag.at", {
+            node: name,
+            finding: typeof finding === "string" ? message(finding) : finding,
+          });
+          notes.push({ kind: "info", text });
+        });
         // taken back meanwhile: the stack is left as it is
         if (cancelled.aborted) break;
         if (patch === undefined) continue;
@@ -127,16 +134,13 @@ export const RunTab: Component = () => {
         });
         list[index] = { ...node, options: { ...node.options, ...patch } };
       } catch (error) {
-        skipped.push(
-          message("run.prepareFailed", {
-            node: nameOf(node.uid) ?? nodeLabel(node.type),
-            detail: errorText(error),
-          }),
-        );
+        const detail = errorText(error);
+        const text = message("run.prepareFailed", { node: name, detail });
+        notes.push({ kind: "warn", text });
       }
       if (cancelled.aborted) break;
     }
-    return { list, skipped };
+    return { list, notes };
   };
 
   /** An error stops the run here, each reason in the journal. */
@@ -158,12 +162,12 @@ export const RunTab: Component = () => {
   };
 
   const launch = async (url: string, cancelled: AbortSignal) => {
-    const { list, skipped } = await prepareNodes(cancelled);
+    const { list, notes } = await prepareNodes(cancelled);
     if (cancelled.aborted) return;
     // the stack as it stands *now*: the preparation may have changed it
     const checked = analyze(list);
-    if (checked.errors > 0) refuse(checked);
-    else {
+    const refused = checked.errors > 0;
+    if (!refused) {
       // last word to plugins: they may rewrite the config on its way out
       const config = await pipeline.applyAsync(checked.config, list);
       if (cancelled.aborted) return;
@@ -172,8 +176,9 @@ export const RunTab: Component = () => {
         return;
       }
     }
-    // last: a start empties the journal
-    for (const text of skipped) run.report("warn", text);
+    // after the start, which empties the journal
+    for (const { kind, text } of notes) run.report(kind, text);
+    if (refused) refuse(checked);
   };
 
   let lastPress = -Infinity;

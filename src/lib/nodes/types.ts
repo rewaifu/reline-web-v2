@@ -61,8 +61,12 @@ export interface ToPureContext {
 
 export type ToPure = (node: StackNode, ctx: ToPureContext) => PureNode[];
 export type FromPure = (pure: PureNode, ctx: StackImportContext) => NodeOptions;
+export type RunLog = (text: LocalText) => void;
 /** Returns the options to change before a run, or nothing. */
-export type PrepareRun = (node: StackNode) => Promise<NodeOptions | undefined>;
+export type PrepareRun = (
+  node: StackNode,
+  log: RunLog,
+) => Promise<NodeOptions | undefined>;
 
 /**
  * Everything the app knows about one node type — the single place a type is

@@ -16,6 +16,7 @@ import { RunTab } from "./run-tab";
 
 /** What the tab asked of the client, in order. */
 const asked = vi.hoisted(() => [] as unknown[][]);
+const sent = vi.hoisted(() => ({ config: undefined as unknown }));
 /** Whether the client takes a run on, or has another one already. */
 const free = vi.hoisted(() => ({ now: true }));
 /** Where the client's run is. */
@@ -35,8 +36,9 @@ vi.mock("~/lib/run-client", () => ({
     troubles: () => run.troubles,
     record: () => undefined,
     clearMessages: () => asked.push(["clear"]),
-    start: () => {
+    start: (_url: string, config: unknown) => {
       asked.push(["start"]);
+      sent.config = config;
       return free.now;
     },
     stop: () => asked.push(["stop"]),
@@ -71,7 +73,9 @@ const show = (...nodes: StackNode[]) => {
   const analysis = analyze(nodes);
   const { el } = mount(() => (
     <NodesContext value={store(nodes)}>
-      <NodesDispatchContext value={() => {}}>
+      <NodesDispatchContext
+        value={({ payload }) => asked.push(["change", payload])}
+      >
         <AnalysisContext value={() => analysis}>
           <RunTab />
         </AnalysisContext>
@@ -245,6 +249,52 @@ describe("starting a run", () => {
     expect(show(reader).el.textContent).not.toContain("Config problems");
   });
 
+  it("cuts the spaces around a path and says so", async () => {
+    const reader = createNode("folder_reader")!;
+    reader.options.path = "/raws/ch 1 ";
+    const upscale = createNode("upscale")!;
+    Object.assign(upscale.options, { is_own_model: true, model: " /4x.pth" });
+    const writer = createNode("folder_writer")!;
+    Object.assign(writer.options, {
+      path: " /out ",
+      postprocess: { psd: { enabled: true, source_path: "/pages " } },
+    });
+    const { button } = show(reader, upscale, writer);
+    fire(button("▶ Start"), "click");
+    await settle();
+    expect(sent.config).toMatchObject({
+      nodes: [
+        { options: { path: "/raws/ch 1" } },
+        { options: { model: "/4x.pth" } },
+        { options: { path: "/out" } },
+      ],
+      postprocess: [{ options: { path: "/out", source_path: "/pages" } }],
+    });
+    const change = ({ uid }: StackNode, options: object) => [
+      "change",
+      { uid, options },
+    ];
+    const said = (node: string, field: string) => [
+      "report",
+      "info",
+      `${node}: removed extra spaces at the start or the end of “${field}”`,
+    ];
+    expect(asked).toEqual([
+      ["clear"],
+      change(reader, { path: "/raws/ch 1" }),
+      change(upscale, { model: "/4x.pth" }),
+      change(writer, {
+        path: "/out",
+        postprocess: { psd: { enabled: true, source_path: "/pages" } },
+      }),
+      ["start"],
+      said("Folder Reader (node 1)", "Path to folder"),
+      said("Upscale (node 2)", "Model path"),
+      said("Folder Writer (node 3)", "Path to folder"),
+      said("Folder Writer (node 3)", "Backgrounds folder"),
+    ]);
+  });
+
   it("what could not be checked is said after the start, which empties the journal", async () => {
     const node = define(() => Promise.reject(new Error("no answer")));
     const { button } = show(node);
@@ -261,7 +311,7 @@ describe("starting a run", () => {
     ]);
   });
 
-  it("a refusal does not hide what could not be checked", async () => {
+  it("a refusal has the last word after what could not be checked", async () => {
     const node = define(() => Promise.reject(new Error("no answer")));
     const reader = createNode("folder_reader")!;
     reader.options.path = "";
@@ -270,11 +320,11 @@ describe("starting a run", () => {
     await settle();
     expect(asked.map(([what, kind]) => [what, kind])).toEqual([
       ["clear", undefined],
-      ["report", "error"],
-      ["report", "error"],
       ["report", "warn"],
+      ["report", "error"],
+      ["report", "error"],
     ]);
-    expect(asked.at(-1)?.[2]).toContain("no answer");
+    expect(asked[1][2]).toContain("no answer");
   });
 
   it("a run that another one got ahead of says so", async () => {

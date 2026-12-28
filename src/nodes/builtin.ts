@@ -1,5 +1,6 @@
 import { nodeRegistry } from "~/lib/nodes/registry";
-import type { NodeDef, PrepareRun } from "~/lib/nodes/types";
+import type { NodeDef, PrepareRun, RunLog } from "~/lib/nodes/types";
+import { message, type MessageKey } from "~/lib/i18n";
 import {
   convertFolderReaderToPure,
   convertFolderReaderToStack,
@@ -50,7 +51,11 @@ import {
   UpscaleOptionsSchema,
 } from "~/types/options";
 import { percentToShare, RESIZE_MODE_PARAMS } from "~/types/options/resize";
-import type { ResizeNodeOptions } from "~/types/options";
+import type {
+  FolderReaderNodeOptions,
+  FolderWriterNodeOptions,
+  ResizeNodeOptions,
+} from "~/types/options";
 import {
   readerRules,
   resizeRules,
@@ -65,11 +70,45 @@ import {
  * `builtin-ui.ts`, so the converters (and their tests) never pull in the UI.
  */
 
+const cutSpaces = (
+  option: string,
+  field: MessageKey,
+  path: string,
+  log: RunLog,
+) => {
+  const cut = path.trim();
+  if (cut === path) return undefined;
+  log(message("run.spacesCut", { field: message(field) }));
+  return { [option]: cut };
+};
+
+const prepareReader: PrepareRun = async ({ options }, log) => {
+  const { path } = options as FolderReaderNodeOptions;
+  return cutSpaces("path", "form.folder_reader.path", path, log);
+};
+
+const prepareWriter: PrepareRun = async ({ options }, log) => {
+  const { path, postprocess } = options as FolderWriterNodeOptions;
+  const folder = cutSpaces("path", "form.folder_writer.path", path, log);
+  const psd = postprocess?.psd;
+  if (psd?.enabled !== true) return folder;
+  const source = cutSpaces(
+    "source_path",
+    "form.folder_writer.psdSource",
+    psd.source_path,
+    log,
+  );
+  if (source === undefined) return folder;
+  return { ...folder, postprocess: { psd: { ...psd, ...source } } };
+};
+
 /** The model picked from the database is forced onto a real entry (exact or
  * the closest match) so a run can never see an invalid model. */
-const prepareUpscale: PrepareRun = async (node) => {
+const prepareUpscale: PrepareRun = async (node, log) => {
   const { model, is_own_model, model_url } = node.options;
-  if (typeof model !== "string" || is_own_model !== false) return undefined;
+  if (typeof model !== "string") return undefined;
+  if (is_own_model !== false)
+    return cutSpaces("model", "form.upscale.model", model, log);
   const hit = await resolveModelName(model);
   if (hit === undefined) return undefined;
   if (hit.name === model && hit.url === model_url) return undefined;
@@ -138,6 +177,7 @@ const BUILTINS: NodeDef[] = [
     toPure: convertFolderReaderToPure,
     fromPure: convertFolderReaderToStack,
     validate: readerRules,
+    prepare: prepareReader,
   },
   {
     type: NodeType.FOLDER_WRITER,
@@ -153,6 +193,7 @@ const BUILTINS: NodeDef[] = [
     toPure: convertFolderWriterToPure,
     fromPure: convertFolderWriterToStack,
     validate: writerRules,
+    prepare: prepareWriter,
   },
   {
     type: NodeType.UPSCALE,
