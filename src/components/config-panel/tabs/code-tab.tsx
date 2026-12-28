@@ -1,4 +1,4 @@
-import { computed, effect, onCleanup, Show, signal, useContext } from "reze-js";
+import { computed, onCleanup, Show, signal, useContext } from "reze-js";
 import { highlightJson } from "~/lib/highlight-json";
 import {
   AnalysisContext,
@@ -45,26 +45,16 @@ const HighlightedJson: Component<{ code: string }> = (props) => {
 
 /** Editable code view: a transparent textarea stacked on the highlight layer,
  * so the caret and selection live in the field while the glyphs come from
- * sugar-high. Both layers share one grid cell and one scroll container. */
+ * sugar-high. Both layers share one grid cell and one scroll container. The
+ * layer gives the height: its extra newline makes a last empty line count. */
 const CodeEditor: Component<{
   value: string;
   onInput: (value: string) => void;
 }> = (props) => {
-  let area = signal<HTMLTextAreaElement | undefined>(undefined);
-  effect(() => {
-    const el = area;
-    const text = props.value;
-    if (el === undefined || typeof text !== "string") return;
-    // grow the field to its content (0 first: a shrinking box would only
-    // report its own height back) so the shell scrolls, not the field
-    el.style.height = "0px";
-    el.style.height = `${el.scrollHeight}px`;
-  });
   return (
     <div class={styles.codeStack}>
-      <HighlightedJson code={props.value} />
+      <HighlightedJson code={`${props.value}\n`} />
       <textarea
-        ref={(el) => (area = el)}
         class={styles.codeInput}
         value={props.value}
         onInput={(e) => props.onInput(e.currentTarget.value)}
@@ -130,14 +120,24 @@ const readNodes = (config: PureConfig | PureNode[]) => {
   return { nodes, migration: found.migration, unlinked };
 };
 
-
 let waiting = signal(false);
 let status = signal<{ ok: boolean; parts: LocalText[] } | undefined>(undefined);
 let attempt = 0;
+let editing = signal(false);
+let draft = signal<string | undefined>(undefined);
+let draftBase = "";
 
 const dropImport = () => {
   attempt += 1;
   waiting = false;
+};
+
+/** An edit that is not applied: a run goes without it. */
+export const codeEdited = () => draft !== undefined;
+
+const closeEditor = () => {
+  editing = false;
+  draft = undefined;
 };
 
 /** A `stackKey` with the model names the editor settles on: once the list is
@@ -157,8 +157,6 @@ export const CodeTab: Component = () => {
   // one-time snapshot: the select below reads allPresets() reactively
   let presetName = signal(allPresets()[0]?.name ?? "");
   let copied = signal(false);
-  let editing = signal(false);
-  let draft = signal("");
   // the line is about the visit it appeared in, unless an import is still going
   onCleanup(() => {
     if (!waiting) status = undefined;
@@ -168,6 +166,7 @@ export const CodeTab: Component = () => {
   // node that could not be built — it must show next to the code too
   const analysis = useContext(AnalysisContext);
   const code = () => analysis().text;
+  const shownText = () => draft ?? code();
 
   const stackKey = () =>
     JSON.stringify(
@@ -185,12 +184,14 @@ export const CodeTab: Component = () => {
   const applyPreset = (name: string) => {
     const preset = getPresetByName(name);
     if (!preset) return;
+    if (codeEdited() && !window.confirm(t("panel.code.dropAsk"))) return;
     dropImport();
     presetName = name;
     dispatch({
       type: NodesActionType.IMPORT,
       payload: preset.nodes.map((n) => structuredClone(n)),
     });
+    closeEditor();
     status = {
       ok: true,
       parts: [message("panel.status.presetApplied", { name: preset.name })],
@@ -232,7 +233,7 @@ export const CodeTab: Component = () => {
         imported = readNodes(config);
       }
       dispatch({ type: NodesActionType.IMPORT, payload: imported.nodes });
-      editing = false;
+      closeEditor();
       const parts = success(imported.migration);
       if (modelsStale()) {
         const { downloaded, mounted } = imported.unlinked;
@@ -254,7 +255,6 @@ export const CodeTab: Component = () => {
 
   const startEdit = () => {
     dropImport();
-    draft = code();
     status = undefined;
     editing = true;
   };
@@ -268,14 +268,18 @@ export const CodeTab: Component = () => {
     return notice === undefined ? [head] : [head, notice];
   };
 
-  const applyDraft = () =>
-    importConfig(
-      () => draft,
-      (migration) => statusParts("panel.status.applied", migration),
+  const applyDraft = () => {
+    const nodesChanged = codeEdited() && stackKey() !== draftBase;
+    if (nodesChanged && !window.confirm(t("panel.code.replaceAsk"))) return;
+    draftBase = stackKey();
+    return importConfig(shownText, (migration) =>
+      statusParts("panel.status.applied", migration),
     );
+  };
 
-  const importFile = (file: File) =>
-    importConfig(
+  const importFile = (file: File) => {
+    if (codeEdited() && !window.confirm(t("panel.code.dropAsk"))) return;
+    return importConfig(
       () => file.text(),
       (migration) =>
         statusParts(
@@ -283,6 +287,7 @@ export const CodeTab: Component = () => {
           migration,
         ),
     );
+  };
 
   const copyCode = async () => {
     copied = await copyText(code());
@@ -340,7 +345,8 @@ export const CodeTab: Component = () => {
                   title={t("panel.code.cancel")}
                   onClick={() => {
                     dropImport();
-                    editing = false;
+                    closeEditor();
+                    status = undefined;
                   }}
                 >
                   <Icon name="x" size={16} />
@@ -409,10 +415,11 @@ export const CodeTab: Component = () => {
       >
         <div class={styles.codeShell}>
           <CodeEditor
-            value={draft}
+            value={shownText()}
             onInput={(v) => {
               dropImport();
-              draft = v;
+              if (draft === undefined) draftBase = stackKey();
+              draft = v === code() ? undefined : v;
             }}
           />
         </div>

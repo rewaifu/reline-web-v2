@@ -127,6 +127,10 @@
   --sh-keyword: #ebcb8b;
   --sh-sign: var(--color-text-muted);
 
+  code {
+    font: inherit;
+  }
+
   :global {
     .sh__token--property {
       color: var(--sh-property);
@@ -150,7 +154,7 @@
   }
 }
 
-// The editor scrolls as a whole: the field is stretched to its content, so
+// The editor scrolls as a whole: the field is as high as the layer below, so
 // the shell keeps a single scrollbar and the layers never drift apart.
 .codeStack {
   @include column-scroll;
@@ -158,6 +162,7 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
+  grid-auto-rows: max-content;
 
   // sugar-high separates lines with literal newlines and `white-space: pre-wrap`
   // breaks them, so the layers overlay exactly (block line boxes would add a
@@ -177,7 +182,8 @@
 
 .codeInput {
   grid-area: 1 / 1;
-  align-self: start;
+  // a browser may wrap the field into more rows than the layer
+  field-sizing: content;
   // `scroll-y` gives the layer below `position: relative`, so a positioned
   // field must sit here too — otherwise the pre swallows every click
   position: relative;

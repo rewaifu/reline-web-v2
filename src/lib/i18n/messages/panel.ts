@@ -21,6 +21,9 @@ export const ru = {
         "Ноды не собрались и выгружены как есть, запуск с ними отключён — {nodes}",
       apply: "Применить правку",
       cancel: "Отменить правку",
+      dropAsk: "Правка кода не применена и пропадёт. Продолжить?",
+      replaceAsk:
+        "Пока вы правили код, ноды изменились. Заменить их вашим текстом?",
       edit: "Править код",
       import: "Импортировать конфиг",
       importTitle: "Импортировать конфиг из файла",
@@ -93,6 +96,7 @@ export const ru = {
       runId: "Прогон {run}",
       stop: "■ Стоп",
       giveUp: "Не ждать",
+      codeEdited: "Правка на вкладке «Код» не применена: прогон пойдёт без неё",
       connecting: "Подключение…",
       journal: "Журнал запуска",
       clearJournal: "Очистить журнал",
@@ -120,6 +124,10 @@ export const en: typeof ru = {
         "These nodes could not be built and are exported as they are; running with them is blocked — {nodes}",
       apply: "Apply edit",
       cancel: "Discard edit",
+      dropAsk:
+        "Your edit of the code is not applied and will be lost. Continue?",
+      replaceAsk:
+        "The nodes changed while you were editing the code. Replace them with your text?",
       edit: "Edit code",
       import: "Import config",
       importTitle: "Import config from a file",
@@ -193,6 +201,8 @@ export const en: typeof ru = {
       runId: "Run {run}",
       stop: "■ Stop",
       giveUp: "Don’t wait",
+      codeEdited:
+        "Your edit on the Code tab is not applied: the run goes without it",
       connecting: "Connecting…",
       journal: "Run journal",
       clearJournal: "Clear the journal",

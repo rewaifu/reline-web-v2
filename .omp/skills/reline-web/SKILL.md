@@ -306,8 +306,8 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
   - the highlight layer needs `overflow: hidden` **and a reset of what `column-scroll` adds**
     (gutter, margins, left padding): a box of another width wraps its lines unlike the field
     and clips the tail of the code;
-  - the field is grown to `scrollHeight` in an effect (set height to `0px` first, otherwise a
-    shrinking box reports its own height back), so the shell scrolls and the layers never drift;
+  - CSS alone gives the height, a hidden panel measures 0: the row is `max-content`, the layer ends
+    with one more newline, its `<code>` inherits the font;
   - selection tint must stay neutral (`--color-text-muted` at ~35%): the accent tint swallows
     the red string token underneath.
     Verify alignment numerically: `textarea.scrollHeight === pre.scrollHeight`, equal

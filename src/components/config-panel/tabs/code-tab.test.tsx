@@ -11,7 +11,7 @@ import { setLocale } from "~/lib/i18n";
 import { createNode, defaultOptions } from "~/lib/nodes";
 import { pipeline } from "~/lib/pipeline/hooks";
 import type { StackNode } from "~/types/node";
-import { CodeTab } from "./code-tab";
+import { CodeTab, codeEdited } from "./code-tab";
 
 const clipboard = vi.hoisted(() => ({ copyText: vi.fn() }));
 vi.mock("~/lib/clipboard", () => clipboard);
@@ -65,6 +65,7 @@ const node = createNode("upscale")!;
 const using = (model: string, model_url?: string): StackNode[] => [
   { ...node, options: { ...node.options, model, model_url } },
 ];
+const CONFIG = JSON.stringify({ nodes: [upscale("m")] });
 const WAITING =
   "Legacy config: waiting for the runner's model list to find the links…";
 
@@ -135,7 +136,11 @@ beforeEach(() => {
   db.reset();
   db.module.preloadModelNames.mockClear();
 });
-afterEach(cleanup);
+afterEach(() => {
+  const discard = document.querySelector('[aria-label="Discard edit"]');
+  if (discard) fire(discard, "click");
+  cleanup();
+});
 
 describe("the code tab", () => {
   it("a file that is no config changes nothing and says why", async () => {
@@ -172,6 +177,90 @@ describe("the code tab", () => {
     fire(copy(), "click");
     await settle();
     expect(lines()).toEqual(said);
+  });
+});
+
+describe("an edit that is not applied yet", () => {
+  const ask = vi.spyOn(window, "confirm");
+  beforeEach(() => void ask.mockReset().mockReturnValue(false));
+
+  const pickPreset = async ({ presetKey }: ReturnType<typeof show>) => {
+    presetKey("Enter");
+    presetKey("Enter");
+    await settle();
+  };
+
+  it("is still there after a visit to another tab", async () => {
+    const { press, type } = show();
+    await press("Edit code");
+    await type("{ mine");
+    cleanup();
+    expect(show().editor()?.value).toBe("{ mine");
+  });
+
+  it.each([
+    ["a preset", pickPreset],
+    ["a file", (tab: ReturnType<typeof show>) => tab.choose(CONFIG)],
+  ])("%s takes its place only after a question", async (_, load) => {
+    const tab = show();
+    await tab.press("Edit code");
+    await tab.type(legacy("m"));
+    await tab.press("Apply edit");
+    await load(tab);
+    expect(tab.dispatch).not.toHaveBeenCalled();
+    expect(tab.editor()?.value).toBe(legacy("m"));
+    expect(tab.lines()).toEqual([WAITING]);
+    ask.mockReturnValue(true);
+    await load(tab);
+    expect(tab.editor()).toBeNull();
+    await load(tab);
+    expect(tab.dispatch).toHaveBeenCalledTimes(2);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("replaces nodes that changed meanwhile only after a question", async () => {
+    const { changeStack, dispatch, lines, press, type } = show();
+    await press("Edit code");
+    await type("{");
+    changeStack();
+    await type("{ nope");
+    await press("Apply edit");
+    expect(lines()).toEqual([]);
+    ask.mockReturnValueOnce(true);
+    await press("Apply edit");
+    expect(lines()).toEqual([expect.stringMatching(/^Invalid JSON/)]);
+    await type(CONFIG);
+    await press("Apply edit");
+    expect(dispatch).toHaveBeenCalledOnce();
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes its error along when it is discarded", async () => {
+    const { lines, press, type } = show();
+    await press("Edit code");
+    await type("{ nope");
+    await press("Apply edit");
+    expect(lines()).toHaveLength(1);
+    await press("Discard edit");
+    expect(lines()).toEqual([]);
+  });
+
+  it("follows the nodes and asks nothing while it is no different", async () => {
+    const tab = show();
+    await tab.press("Edit code");
+    const text = tab.editor()!.value;
+    await tab.type(`${text} `);
+    expect(codeEdited()).toBe(true);
+    await tab.type(text);
+    expect(codeEdited()).toBe(false);
+    tab.changeStack();
+    await settle();
+    expect(tab.editor()?.value).toContain("folder_writer");
+    await tab.press("Apply edit");
+    await tab.press("Edit code");
+    await pickPreset(tab);
+    expect(tab.editor()).toBeNull();
+    expect(ask).not.toHaveBeenCalled();
   });
 });
 

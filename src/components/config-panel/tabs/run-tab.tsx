@@ -7,7 +7,7 @@ import {
 import { NodesActionType } from "~/types/actions";
 import type { Component } from "~/types/component";
 import { analyze, type Analysis } from "~/lib/config";
-import { pipeline } from "~/lib/pipeline";
+import { pipeline, type Diagnostic } from "~/lib/pipeline";
 import { DiagnosticList } from "~/components/diagnostics/diagnostic-list";
 import { nodeLabel, nodeRegistry } from "~/lib/nodes";
 import {
@@ -32,6 +32,7 @@ import {
   formatProgressCounters,
   formatRate,
 } from "~/lib/run-format";
+import { codeEdited } from "./code-tab";
 import { RunTroubles } from "./run-troubles";
 import styles from "../config-panel.module.scss";
 
@@ -49,6 +50,10 @@ const LOG_LINE_CLASS: Record<RunMessage["kind"], string> = {
  * knows of no run yet, so this is what keeps the panel from looking idle. Owned
  * by the module like the client: the tab may be closed and opened meanwhile. */
 let preparing = signal<AbortController | undefined>(undefined);
+
+const CODE_EDITED: Diagnostic[] = [
+  { code: "code.edited", severity: "warn", message: "panel.run.codeEdited" },
+];
 
 /** Two presses closer than this are one: nobody has read the new label yet. */
 const SAME_PRESS_MS = 700;
@@ -341,6 +346,9 @@ export const RunTab: Component = () => {
           <Icon name="refresh" size={14} />
         </button>
       </div>
+      <Show when={!taken() && codeEdited()}>
+        <DiagnosticList items={CODE_EDITED} />
+      </Show>
       <Show when={!taken() && analysis().diagnostics.length > 0}>
         <div class={styles.runFindings}>
           <p class={styles.runFindingsTitle}>

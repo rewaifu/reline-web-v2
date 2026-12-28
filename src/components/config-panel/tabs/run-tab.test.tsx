@@ -45,6 +45,8 @@ vi.mock("~/lib/run-client", () => ({
       asked.push(["report", kind, render(text)]),
   },
 }));
+const code = vi.hoisted(() => ({ edited: false }));
+vi.mock("./code-tab", () => ({ codeEdited: () => code.edited }));
 vi.mock("~/lib/link-status", () => ({
   checkLink: async () => undefined,
   linkChecking: () => false,
@@ -94,10 +96,20 @@ beforeEach(() => {
   run.stopAsked = false;
   run.messages = () => [];
   run.troubles = [];
+  code.edited = false;
 });
 afterEach(() => {
   cleanup();
   while (undo.length > 0) undo.pop()?.();
+});
+
+it("an edit of the code that is not applied is named before a run, not during it", () => {
+  const text = "Your edit on the Code tab is not applied";
+  expect(show().el.textContent).not.toContain(text);
+  code.edited = true;
+  expect(show().el.textContent).toContain(text);
+  run.phase = "running";
+  expect(show().el.textContent).not.toContain(text);
 });
 
 describe("stopping a run", () => {
