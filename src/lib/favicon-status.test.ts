@@ -19,6 +19,7 @@ describe("favicon run status", () => {
       kind: "running",
       percent: 42,
     });
+    expect(faviconStatusFor("recovering", 42, "info").kind).toBe("running");
   });
 
   it("keeps the last outcome after the run goes idle", () => {

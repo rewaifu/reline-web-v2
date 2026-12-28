@@ -1,4 +1,4 @@
-import { cleanup, fire, mount, settle } from "@rezejs/testing-library";
+import { cleanup, fire, mount, settle, tick } from "@rezejs/testing-library";
 import { store } from "reze-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -34,7 +34,7 @@ vi.mock("~/lib/run-client", () => ({
     runId: () => undefined,
     messages: () => run.messages(),
     troubles: () => run.troubles,
-    record: () => undefined,
+    record: () => ({ url: "ws://runner/run" }),
     clearMessages: () => asked.push(["clear"]),
     start: (_url: string, config: unknown) => {
       asked.push(["start"]);
@@ -50,7 +50,7 @@ vi.mock("~/lib/run-client", () => ({
 const code = vi.hoisted(() => ({ edited: false }));
 vi.mock("./code-tab", () => ({ codeEdited: () => code.edited }));
 vi.mock("~/lib/link-status", () => ({
-  checkLink: async () => undefined,
+  checkLink: async (url: string) => void asked.push(["checkLink", url]),
   linkChecking: () => false,
   linkReport: () => undefined,
 }));
@@ -351,5 +351,26 @@ describe("starting a run", () => {
     await settle();
     expect(asked).toEqual([["clear"], ["start"]]);
     expect(prepare).not.toHaveBeenCalled();
+  });
+});
+
+describe("resuming a run", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ["recovering", "ws://moved/run", true],
+    ["recovering", "ws://runner/run", false],
+    ["running", "ws://moved/run", false],
+  ])("while %s, with %s in the field: %s", (phase, address, possible) => {
+    vi.useFakeTimers();
+    run.phase = phase;
+    const { el, button } = show();
+    const field = el.querySelector("input")!;
+    field.value = address;
+    fire(field, "input");
+    tick();
+    expect(button("⟳ Resume").disabled).toBe(!possible);
+    vi.advanceTimersByTime(700);
+    expect(asked).toEqual(possible ? [["checkLink", address]] : []);
   });
 });

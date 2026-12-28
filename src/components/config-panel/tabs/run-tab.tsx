@@ -208,12 +208,15 @@ export const RunTab: Component = () => {
     phase() === "recovering" ||
     phase() === "stopping";
   const taken = () => preparing !== undefined || busy();
+  const canMoveToNewAddress = () =>
+    (phase() === "connecting" || phase() === "recovering") &&
+    endpoint().trim() !== run.record()?.url;
   // The link is asked about while the tab is open: when it opens, as the
   // address is typed (after a pause — a keystroke is not a question), and when
   // a run ends. While a run is going the client asks it itself, on every retry.
   effect(() => {
     const url = endpoint().trim();
-    if (!url || busy()) return;
+    if (!url || (busy() && !canMoveToNewAddress())) return;
     const timer = window.setTimeout(() => void checkLink(url), 700);
     onCleanup(() => window.clearTimeout(timer));
   });
@@ -283,7 +286,7 @@ export const RunTab: Component = () => {
         <button
           type="button"
           class={styles.runBtn}
-          disabled={taken() || !endpoint().trim()}
+          disabled={(taken() && !canMoveToNewAddress()) || !endpoint().trim()}
           onClick={() => run.recover()}
         >
           {t("panel.run.resume")}

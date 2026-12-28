@@ -149,7 +149,8 @@ export interface RunClient {
   stop(): void;
   /** Do not wait any longer for a run that was asked to stop. */
   giveUp(): void;
-  /** Ask the server what our run is doing and re-attach when it is alive. */
+  /** Ask the server what our run is doing and re-attach when it is alive. With
+   * the link down, go on at another address. */
   recover(url?: string, id?: string): void;
   /** Empty the journal, and the troubles with it. */
   clearMessages(): void;
@@ -327,6 +328,9 @@ const RECONNECT_WINDOW_RUN_MS = 10 * 60_000;
 /** How long a dial that never reached the runner is retried: a typo or a dead
  * address should say so soon, not after ten minutes of "reconnecting". */
 const RECONNECT_WINDOW_DIAL_MS = 30_000;
+/** A longer gap between two retries means that the computer slept: a hidden tab
+ * alone still retries about once a minute. */
+const SLEPT_MS = 120_000;
 /** The link is asked about from the second failed attempt on: the first retry
  * is for a blip and costs nothing, a second failure deserves a diagnosis. */
 const PROBE_FROM_ATTEMPT = 2;
@@ -345,10 +349,12 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
   /** Bumped by every dial and every `finish`: callbacks of a socket (or a
    * retry) that we have moved on from compare their own ticket and go quiet. */
   let ticket = 0;
-  /** Retries spent on the current drop; reset by a successful `onopen`. */
+  /** Retries spent on the current drop; reset by the runner's first answer. */
   let attempt = 0;
-  /** When the current drop began; the retry window is measured from here. */
-  let droppedAt: number | undefined;
+  /** When the current drop began, or the computer woke up during it; the retry
+   * window is measured from here. */
+  let droppedAt = 0;
+  let retriedAt = 0;
   /** What the link last said, so a change is journaled and a repeat is not. */
   let lastLink: LinkState | undefined;
   /** Between `start`/`recover` and `finish`: there is a run to dial about. */
@@ -391,8 +397,8 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
    * that is gone for good must not be dialled on every load. */
   let leftBehind: { id: string; url: string } | undefined;
   /** We are asking about that run at a new address. A tunnel that moved leads to
-   * the same runner; any other runner has never heard of it, and then the
-   * question is what that one is doing. */
+   * the same runner; any other runner has never heard of it, and an older one
+   * (no `own`) is then asked what it is doing. */
   let moved = false;
   /** The last run this page started: when it is met again after the watch was
    * lost, its config is still known. */
@@ -455,7 +461,6 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     window.clearTimeout(retryTimer);
     runPipeline = undefined;
     attempt = 0;
-    droppedAt = undefined;
     lastLink = undefined;
     closeSocket();
     window.clearTimeout(stopWatchdog);
@@ -544,7 +549,8 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
       const report = await probe(runUrl);
       // the run ended, or a newer dial began, while the question was out
       if (mine !== ticket) return;
-      setLinkReport(report);
+      // the panel shows the address in the field, by now it may be another one
+      if (runUrl === endpoint().trim()) setLinkReport(report);
       if (report.state !== lastLink) {
         lastLink = report.state;
         log(
@@ -632,7 +638,8 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
       return;
     }
     const now = Date.now();
-    droppedAt ??= now;
+    if (attempt === 0 || now - retriedAt > SLEPT_MS) droppedAt = now;
+    retriedAt = now;
     const budget =
       runId !== undefined ? RECONNECT_WINDOW_RUN_MS : RECONNECT_WINDOW_DIAL_MS;
     if (now - droppedAt >= budget) {
@@ -767,6 +774,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         if (
           failure?.code === "unknown_run" &&
           moved &&
+          d.own !== false &&
           stopState === undefined
         ) {
           moved = false;
@@ -829,10 +837,6 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
       dialled = openConnection(runUrl, {
         open: () => {
           if (!current()) return;
-          if (attempt > 0) log("info", "run.reconnected");
-          attempt = 0;
-          droppedAt = undefined;
-          lastLink = undefined;
           if (watchMode === "recover") phase = "recovering";
           else phase = "running";
           hello();
@@ -866,7 +870,12 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
             });
         },
         frame: (msg) => {
-          if (current()) handleFrame(msg);
+          if (!current()) return;
+          // not in `open`: a tunnel opens sockets for a runner that is gone, too
+          if (attempt > 0) log("info", "run.reconnected");
+          attempt = 0;
+          lastLink = undefined;
+          handleFrame(msg);
         },
       });
     } catch (error) {
@@ -912,19 +921,37 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     sent = { id: startId, config: pipeline };
     watching = true;
     attempt = 0;
-    droppedAt = undefined;
     lastLink = undefined;
     connect();
     return true;
+  };
+
+  /** Go on at another address with what was asked for at this one: a run we
+   * follow, or a `start` that never went out. */
+  const moveTo = (address: string) => {
+    window.clearTimeout(retryTimer);
+    runUrl = address;
+    record = { ...record, url: address };
+    // the old address may have taken the `start` up: ask, do not repeat it
+    if (startsSent > 0) {
+      rememberRun(runId ?? startId);
+      runPipeline = undefined;
+    }
+    attempt = 0;
+    connect();
   };
 
   /** Ask the server about the run we remember (or any run at all) without
    * starting anything: a tab that was asleep, a reload, a copied `run_id`.
    * Needs only the address — the socket says hello with `status`. */
   const recover = (url?: string, id?: string) => {
-    if (phase !== "idle") return;
     const address = (url ?? endpoint()).trim();
     if (!address) return;
+    if (phase === "connecting" || phase === "recovering") {
+      moveTo(address);
+      return;
+    }
+    if (phase !== "idle") return;
     runUrl = address;
     runPipeline = undefined;
     startsSent = 0;
@@ -943,7 +970,6 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     watching = true;
     progress = undefined;
     attempt = 0;
-    droppedAt = undefined;
     lastLink = undefined;
     connect();
   };

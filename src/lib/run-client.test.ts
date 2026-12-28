@@ -8,6 +8,7 @@ import {
   type RunOutcome,
 } from "~/lib/run-client";
 import type { LinkProbe, LinkReport, LinkState } from "~/lib/link-probe";
+import { linkReport } from "~/lib/link-status";
 import type { PureConfig } from "~/types/node";
 
 /** Frames travel as JSON here.
@@ -570,6 +571,71 @@ describe("reconnect", () => {
     expect(hints(client)[0]).toContain("нажмите «Продолжить»");
   });
 
+  it.each([
+    ["after a sleep", 2 * 60 * 60_000, false],
+    ["behind a tunnel that opens sockets for nobody", 0, true],
+  ])("keeps a followed run for ten minutes %s", async (_name, slept, opens) => {
+    const client = createRunClient(probe);
+    startRun(client).drop();
+    tick();
+    vi.setSystemTime(Date.now() + slept);
+    for (let i = 0; i < 72 && client.phase() !== "idle"; i += 1) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      if (opens) last().open();
+      last().drop();
+      tick();
+    }
+    expect(journal(client).at(-1)).toContain(
+      "Связь не восстановилась за 10 мин",
+    );
+  });
+
+  it("follows a run to a new address, and takes no other run there for it", () => {
+    const client = createRunClient(probe);
+    startRun(client).drop();
+    tick();
+    client.recover("ws://moved/run");
+    // the retry of the old address was due by now
+    vi.advanceTimersByTime(1000);
+    last().drop();
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.all).toHaveLength(3);
+    last().open();
+    last().server({ m: "error", d: { message: "unknown run_id" } });
+    tick();
+    expect(last().sent.map(({ m, d }) => [m, d])).toEqual([
+      ["status", { run_id: RUN_ID }],
+    ]);
+    expect(client.phase()).toBe("idle");
+  });
+
+  it("asks a new address about a start that the old one may have taken up", () => {
+    const client = createRunClient(probe);
+    client.start("ws://runner/run", PIPELINE);
+    const first = last();
+    first.open();
+    first.drop();
+    tick();
+    client.recover("ws://moved/run");
+    last().open();
+    expect(last().sent.map(({ m, d }) => [m, d])).toEqual([
+      ["status", { run_id: first.sent[0].d?.run_id }],
+    ]);
+  });
+
+  it("starts at a new address what never went out", () => {
+    const client = createRunClient(probe);
+    client.start("ws://typo/run", PIPELINE);
+    last().drop();
+    tick();
+    client.recover("ws://runner/run");
+    last().open();
+    tick();
+    expect(last().url).toBe("ws://runner/run");
+    expect(last().methods()).toEqual(["start"]);
+    expect(client.record()?.url).toBe("ws://runner/run");
+  });
+
   it("asks the link only from the second failed attempt", async () => {
     const client = createRunClient(probe);
     startRun(client).drop();
@@ -580,6 +646,8 @@ describe("reconnect", () => {
     tick();
     await vi.advanceTimersByTimeAsync(2000);
     expect(asked).toEqual(["ws://runner/run"]);
+    // the field has another address
+    expect(linkReport()).toBeUndefined();
   });
 
   it("writes a change of the link's state into the journal once", async () => {
@@ -808,6 +876,19 @@ describe("reconnect", () => {
     });
     expect(client.troubles()).toEqual([]);
     expect(client.record()).toEqual({ url: "ws://other/run", runId: "theirs" });
+  });
+
+  it("takes no run from a runner that says it is not ours", () => {
+    const client = createRunClient(probe);
+    startRun(client).drop();
+    tick();
+    client.stop();
+    client.giveUp();
+    tick();
+    client.recover("ws://other/run");
+    last().open();
+    last().server({ m: "error", d: { message: "unknown run_id", own: false } });
+    expect(last().methods()).toEqual(["status"]);
   });
 
   /** The link is gone for good: the client stops waiting for its run. */
