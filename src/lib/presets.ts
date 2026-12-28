@@ -275,5 +275,5 @@ export const deletePreset = (id: string) => {
   hiddenStock = hidden;
 };
 
-export const getPresetByName = (name: string): ConfigPreset | undefined =>
-  allPresets().find((preset) => preset.name === name);
+export const presetById = (id: string): ConfigPreset | undefined =>
+  allPresets().find((preset) => preset.id === id);

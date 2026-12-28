@@ -10,6 +10,7 @@ import { analyze } from "~/lib/config";
 import { setLocale } from "~/lib/i18n";
 import { createNode, defaultOptions } from "~/lib/nodes";
 import { pipeline } from "~/lib/pipeline/hooks";
+import { restoreStockPresets, saveUserPreset } from "~/lib/presets";
 import type { StackNode } from "~/types/node";
 import { CodeTab, codeEdited } from "./code-tab";
 
@@ -181,6 +182,17 @@ describe("the code tab", () => {
     fire(copy(), "click");
     await settle();
     expect(lines()).toEqual(said);
+  });
+
+  it("applies the preset that was picked, not its namesake", async () => {
+    saveUserPreset("Mangascale", using("mine"));
+    restoreStockPresets();
+    const { applied, presetKey } = show();
+    for (const key of ["Enter", "End", "Enter"]) presetKey(key);
+    await settle();
+    expect(applied()).toEqual([["mine", undefined]]);
+    const trigger = document.querySelector('[aria-label="Preset"]')!;
+    expect(trigger.textContent).toBe("Mangascale");
   });
 });
 

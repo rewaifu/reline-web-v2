@@ -7,7 +7,7 @@ import {
 } from "~/context/contexts";
 import { NodesActionType } from "~/types/actions";
 import type { Component } from "~/types/component";
-import { allPresets, getPresetByName } from "~/lib/presets";
+import { allPresets, presetById } from "~/lib/presets";
 import { copyText } from "~/lib/clipboard";
 import { parseConfig } from "~/lib/config";
 import { errorText, LocalError } from "~/lib/local-error";
@@ -155,7 +155,7 @@ export const CodeTab: Component = () => {
   const nodes = useContext(NodesContext);
   const dispatch = useContext(NodesDispatchContext);
   // one-time snapshot: the select below reads allPresets() reactively
-  let presetName = signal(allPresets()[0]?.name ?? "");
+  let presetId = signal(allPresets()[0]?.id ?? "");
   let copied = signal(false);
   // the line is about the visit it appeared in, unless an import is still going
   onCleanup(() => {
@@ -181,12 +181,12 @@ export const CodeTab: Component = () => {
       (d) => d.code === "node.convert" && d.severity === "error",
     );
 
-  const applyPreset = (name: string) => {
-    const preset = getPresetByName(name);
+  const applyPreset = (id: string) => {
+    const preset = presetById(id);
     if (!preset) return;
     if (codeEdited() && !window.confirm(t("panel.code.dropAsk"))) return;
     dropImport();
-    presetName = name;
+    presetId = id;
     dispatch({
       type: NodesActionType.IMPORT,
       payload: preset.nodes.map((n) => structuredClone(n)),
@@ -321,8 +321,9 @@ export const CodeTab: Component = () => {
           <UiSelect
             class={styles.presetTrigger}
             ariaLabel={t("panel.presets.aria")}
-            value={presetName}
-            items={allPresets().map((p) => p.name)}
+            value={presetId}
+            items={allPresets().map((p) => p.id)}
+            itemLabel={(id) => presetById(id)?.name ?? ""}
             onChange={applyPreset}
           />
         </div>
