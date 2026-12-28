@@ -48,6 +48,9 @@ describe("drop during in-flight flip", () => {
     (
       Element.prototype as unknown as Record<string, unknown>
     ).releasePointerCapture = () => {};
+    (
+      Element.prototype as unknown as Record<string, unknown>
+    ).hasPointerCapture = () => true;
     (HTMLElement.prototype as unknown as Record<string, unknown>).animate =
       function (this: HTMLElement) {
         running.add(this);
@@ -83,7 +86,7 @@ describe("drop during in-flight flip", () => {
         }
         return {
           top: 0,
-          bottom: 0,
+          bottom: 3 * ROW,
           height: 0,
           left: 0,
           right: 0,

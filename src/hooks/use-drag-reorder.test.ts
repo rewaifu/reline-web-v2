@@ -12,6 +12,8 @@ const ROW_HEIGHT = 40;
 
 const makeContainer = (count: number) => {
   const container = document.createElement("div");
+  container.getBoundingClientRect = () =>
+    ({ top: 0, bottom: count * ROW_HEIGHT }) as DOMRect;
   const rows: HTMLElement[] = [];
   for (let i = 0; i < count; i += 1) {
     const row = document.createElement("div");
@@ -77,6 +79,7 @@ describe("createDragReorder", () => {
     // jsdom has no pointer capture
     Element.prototype.setPointerCapture = () => {};
     Element.prototype.releasePointerCapture = () => {};
+    Element.prototype.hasPointerCapture = () => true;
   });
 
   afterEach(() => {
@@ -173,6 +176,61 @@ describe("createDragReorder", () => {
     release(handlers, rows[0]!, label, { id: 1, x: 10, y: 90 });
 
     expect(moves).toEqual([[0, 1]]);
+  });
+
+  it("scrolls the view while the pointer is held at its edge", async () => {
+    const { container, rows, moves, drag } = setup(6);
+    container.getBoundingClientRect = () =>
+      ({ top: 0, bottom: 4 * ROW_HEIGHT }) as DOMRect;
+    rows.forEach((row, i) => {
+      row.getBoundingClientRect = () =>
+        ({
+          top: i * ROW_HEIGHT - container.scrollTop,
+          height: ROW_HEIGHT,
+        }) as DOMRect;
+    });
+    const scrollIntoView = vi.fn();
+    rows[4]!.scrollIntoView = scrollIntoView;
+    let paint: FrameRequestCallback = () => {};
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((next) => {
+      paint = next;
+      return 0;
+    });
+    let now = 0;
+    const scrolledAfter = (ms: number) => {
+      paint((now += ms));
+      return container.scrollTop;
+    };
+    const handlers = drag.handlers(3);
+    const below = { id: 1, x: 10, y: 1000 };
+
+    press(handlers, rows[3]!, rows[3]!, { ...below, y: 150 });
+    move(handlers, rows[3]!, { ...below, y: 130 });
+    scrolledAfter(0);
+    expect(scrolledAfter(50)).toBe(0);
+    move(handlers, rows[3]!, below);
+    expect(scrolledAfter(20)).toBe(10);
+    expect(scrolledAfter(3000)).toBe(35);
+    expect(scrolledAfter(50)).toBe(60);
+    expect(drag.dropIndex()).toBe(6);
+    move(handlers, rows[3]!, { ...below, y: 5 });
+    expect(scrolledAfter(50)).toBe(35);
+    expect(drag.dropIndex()).toBe(1);
+    release(handlers, rows[3]!, rows[3]!, below);
+    expect(moves).toEqual([[3, 4]]);
+    expect(scrolledAfter(50)).toBe(35);
+    await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+  });
+
+  it("ends the drag when the browser takes the pointer away", async () => {
+    const { rows, moves, drag } = setup();
+    const handlers = drag.handlers(0);
+
+    press(handlers, rows[0]!, rows[0]!, { id: 1, x: 10, y: 10 });
+    move(handlers, rows[0]!, { id: 1, x: 10, y: 90 });
+    rows[0]!.hasPointerCapture = () => false;
+    await vi.waitFor(() => expect(drag.dragIndex()).toBeNull());
+    expect(moves).toEqual([]);
   });
 
   it("reorders from the keyboard without a pointer", () => {

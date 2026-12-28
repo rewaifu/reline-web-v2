@@ -30,9 +30,6 @@
   background: var(--color-surface-strong);
   cursor: grab;
   user-select: none;
-  // the row owns the drag gesture, so the browser must not claim pans on it.
-  // The column keeps its wheel/scrollbar scrolling; the rows are the surface.
-  touch-action: none;
   transition:
     transform var(--transition-fast),
     opacity var(--transition-fast),
