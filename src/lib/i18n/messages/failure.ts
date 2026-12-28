@@ -2,6 +2,7 @@
  * (the tables in `WS_API.md`). `title` is one line and never holds a value:
  * the thing it is about (a path, a model) is put after it, the rest goes under it
  * as `fact` lines — so a runner that leaves a value out cannot break a sentence.
+ * Only `output_exists` names two folders, see `failureLine`.
  *
  * The keys of `code` are the codes themselves; a code this file does not know is
  * shown in the runner's own words. */
@@ -32,6 +33,7 @@ export const ru = {
       psd_postprocess: "Сборка PSD",
     },
     fact: {
+      result: "Новая папка: {value}",
       holds: "Внутри лежит: {value}",
       source: "Папка фонов: {value}",
       folder: "Папка моделей: {value}",
@@ -216,6 +218,10 @@ export const ru = {
         title: "Раннер не получил список моделей",
         hint: "Проверьте интернет на его машине. Уже скачанную модель можно указать путём, включив «Своя модель»",
       },
+      output_exists: {
+        title: "Папка {folder} уже есть, результат будет записан в {result}",
+        hint: "Чтобы результат всегда был в одной папке, включите «Очищать папку перед запуском»: прежние файлы из неё удалятся",
+      },
       archives_same_name: {
         title: "Архивы с одинаковыми именами будут распакованы в разные папки",
         hint: "Если страницы в них одни и те же, удалите лишнюю папку, чтобы не обрабатывать их дважды",
@@ -266,6 +272,7 @@ export const en: typeof ru = {
       psd_postprocess: "PSD assembly",
     },
     fact: {
+      result: "New folder: {value}",
       holds: "It holds: {value}",
       source: "Backgrounds folder: {value}",
       folder: "Models folder: {value}",
@@ -450,6 +457,11 @@ export const en: typeof ru = {
       models_unavailable: {
         title: "The runner has no list of models",
         hint: "Check the internet on its machine. A model you already have can be entered as a path with “Own model” on",
+      },
+      output_exists: {
+        title:
+          "The folder {folder} already exists, the result will be written to {result}",
+        hint: "To keep the result in one folder, turn on “Clean folder before run”: the old files in it will be deleted",
       },
       archives_same_name: {
         title:

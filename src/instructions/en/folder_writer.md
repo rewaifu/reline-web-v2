@@ -17,7 +17,9 @@ otherwise the config is not valid.
   files a PSD was composed from are removed. Only `.psd` files stay behind.
 - **Clean folder before run** (switch) — the output folder is emptied entirely
   before the run starts (a `cleandir` preprocessor), so stale files cannot mix
-  with the new ones.
+  with the new ones. With the switch off, files that are already in the folder stay,
+  and the result goes next to it: to `output_1`, then to `output_2` and so on. A
+  warning in the run journal names the folder.
 - **Fit method** (select) — how the source layer lands on the processed
   canvas (the canvas is always the processed file's size):
   - `original` — as is, no scaling.
@@ -29,7 +31,8 @@ otherwise the config is not valid.
 
 ## Notes
 
-- File names are kept as they were; an existing file is overwritten.
+- File names are kept as they were. Of two pages with one name (`01.jpg` and
+  `01.png`) only one stays in the folder.
 - Nested folders repeat the input structure.
 - PSD writes `.psd` into the `psd` subfolder next to the output and pairs
   processed files with backgrounds by file name: matching names first, then

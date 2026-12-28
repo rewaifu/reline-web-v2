@@ -1,4 +1,5 @@
 import { cleanup, fire, mount, settle } from "@rezejs/testing-library";
+import { signal } from "reze-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { copyText } from "~/lib/clipboard";
 import { setLocale } from "~/lib/i18n";
@@ -57,5 +58,16 @@ describe("CopyReport", () => {
     details(view.el).dispatchEvent(new Event("toggle"));
     await settle();
     expect(view.el.querySelector("pre")?.textContent).toBe("the report");
+  });
+
+  it("keeps up with a run that goes on while it is read", async () => {
+    let report = signal("one warning");
+    const view = mount(() => <CopyReport report={() => report} />);
+    details(view.el).open = true;
+    details(view.el).dispatchEvent(new Event("toggle"));
+    await settle();
+    report = "one warning, one failure";
+    await settle();
+    expect(view.el.querySelector("pre")?.textContent).toBe(report);
   });
 });

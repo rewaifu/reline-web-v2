@@ -123,8 +123,8 @@ check, upload, download, copy, swap, search, refresh, play, stop, arrow-up, arro
 
 **`storage`** — `get/set/remove/getJson/setJson` under the plugin prefix; 256 KB quota; `set` returns `false` on overflow.
 
-**`run`** — `start(config) → Promise<{ ok, cancelled, text }>` (rejects if a run is going), `stop()`, `phase()`,
-`progress()`, `endpoint()`, `onFinish(fn)`.
+**`run`** — `start(config) → Promise<{ ok, cancelled, text, warnings }>` (rejects if a run is going), `stop()`,
+`phase()`, `progress()`, `endpoint()`, `onFinish(fn)`.
 
 **`config`** — `analyze(nodes) → { config, text, diagnostics, errors }`, `toPure(nodes)`, `fromPure(config)`,
 `parse(text)`, `replaceStack(nodes)`.

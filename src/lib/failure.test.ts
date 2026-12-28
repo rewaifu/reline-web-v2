@@ -148,6 +148,19 @@ describe("failureLine", () => {
     expect(line({ code: "disk_full" })).toBe("The runner's disk is full");
   });
 
+  it("names both folders when the result goes to another one", () => {
+    const params = { path: "/data/my out/", result: "C:\\data\\my out_1" };
+    expect(line({ code: "output_exists", params })).toBe(
+      "The folder my out already exists, the result will be written to my out_1",
+    );
+    expect(line({ code: "output_exists" })).toBe(
+      "The folder … already exists, the result will be written to …",
+    );
+    expect(facts("output_exists", params)).toEqual([
+      "New folder: C:\\data\\my out_1",
+    ]);
+  });
+
   it.each([
     [
       "archives_same_name",

@@ -9,9 +9,9 @@ import type { Component } from "~/types/component";
 import styles from "./run-troubles.module.scss";
 
 /** What went wrong with the last run, in words: what happened, where, what the
- * runner knew about it and what to do. The failure first, then what a run left
- * out. The journal below has the same lines among all the others; here they stay
- * in sight and come with an explanation. */
+ * runner knew about it and what to do. The failure first, then the warnings. The
+ * journal above has the same lines among all the others; here they stay in sight
+ * and come with an explanation. */
 export const RunTroubles: Component = () => {
   const run = runClient;
   const analysis = useContext(AnalysisContext);
@@ -19,14 +19,14 @@ export const RunTroubles: Component = () => {
 
   return (
     <Show when={run.troubles().length > 0}>
-      <section
-        class={styles.troubles}
-        data-kind={failed() ? "error" : "warn"}
-        attr:role={failed() ? "alert" : "status"}
-      >
+      <section class={styles.troubles} data-kind={failed() ? "error" : "warn"}>
         <For each={run.troubles()}>
           {(trouble) => (
-            <div class={styles.trouble} data-kind={trouble.kind}>
+            <div
+              class={styles.trouble}
+              data-kind={trouble.kind}
+              attr:role={trouble.kind === "error" ? "alert" : "status"}
+            >
               <span class={styles.mark} aria-hidden="true">
                 {trouble.kind === "error" ? "✕" : "!"}
               </span>

@@ -14,7 +14,8 @@ unpack archives.
   - `gray` — always greyscale, even if the file is colour. (Default)
   - `dynamic` — as is: greyscale stays greyscale, colour stays colour.
 - **Recursive** (flag) — also read images in nested folders; off, nested folders
-  are skipped.
+  are skipped. The output folder inside it and the numbered ones next to it
+  (`raws/output`, `raws/output_1`…) are not read.
 - **Unarchive** (flag) — before reading, unpack the archives of this folder, each into
   a folder of its name: `ch1.zip` into `ch1`. With a `ch1.rar` next to it the folders
   are called `ch1_zip` and `ch1_rar`. If such a folder is already there, the run stops

@@ -383,18 +383,20 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
 
 A failure answers three questions on screen — what, where, what to do — and leaves a report behind.
 
-- **The runner names it with a code**: `failure` of `done`/`error`, `warnings` of `done` (tables in
-  `WS_API.md`, «Описание ошибки»). `lib/failure.ts` narrows it and turns it into words; the texts are
-  `failure.code.<code>.{title,hint}` in `messages/failure.ts`. Every part but the code is optional — the
-  two are deployed apart — and an unknown code is shown in the runner's own words. A new code goes into
-  three places: `errors.py` of the runner, the table, the dictionary in both languages
-  (`failure.test.ts` compares the last two).
+- **The runner names it with a code**: `failure` of `done`/`error`, a `warning` frame while the run goes
+  on (tables in `WS_API.md`, «Описание ошибки»). `lib/failure.ts` narrows it and turns it into words; the
+  texts are `failure.code.<code>.{title,hint}` in `messages/failure.ts`. Every part but the code is
+  optional — the two are deployed apart — and an unknown code is shown in the runner's own words, an
+  unknown warning by the code itself. A new code goes into three places: `errors.py` of the runner, the
+  table, the dictionary in both languages (`failure.test.ts` compares the last two).
+- `attached` and `done` repeat all the warnings of the run; `run-client.ts` tells only the new ones.
 - **What the editor throws for a user is a `LocalError`** (`lib/local-error.ts`; `WsRequestError` is one):
   it carries a `LocalText`, shown through `errorText(error)`. `error.message` is for the console.
-- `RunTroubles` (Run tab) shows the failure and the warnings of the last run, `Crash` / `BrokenPart` what
-  the page itself broke on. All of them end in `CopyReport`; the text is built in `lib/error-report.ts`.
-  Production drops `console.*`, so the report is all a developer gets: labels in English, the traceback, the
-  versions, the journal, the config as sent — without the runner's address and the logins or keys of links.
+- `RunTroubles` (Run tab) shows the failure and the warnings of the run, also while it is going,
+  `Crash` / `BrokenPart` what the page itself broke on. All of them end in `CopyReport`; the text is built
+  in `lib/error-report.ts`. Production drops `console.*`, so the report is all a developer gets: labels in
+  English, the traceback, the versions, the journal, the config as sent — without the runner's address and
+  the logins or keys of links.
 - Copy through `copyText` (`lib/clipboard.ts`): `navigator.clipboard` does not exist on plain http.
 - **A wait has an end and a refusal has a line** where the user is looking: a field, a card, the journal.
 - All entries of a switched-off node, its helpers too (`cleandir`, `unarchive`, `download`,

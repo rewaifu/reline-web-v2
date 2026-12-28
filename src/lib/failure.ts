@@ -65,7 +65,7 @@ export const readFailure = (
   return parsed.success ? { ...parsed.output, said } : undefined;
 };
 
-/** `done.warnings`: what a run that went through left out. */
+/** The warnings of a run, as `attached` and `done` list them. */
 export const readWarnings = (value: unknown): Failure[] =>
   Array.isArray(value) ? value.flatMap((item) => readFailure(item) ?? []) : [];
 
@@ -98,6 +98,11 @@ const readValue = (value: unknown): string | undefined => {
   return undefined;
 };
 
+const folderName = (path: unknown): string =>
+  readValue(path)
+    ?.split(/[/\\]/u)
+    .findLast((part) => part !== "") ?? "…";
+
 /** The runner lists a few names and counts the rest. */
 const listOf = ({ names, count }: Failure["params"]) => {
   const few = Array.isArray(names)
@@ -124,6 +129,11 @@ const subjectOf = ({ code, params }: Failure): string | undefined => {
 export const failureLine = (failure: Failure): MessageDescriptor | RawText => {
   const key = textKeyOf(failure);
   if (key === undefined) return raw(failure.said ?? failure.code);
+  if (key === "output_exists")
+    return message("failure.code.output_exists.title", {
+      folder: folderName(failure.params.path),
+      result: folderName(failure.params.result),
+    });
   const title = message(`failure.code.${key}.title`);
   const subject = subjectOf(failure);
   return subject === undefined
@@ -139,6 +149,7 @@ export const failureHint = (failure: Failure): MessageKey => {
 
 /** Values shown as they are, in this order. */
 const PLAIN_FACTS = [
+  "result",
   "holds",
   "source",
   "folder",

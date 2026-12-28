@@ -71,7 +71,7 @@ export interface RunMessage {
   text: LocalText;
 }
 
-/** Something the last run has to explain: why it failed, or what it left out.
+/** Something the last run has to explain: why it failed or what it warned about.
  * The journal has the same `text` as a line; this is the rest of the story. */
 export interface RunTrouble {
   kind: "warn" | "error";
@@ -126,6 +126,8 @@ export interface RunOutcome {
   cancelled: boolean;
   /** The journal line the end left behind. */
   text: LocalText;
+  /** What the runner warned about on the way. */
+  warnings: Failure[];
 }
 
 export interface RunClient {
@@ -133,7 +135,7 @@ export interface RunClient {
   readonly progress: () => RunProgress | undefined;
   readonly messages: () => RunMessage[];
   /** What went wrong with the last run, the failure first and then the
-   * warnings. Empty for a run that is going or went well. */
+   * warnings. A run that is still going may have warnings already. */
   readonly troubles: () => RunTrouble[];
   readonly record: () => RunRecord | undefined;
   /** The run we watch, if any — shown in the panel so a resume is expected. */
@@ -237,10 +239,15 @@ interface Ending extends Omit<RunTrouble, "kind"> {
 /** The end of a run from its `done` payload. Cancellation is tested first: a run
  * stopped by the user reports `ok: false, cancelled: true` (WS_API.md), and
  * "stopped" is not an error. */
-const endingOf = (d: Record<string, unknown>): Ending => {
+const endingOf = (d: Record<string, unknown>, warnings: number): Ending => {
   if (d.cancelled === true)
     return { kind: "ok", text: "run.stopped", cancelled: true };
   if (d.ok === true) {
+    if (warnings > 0)
+      return {
+        kind: "ok",
+        text: message("run.doneWarnings", { count: warnings }),
+      };
     const output = readText(d.output);
     return {
       kind: "ok",
@@ -370,6 +377,9 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
   let progress = signal<RunProgress | undefined>(undefined);
   let messages = signal<RunMessage[]>([]);
   let troubles = signal<RunTrouble[]>([]);
+  /** The run's warnings that have been told. The runner sends each one as it
+   * happens and repeats all of them in `attached` and `done`. */
+  let told: Failure[] = [];
   let record = signal<RunRecord | undefined>(undefined);
   const finishListeners = new Set<(outcome: RunOutcome) => void>();
   /** The run we watch. Survives a dropped socket; cleared when the run ends. */
@@ -458,6 +468,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
       ok: kind === "ok" && !cancelled,
       cancelled: cancelled || stopped,
       text,
+      warnings: told,
     };
     for (const listener of finishListeners) {
       try {
@@ -468,16 +479,21 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     }
   };
 
-  /** The run is over, live or as a snapshot tells it: what it left out first,
-   * then how it ended — the last journal line is the outcome. */
+  const warn = (warnings: Failure[]) => {
+    for (const warning of warnings) {
+      const trouble = troubleOf(warning, "run.unknown");
+      log("warn", trouble.text);
+      troubles = [...troubles, { kind: "warn", ...trouble }];
+    }
+    told = [...told, ...warnings];
+  };
+
+  /** The run is over, live or as a snapshot tells it: the warnings first, then
+   * how it ended — the last journal line is the outcome. */
   const conclude = (d: Record<string, unknown>) => {
-    const warnings = readWarnings(d.warnings).map((warning): RunTrouble => ({
-      kind: "warn",
-      ...troubleOf(warning, "run.unknown"),
-    }));
-    for (const { text } of warnings) log("warn", text);
-    troubles = warnings;
-    finish(endingOf(d), true);
+    const warnings = readWarnings(d.warnings);
+    warn(warnings.slice(told.length));
+    finish(endingOf(d, warnings.length), true);
   };
 
   /** A snapshot (`status` / `attached`) places the bar at once: the progress
@@ -689,6 +705,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         runPipeline = undefined;
         following = true;
         log("info", "run.reattached");
+        warn(readWarnings(d.warnings).slice(told.length));
         phase = "running";
         if (stopState !== undefined) sendStop();
         break;
@@ -704,6 +721,9 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         if (readText(d.run_id) !== undefined && runId === undefined)
           rememberRun(readText(d.run_id));
         progress = readProgress(d);
+        break;
+      case "warning":
+        warn(readWarnings([d]));
         break;
       case "done":
         conclude(d);
@@ -751,6 +771,8 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         ) {
           moved = false;
           rememberRun(undefined);
+          troubles = [];
+          told = [];
           record = { url: runUrl };
           send("status");
           return;
@@ -876,6 +898,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     progress = undefined;
     // a new run gets a fresh journal; the previous run's lines are its own
     clearMessages();
+    told = [];
     // kept while the socket is down: the retry resumes this exact run
     runUrl = url;
     runPipeline = pipeline;
@@ -910,6 +933,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
       leftBehind !== undefined &&
       leftBehind.url !== address;
     troubles = [];
+    told = [];
     record = { url: address };
     if (id !== undefined) rememberRun(id);
     else if (runId === undefined) rememberRun(leftBehind?.id ?? storedRunId());

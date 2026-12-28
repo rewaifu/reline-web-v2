@@ -90,10 +90,10 @@ describe("RunTroubles", () => {
       }),
       SKIPPED,
     ];
-    const el = show();
-    const alert = el.querySelector('[role="alert"]');
-    expect(alert).not.toBeNull();
-    const [failure, warning] = alert?.querySelectorAll("[data-kind]") ?? [];
+    const [failure, warning] = show().querySelectorAll(
+      "[data-kind] [data-kind]",
+    );
+    expect(failure.getAttribute("role")).toBe("alert");
     expect(lines(failure)).toEqual([
       "The node could not process an image",
       "First pass (node 2) · image ch01/003 · 2 of 40 done",
@@ -111,9 +111,11 @@ describe("RunTroubles", () => {
 
   it("is not an alarm when the run went through", () => {
     run.troubles = [SKIPPED];
-    const el = show();
-    expect(el.querySelector('[role="alert"]')).toBeNull();
-    expect(el.querySelector("section")?.getAttribute("role")).toBe("status");
+    const roles = [...show().querySelectorAll("[role]")].map(
+      ({ role }) => role,
+    );
+    expect(roles).not.toContain("alert");
+    expect(roles).toContain("status");
   });
 
   it("shows a trouble the runner did not describe", () => {

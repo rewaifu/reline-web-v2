@@ -1,4 +1,4 @@
-import { signal } from "reze-js";
+import { computed, signal } from "reze-js";
 import type { Component } from "~/types/component";
 import { Icon, UiButton } from "~/components/ui";
 import { copyText } from "~/lib/clipboard";
@@ -16,16 +16,14 @@ const COPIED_MS = 2000;
  * the report itself — to read before it is sent, and to select by hand where
  * the browser does not let a page copy. */
 export const CopyReport: Component<CopyReportProps> = (props) => {
-  let text = signal("");
   let open = signal(false);
   let copied = signal(false);
   let refused = signal(false);
   let textEl: HTMLPreElement | undefined;
+  const text = computed(open ? props.report() : "");
 
   const copy = async () => {
-    const report = props.report();
-    text = report;
-    copied = await copyText(report);
+    copied = await copyText(props.report());
     refused = !copied;
     if (copied) {
       window.setTimeout(() => (copied = false), COPIED_MS);
@@ -49,12 +47,7 @@ export const CopyReport: Component<CopyReportProps> = (props) => {
       <details
         class={styles.details}
         open={open}
-        onToggle={(e) => {
-          // in step already: `copy` opened it, with the text it had to select
-          if (e.currentTarget.open === open) return;
-          open = e.currentTarget.open;
-          if (open) text = props.report();
-        }}
+        onToggle={(e) => (open = e.currentTarget.open)}
       >
         <summary class={styles.summary}>{t("failure.details")}</summary>
         <pre class={styles.text} ref={(el) => (textEl = el)}>

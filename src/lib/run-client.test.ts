@@ -191,7 +191,7 @@ describe("run lifecycle", () => {
     tick();
     expect(client.phase()).toBe("idle");
     expect(client.runId()).toBeUndefined();
-    expect(journal(client)).toContain("Готово");
+    expect(journal(client)).toContain("Завершено");
   });
 });
 describe("reconnect", () => {
@@ -319,7 +319,7 @@ describe("reconnect", () => {
     second.server({ m: "done", id: 1, d: { ok: true, run_id: runId } });
     tick();
     expect(client.phase()).toBe("idle");
-    expect(journal(client).at(-1)).toBe("Готово");
+    expect(journal(client).at(-1)).toBe("Завершено");
     expect(client.record()?.runId).toBe(runId);
 
     // the same config again is a run of its own
@@ -460,7 +460,7 @@ describe("reconnect", () => {
     tick();
     expect(client.phase()).toBe("idle");
     expect(client.runId()).toBeUndefined();
-    expect(journal(client)).toContain("Готово");
+    expect(journal(client)).toContain("Завершено");
     expect(second.methods()).toEqual(["status"]);
   });
 
@@ -772,7 +772,7 @@ describe("reconnect", () => {
     });
     tick();
     expect(client.phase()).toBe("idle");
-    expect(journal(client).at(-1)).toBe("Готово");
+    expect(journal(client).at(-1)).toBe("Завершено");
   });
 
   it("a runner that never had the run is asked what it is doing", () => {
@@ -1202,7 +1202,7 @@ describe("a stop the runner has not confirmed", () => {
 
   it.each([
     ["stopped", "cancelled", { ok: false, cancelled: true }, "Остановлено"],
-    ["finished", "done", { ok: true }, "Готово"],
+    ["finished", "done", { ok: true }, "Завершено"],
   ])(
     "is not repeated to a run that has %s meanwhile",
     (_name, status, result, line) => {
@@ -1423,6 +1423,12 @@ describe("what went wrong", () => {
     params: { path: "/content/raws", count: 1, names: ["ch01/003.png"] },
     at: { section: "nodes", index: 0, node: "folder_reader" },
   };
+  const TAKEN = {
+    code: "output_exists",
+    params: { path: "/content/raws/out", result: "/content/raws/out_1" },
+    at: { section: "nodes", index: 1, node: "folder_writer" },
+  };
+  const REDIRECTED = "Папка out уже есть, результат будет записан в out_1";
 
   /** Dial and stop short of `accepted`: the runner has the config, no more. */
   const dial = (client: RunClient): FakeSocket => {
@@ -1483,10 +1489,121 @@ describe("what went wrong", () => {
       { kind: "warn" },
       { kind: "ok" },
     ]);
-    expect(journal(client).at(-1)).toBe("Готово");
+    expect(journal(client).at(-1)).toBe("Завершено. Предупреждений: 1");
     expect(client.troubles()).toMatchObject([
       { kind: "warn", failure: { code: "images_skipped" } },
     ]);
+  });
+
+  it("tells of a warning at once and does not repeat it at the end", () => {
+    const client = createRunClient(probe);
+    const outcomes: RunOutcome[] = [];
+    client.onFinish((outcome) => outcomes.push(outcome));
+    const socket = startRun(client);
+    socket.server({ m: "warning", id: 1, d: { ...TAKEN, run_id: RUN_ID } });
+    tick();
+    expect(client.messages().at(-1)?.kind).toBe("warn");
+    expect(journal(client).at(-1)).toBe(REDIRECTED);
+    expect(client.troubles()).toMatchObject([{ kind: "warn", failure: TAKEN }]);
+    expect(client.phase()).toBe("running");
+    socket.server({
+      m: "done",
+      id: 1,
+      d: { ok: true, warnings: [TAKEN, SKIPPED] },
+    });
+    tick();
+    expect(journal(client).slice(-3)).toEqual([
+      REDIRECTED,
+      "Часть изображений пропущена: /content/raws",
+      "Завершено. Предупреждений: 2",
+    ]);
+    expect(client.troubles()).toMatchObject([
+      { failure: TAKEN },
+      { failure: SKIPPED },
+    ]);
+    expect(outcomes).toMatchObject([{ warnings: [TAKEN, SKIPPED] }]);
+  });
+
+  it("catches up on the warnings sent while the link was down", () => {
+    const client = createRunClient(probe);
+    const outcomes: RunOutcome[] = [];
+    client.onFinish((outcome) => outcomes.push(outcome));
+    const socket = startRun(client);
+    socket.server({ m: "warning", id: 1, d: { ...TAKEN, run_id: RUN_ID } });
+    // cleared by the user: what was there does not come back
+    client.clearMessages();
+    socket.drop();
+    tick();
+    vi.advanceTimersByTime(1000);
+    last().open();
+    const state = { run_id: RUN_ID, status: "running" };
+    const warnings = [TAKEN, SKIPPED];
+    last().server({ m: "status", id: 2, d: { ...state, warnings } });
+    last().server({ m: "attached", id: 3, d: { ...state, warnings } });
+    tick();
+    expect(client.troubles()).toMatchObject([{ failure: SKIPPED }]);
+    expect(journal(client).at(-1)).toBe(
+      "Часть изображений пропущена: /content/raws",
+    );
+    last().server({ m: "done", id: 3, d: { ok: true, warnings } });
+    expect(outcomes).toMatchObject([{ warnings }]);
+  });
+
+  it("does not take a run that was lost for a warning of the runner", () => {
+    const client = createRunClient(probe);
+    const outcomes: RunOutcome[] = [];
+    client.onFinish((outcome) => outcomes.push(outcome));
+    startRun(client).drop();
+    tick();
+    vi.advanceTimersByTime(1000);
+    last().open();
+    last().server({
+      m: "error",
+      id: 2,
+      d: { message: "unknown run_id", failure: { code: "unknown_run" } },
+    });
+    tick();
+    expect(client.troubles()).toMatchObject([{ kind: "warn" }]);
+    expect(outcomes).toMatchObject([{ ok: false, warnings: [] }]);
+  });
+
+  it("tells of the warnings of every run anew", () => {
+    const client = createRunClient(probe);
+    // the second one on a runner that lists them only at the end
+    for (const old of [false, true]) {
+      const socket = startRun(client);
+      if (!old) socket.server({ m: "warning", id: 1, d: TAKEN });
+      socket.server({ m: "done", id: 1, d: { ok: true, warnings: [TAKEN] } });
+      tick();
+      expect(client.troubles()).toMatchObject([{ failure: TAKEN }]);
+    }
+    client.recover("ws://runner/run", RUN_ID);
+    tick();
+    last().open();
+    last().server({
+      m: "status",
+      id: 1,
+      d: {
+        run_id: RUN_ID,
+        status: "done",
+        result: { ok: true, warnings: [TAKEN] },
+      },
+    });
+    tick();
+    expect(client.troubles()).toMatchObject([{ failure: TAKEN }]);
+  });
+
+  it("does not count the warnings when the run was stopped", () => {
+    const client = createRunClient(probe);
+    const socket = startRun(client);
+    socket.server({ m: "warning", id: 1, d: TAKEN });
+    socket.server({
+      m: "done",
+      id: 1,
+      d: { ok: false, cancelled: true, warnings: [TAKEN] },
+    });
+    tick();
+    expect(journal(client).at(-1)).toBe("Остановлено");
   });
 
   it("puts the failure before the warnings", () => {
