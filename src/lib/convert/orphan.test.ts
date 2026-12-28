@@ -117,7 +117,7 @@ describe("a text that is not a config", () => {
       said(
         config({
           type: "folder_reader",
-          options: { path: "/in" },
+          options: { ...reader, mode: "sepia" },
           meta: { name: "Scans" },
         }),
       ),

@@ -89,7 +89,8 @@ Names a plugin owns carry its id: node types `<id>.<name>`, store actions `<id>:
 `get(type)`, `list()`, `create(type): StackNode | undefined`. Each returns/uses a `Dispose`.
 
 `NodeDef` (all but `type`, `label`, `defaults` optional):
-`type`, `pureType?` (wire type if different), `label: LocalText`, `defaults(): NodeOptions`, `schema?` (valibot; a
+`type`, `pureType?` (wire type if different), `label: LocalText`, `defaults(): NodeOptions`, `runnerDefaults?`
+(what the runner takes for an option that a config leaves out), `schema?` (valibot; a
 failing field resets to its default), `normalize?(options)` (in place), `Form?: Component<{ node: StackNode }>`,
 `doc?: { ru?, en? }` (Markdown guide), `toPure?(node, ctx: {preprocess, postprocess}) => PureNode[]`,
 `fromPure?(pure, ctx) => NodeOptions`, `validate?(node) => Omit<Diagnostic,"uid">[]`,

@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { nodesToString, stringToNodes } from "~/lib/config";
-import { isLegacyConfig, type LegacyMigration } from "~/lib/convert";
+import {
+  convertToStack,
+  isLegacyConfig,
+  type LegacyMigration,
+} from "~/lib/convert";
+import { sanitizeNodes } from "~/lib/node-shape";
 import { DType, NodeType, TilerType } from "~/types/enums";
-import type { PureNode } from "~/types/node";
+import type { NodeOptions, PureNode } from "~/types/node";
 
 const MODEL = "4x_DWTP_DS_ATDl2";
 const URL = `https://bucket.yor.ovh/torch_models/${MODEL}.tar.xz`;
@@ -126,6 +131,44 @@ describe("legacy flat config import", () => {
       is_own_model: false,
       model_url: URL,
     });
+  });
+});
+
+describe("what a config leaves out or calls by an old name", () => {
+  const read = (type: string, options: NodeOptions) =>
+    sanitizeNodes(convertToStack([{ type, options }]))[0].options;
+
+  it.each<[string, NodeOptions, NodeOptions]>([
+    ["folder_reader", { path: "/in" }, { mode: "dynamic", recursive: false }],
+    ["folder_writer", { path: "/out" }, { format: "png" }],
+    [
+      "upscale",
+      { model: "/models/x.pth", tiler: "no_tiling" },
+      { dtype: "F32", exact_tiler_size: 256, allow_cpu_upscale: false },
+    ],
+    [
+      "sharp",
+      {},
+      {
+        low_input: 0,
+        high_input: 255,
+        diapason_white: -1,
+        canny: false,
+        canny_type: "normal",
+      },
+    ],
+    ["resize", { width: 1000 }, { filter: "catmullrom", spread: false }],
+    ["halftone", {}, { ssaa_scale: 0 }],
+    ["level", {}, { high_input: 255 }],
+  ])("%s gets what the runner would take", (type, options, expected) => {
+    expect(read(type, options)).toMatchObject(expected);
+  });
+
+  it("two filters of resize were renamed", () => {
+    const filter = (name: string) =>
+      read("resize", { width: 1000, filter: name }).filter;
+    expect(filter("cubic_catrom")).toBe("catmullrom");
+    expect(filter("cubic_mitchell")).toBe("mitchell");
   });
 });
 

@@ -80,6 +80,9 @@ export interface NodeDef {
   label: LocalText;
   /** Options of a new node. A factory: every node needs its own fresh object. */
   defaults: () => NodeOptions;
+  /** What the runner takes for an option that a config leaves out: an import
+   * fills these in. */
+  runnerDefaults?: NodeOptions;
   /** Checks the options bag. A field that fails is reset to its default when
    * outside data becomes a node, so a form never reads a value it cannot show. */
   schema?: v.GenericSchema;

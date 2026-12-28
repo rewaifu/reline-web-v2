@@ -286,11 +286,13 @@ const convertPureList = (
     // a wire type no definition claims is kept as an orphan node carrying its
     // options verbatim: dropping it would silently delete part of the pipeline
     const type = def?.type ?? pure.type;
-    let options: NodeOptions;
+    let options: NodeOptions = {
+      ...def?.runnerDefaults,
+      ...asOptionsBag(pure.options),
+    };
     try {
-      options = def?.fromPure
-        ? def.fromPure(pure, contextOf(pure))
-        : { ...asOptionsBag(pure.options) };
+      if (def?.fromPure)
+        options = def.fromPure({ ...pure, options }, contextOf(pure));
     } catch (error) {
       throw unreadable(pure, index, error);
     }
@@ -309,7 +311,6 @@ const convertPureList = (
   // the draft's only gap vs StackNode is the uid ensureUids assigns below
   return ensureUids(result as StackNode[]);
 };
-
 
 export const isLegacyConfig = (pure: PureConfig | PureNode[]): boolean =>
   Array.isArray(pure) ||

@@ -66,7 +66,8 @@ every row (that is O(n) per click).
 
 `NodeType` is a const of the built-in ids and `type NodeType = string` — **not an enum**; the set of
 types is open (plugins add their own). Everything that is "per node type" lives in one `NodeDef`
-(`src/lib/nodes/types.ts`): `defaults()` (a factory — never a shared object), `schema` (valibot),
+(`src/lib/nodes/types.ts`): `defaults()` (a factory — never a shared object), `runnerDefaults` (what the
+runner takes for an option that a config leaves out: the import fills it in), `schema` (valibot),
 `normalize`, `Form`, `doc`, `toPure`/`fromPure`, `prepare` (pre-run hook). Built-ins are defined in
 `src/nodes/builtin.ts` (data + converters) and get their forms from `src/nodes/builtin-ui.ts`
 (imported by `NodeOptionsForm`) — through the same `nodeRegistry.define/patch/hide` a plugin uses.

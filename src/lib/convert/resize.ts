@@ -1,7 +1,7 @@
 import type { FromPure, ToPure } from "~/lib/nodes/types";
 import type { PureResizeOptions, ResizeNodeOptions } from "~/types/options";
 import { RESIZE_MODE_PARAMS } from "~/types/options/resize";
-import { PureNodeType, ResizeType } from "~/types/enums";
+import { FilterType, PureNodeType, ResizeType } from "~/types/enums";
 
 export const convertResizeToPure: ToPure = (node) => {
   const o = node.options as ResizeNodeOptions;
@@ -22,7 +22,16 @@ const getResizeType = (options: PureResizeOptions): ResizeType => {
   return ResizeType.ABSOLUTE;
 };
 
+const OLD_FILTER_NAMES: Partial<Record<string, FilterType>> = {
+  cubic_catrom: FilterType.CATMULLROM,
+  cubic_mitchell: FilterType.MITCHELL,
+};
+
 export const convertResizeToStack: FromPure = (node) => {
   const options = node.options as unknown as PureResizeOptions;
-  return { ...options, resize_type: getResizeType(options) };
+  return {
+    ...options,
+    filter: OLD_FILTER_NAMES[options.filter] ?? options.filter,
+    resize_type: getResizeType(options),
+  };
 };
