@@ -210,6 +210,24 @@ describe("failureLine", () => {
     expect(render(failureTitle(many))).toBe("Пропущены изображения");
   });
 
+  it("names the files that the cleaning deleted the same way", () => {
+    const names = ["ch/raws.zip", "notes.txt", "run.py", "todo.txt"];
+    const failure = read({
+      code: "files_deleted",
+      params: { path: "/out", count: 4, names },
+    });
+    expect(render(failureLine(failure))).toBe(
+      "Cleaning the folder deleted more than images: ch/raws.zip, notes.txt, run.py and 1 more",
+    );
+    expect(render(failureTitle(failure))).toBe(
+      "Cleaning the folder deleted more than images",
+    );
+    expect(failureFacts(failure)).toEqual([
+      "Path: /out",
+      "Files: ch/raws.zip, notes.txt, run.py, todo.txt",
+    ]);
+  });
+
   it("speaks of the memory and the path that are really meant", () => {
     const memory = (device: string) =>
       read({ code: "out_of_memory", params: { device } });

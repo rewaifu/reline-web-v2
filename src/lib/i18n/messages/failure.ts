@@ -239,6 +239,10 @@ export const ru = {
         title: "Папка очищена не полностью",
         hint: "Часть файлов удалить не вышло, они остались рядом с новыми",
       },
+      files_deleted: {
+        title: "Очистка папки удалила не только изображения",
+        hint: "С Google Диска их можно вернуть из корзины в течение 30 дней, с обычного диска они удалены навсегда",
+      },
       psd_skipped: {
         title: "Часть PSD не собрана",
         hint: "Обработанные изображения остались на месте. Проверьте фоны этих страниц, а если с ними всё в порядке, отправьте отчёт разработчику",
@@ -485,6 +489,10 @@ export const en: typeof ru = {
       clean_incomplete: {
         title: "The folder was not cleaned completely",
         hint: "Some files could not be deleted and are still there next to the new ones",
+      },
+      files_deleted: {
+        title: "Cleaning the folder deleted more than images",
+        hint: "On Google Drive they can be restored from the trash for 30 days, on an ordinary disk they are gone for good",
       },
       psd_skipped: {
         title: "Some PSD files were not assembled",

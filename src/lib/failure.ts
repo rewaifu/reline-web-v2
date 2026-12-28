@@ -91,6 +91,8 @@ const ABOUT_NAMES: ReadonlySet<string> = new Set([
   "archives_same_name",
   "archive_folder_exists",
 ]);
+/** Codes about files: the line names the first few, the card lists them all. */
+const fileList = v.picklist(["images_skipped", "files_deleted"]);
 
 const readValue = (value: unknown): string | undefined => {
   if (typeof value === "string") return value.trim() || undefined;
@@ -135,7 +137,7 @@ const subjectOf = ({
   params,
 }: Failure): string | MessageDescriptor | undefined => {
   if (NO_SUBJECT.has(code)) return undefined;
-  if (code === "images_skipped") return firstNames(params, NAMES_IN_LINE);
+  if (v.is(fileList, code)) return firstNames(params, NAMES_IN_LINE);
   if (ABOUT_NAMES.has(code)) {
     const { names, complete } = listOf(params);
     return complete ? names : `${names}…`;
@@ -161,10 +163,10 @@ export const failureLine = (failure: Failure): MessageDescriptor | RawText => {
     : message("failure.line", { title, subject });
 };
 
-/** The heading of its card, which lists the skipped images itself. */
+/** The heading of its card, which lists the files itself. */
 export const failureTitle = (failure: Failure): MessageDescriptor | RawText =>
-  failure.code === "images_skipped"
-    ? message("failure.code.images_skipped.title")
+  v.is(fileList, failure.code)
+    ? message(`failure.code.${failure.code}.title`)
     : failureLine(failure);
 
 /** What to do about it. */
@@ -223,9 +225,9 @@ export const failureFacts = (failure: Failure): string[] => {
       facts.push(t("failure.fact.received", { received, total }));
     return facts;
   }
-  const images = code === "images_skipped" ? firstNames(params) : undefined;
-  if (images !== undefined)
-    return [...facts, t("failure.fact.names", { names: images })];
+  const files = v.is(fileList, code) ? firstNames(params) : undefined;
+  if (files !== undefined)
+    return [...facts, t("failure.fact.names", { names: files })];
   return [...facts, ...fileFacts(params)];
 };
 
