@@ -1,5 +1,5 @@
 import { cleanup, fire, mount, settle } from "@rezejs/testing-library";
-import { signal, store } from "reze-js";
+import { store } from "reze-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AnalysisContext,
@@ -165,28 +165,6 @@ describe("the journal", () => {
     expect(text.indexOf("skipped, explained")).toBeGreaterThan(
       text.indexOf("skipped"),
     );
-  });
-
-  it("is scrolled to its last line in every run", async () => {
-    const height = vi
-      .spyOn(Element.prototype, "scrollHeight", "get")
-      .mockImplementation(function (this: Element) {
-        return this.childElementCount;
-      });
-    undo.push(() => height.mockRestore());
-    let messages = signal<RunMessage[]>([]);
-    run.messages = () => messages;
-    const { el } = show();
-    for (const at of [1, 2]) {
-      messages = [];
-      await settle();
-      for (const text of ["accepted", "skipped", "finished"]) {
-        messages = [...messages, { at, kind: "info", text: raw(text) }];
-        await settle();
-      }
-      const log = [...el.querySelectorAll("p")].at(-1)?.parentElement;
-      expect(log?.scrollTop).toBe(3);
-    }
   });
 });
 

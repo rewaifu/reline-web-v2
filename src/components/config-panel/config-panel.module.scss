@@ -600,6 +600,10 @@
 .runLog {
   @include scroll-y;
 
+  // starts at its last line and stays there until it is scrolled back; the
+  // lines lie in one child, or the reverse order would hold for them too
+  display: flex;
+  flex-direction: column-reverse;
   max-height: 140px;
   padding: var(--space-2);
   border: 1px solid var(--color-border);
