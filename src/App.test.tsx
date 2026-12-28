@@ -3,8 +3,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "~/App";
 import { LAYOUT_STORAGE_KEY, STORAGE_KEY } from "~/constants";
 import { dispatchAction, stackNodes } from "~/context/store-bridge";
-import { t } from "~/lib/i18n";
+import { setLocale, t } from "~/lib/i18n";
 import { NodesActionType } from "~/types/actions";
+
+// jsdom has no layout, and placing a menu in it takes seconds
+vi.mock("~/components/ui/menu-position", () => ({
+  createMenuPosition: () => {},
+}));
 
 const setPath = (path: string) => {
   const [{ uid }] = stackNodes();
@@ -97,4 +102,22 @@ it("several changes in a row are written once", () => {
   expect(savedStack()).toContain("/raws/ch06");
   close();
   expect(write).toHaveBeenCalledTimes(1);
+});
+
+it("the language is changed with the button after the tabs", () => {
+  const press = (selector: string) => {
+    fire(document.querySelector(selector)!, "click");
+    tick();
+  };
+  const tabs = () =>
+    [...document.querySelectorAll('[role="tab"]')].map(
+      (tab) => tab.textContent,
+    );
+  setLocale("ru");
+  tick();
+  expect(tabs()).toEqual(["Инструкции", "Код", "Пресеты", "Запуск", "Плагины"]);
+  press('button[aria-label="Язык · Language"]');
+  press('[role="option"]:last-child');
+  expect(tabs()).toEqual(["Instructions", "Code", "Presets", "Run", "Plugins"]);
+  expect(localStorage.getItem("reline-web:locale")).toBe("en");
 });

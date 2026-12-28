@@ -40,7 +40,7 @@ Determinism check: run `collectReport` twice on the same origin and compare `JSO
 - `layout`: region boxes, page overflow, tab strip and burger, bottom switcher, per viewport (1400x900, 800x900, 390x844, 320x640, 844x390).
 - `stack`: card count, per-card name/header/enabled/data-* attributes.
 - `interactions`: outline open, add node, select, fold, rename, enable guard, swap menu, keyboard reorder, number edit with node identity, delete.
-- `i18n`: Settings language flip ru↔en, label text both ways.
+- `i18n`: language flip ru↔en, label text both ways.
 - `tabs`: every config-panel tab opens and shows its headline.
 - `code`: export text, textarea vs highlight measurements, valid edit applies, invalid edit shows error.
 - `presets`: apply the first preset.

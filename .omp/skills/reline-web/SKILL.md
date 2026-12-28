@@ -454,9 +454,9 @@ Rules that the implementation depends on:
   `/content/drive/MyDrive/raws`, `/content/models/...`, `1, 2, 3`. A placeholder that is
   wording (`Add node`, `Model name`) is a key like any other label.
 - `<html lang>` follows the switcher from an App effect; the prerendered shell ships
-  `lang="ru"` (the shell cannot know the visitor). The language is chosen in the **Settings** panel tab
-  (`components/config-panel/tabs/settings-tab.tsx`, a `UiSelect` over `LOCALE_NAMES`) — the right column is where
-  preferences live; there is no switch in the toolbar.
+  `lang="ru"` (the shell cannot know the visitor). The language is chosen with the
+  button after the tabs of the right column (`config-panel.tsx`, a `UiSelect` over `LOCALE_NAMES`); its name is in
+  both languages at once, for whoever cannot read the current one.
 - Tests: `setLocale()` is an ordinary signal write, but the DOM and effects update on a microtask, so a test
   that reads a message after a switch calls `tick()` from `@rezejs/testing-library` — `src/lib/i18n/i18n.test.ts`
   and `run-format.test.ts` both wrap it in a `use(locale)` helper. `i18n.test.ts` also asserts the
@@ -501,7 +501,8 @@ drag because the pointer is captured. Visible at rest (`--color-border-strong`),
 ### Tab strip overflow
 
 `UiTabs` is one row, never wrapped or scrolled sideways. Tabs that do not fit go into a burger `UiSelect`
-(`variant="icon"`, `itemLabel`) at the row's end; the selected tab always stays on the row (`fitTabs` in
+(`variant="icon"`, `itemLabel`) after them; the button in `rowEnd` stands last and takes its room first; the
+selected tab always stays on the row (`fitTabs` in
 `components/ui/tabs/fit.ts`, pure + tested). Every tab stays mounted: the overflowed ones get `data-overflow` +
 `disabled` (out of flow, `visibility:hidden`, skipped by arrow keys) so their natural widths stay measurable;
 the idle burger is `position:absolute` for the same reason. Re-fit runs from a `ResizeObserver` (strip + tabs)

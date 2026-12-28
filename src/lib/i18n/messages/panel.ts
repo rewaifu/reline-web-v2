@@ -8,12 +8,9 @@ export const ru = {
       code: "Код",
       presets: "Пресеты",
       run: "Запуск",
-      settings: "Настройки",
       plugins: "Плагины",
     },
-    settings: {
-      language: "Язык интерфейса",
-    },
+    language: "Язык · Language",
     instructions: {
       empty:
         "Выберите ноду, чтобы увидеть её инструкцию. Ноды обрабатываются сверху вниз: чтение → обработка → запись.",
@@ -110,12 +107,9 @@ export const en: typeof ru = {
       code: "Code",
       presets: "Presets",
       run: "Run",
-      settings: "Settings",
       plugins: "Plugins",
     },
-    settings: {
-      language: "Interface language",
-    },
+    language: "Язык · Language",
     instructions: {
       empty:
         "Pick a node to see its instructions. Nodes run top to bottom: read → process → write.",

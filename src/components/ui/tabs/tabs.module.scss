@@ -32,7 +32,7 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  padding: var(--space-1) 10px;
+  padding: var(--space-1) 7px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: var(--color-surface-strong);
@@ -74,7 +74,7 @@
 }
 
 // same height as the tabs: the select's own square size gives way
-.strip > .burger {
+.strip > button {
   flex: none;
   align-self: stretch;
   height: auto;
@@ -103,6 +103,5 @@
 @media (pointer: coarse) {
   .trigger {
     min-height: var(--touch-min);
-    padding: var(--space-1) var(--space-3);
   }
 }

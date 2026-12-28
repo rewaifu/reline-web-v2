@@ -28,6 +28,8 @@ export interface UiTabsProps {
   onChange: (value: string) => void;
   tabs: readonly UiTabDef[];
   content: (value: string) => JSX.Element;
+  /** A button after the tabs and their menu, there whatever tab is open. */
+  rowEnd?: JSX.Element;
   class?: string;
 }
 
@@ -48,6 +50,7 @@ export const UiTabs: Component<UiTabsProps> = (props) => {
     "onChange",
     "tabs",
     "content",
+    "rowEnd",
     "class",
   ]);
   // indexes kept on the row; undefined until measured (everything shows)
@@ -69,11 +72,13 @@ export const UiTabs: Component<UiTabsProps> = (props) => {
     if (strip === undefined || list === undefined || burger === undefined)
       return;
     const triggers = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
+    const gap = parseFloat(getComputedStyle(list).columnGap) || 0;
+    const end = burger.nextElementSibling?.getBoundingClientRect().width;
     const next = fitTabs({
       widths: triggers.map((trigger) => trigger.offsetWidth),
       active: tabs.findIndex((tab) => tab.value === selected),
-      available: strip.clientWidth,
-      gap: parseFloat(getComputedStyle(list).columnGap) || 0,
+      available: strip.clientWidth - (end === undefined ? 0 : end + gap),
+      gap,
       menu: burger.offsetWidth,
     });
     if (!sameSet(kept, next)) kept = next;
@@ -129,7 +134,6 @@ export const UiTabs: Component<UiTabsProps> = (props) => {
         <UiSelect
           ref={(el) => (burger = el)}
           variant="icon"
-          class={styles.burger}
           // measured while idle, so it stays in the DOM and only leaves the flow
           data-idle={overflow.length === 0 ? "" : undefined}
           value={null}
@@ -138,6 +142,7 @@ export const UiTabs: Component<UiTabsProps> = (props) => {
           onChange={props.onChange}
           ariaLabel={t("ui.moreTabs")}
         />
+        {props.rowEnd}
       </div>
       <Tabs.Panel value={props.value} class={styles.content}>
         {/* the panel reads its children once: the fragment's own binding is what
