@@ -211,12 +211,15 @@ export const createDragReorder = (
       reset();
     },
     onKeyDown: (e) => {
-      if (dragIndex !== null) return;
+      if (dragIndex !== null || e.target !== e.currentTarget) return;
       if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
       e.preventDefault();
-      const at = rows().indexOf(e.currentTarget as HTMLElement);
+      const source = e.currentTarget as HTMLElement;
+      const at = rows().indexOf(source);
       const from = at === -1 ? index : at;
       step(from, e.key === "ArrowUp" ? from - 1 : from + 1);
+      // an element moved in the document loses its focus
+      queueMicrotask(() => source?.focus());
     },
   });
 

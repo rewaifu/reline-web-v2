@@ -167,11 +167,8 @@ export const UiCombobox: Component<UiComboboxProps> = (props) => {
     text = e.currentTarget.value;
     edited = true;
     if (mode() === "manual") return;
-    if (!open) {
-      openMenu(true);
-      return;
-    }
-    if (highlight >= visible.length) highlight = 0;
+    openMenu(true);
+    if (text !== "") highlight = 0;
   };
 
   const onInputKeyDown = (e: KeyboardEvent) => {
@@ -224,8 +221,9 @@ export const UiCombobox: Component<UiComboboxProps> = (props) => {
   };
 
   const onTriggerClick = () => {
+    const wasOpen = open;
     inputEl?.focus();
-    if (open) {
+    if (wasOpen) {
       closeMenu();
       return;
     }

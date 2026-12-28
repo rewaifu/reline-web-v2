@@ -167,7 +167,10 @@ export const createColumnsLayout = () => {
   };
 
   const nudge = (side: ResizableSide, direction: -1 | 1) =>
-    setWidth(side, layout[side] + direction * KEY_STEP);
+    setWidth(
+      side,
+      layout[side] + (side === "left" ? direction : -direction) * KEY_STEP,
+    );
 
   const resetWidth = (side: ResizableSide) =>
     setWidth(side, DEFAULT_LAYOUT[side]);

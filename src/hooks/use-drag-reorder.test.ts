@@ -261,4 +261,17 @@ describe("createDragReorder", () => {
     expect(moves).toHaveLength(2);
     void rows;
   });
+
+  it("leaves an arrow pressed on a button inside the row alone", () => {
+    const { rows, moves, drag } = setup();
+    const control = document.createElement("button");
+    rows[1]!.append(control);
+    rows[1]!.addEventListener("keydown", drag.handlers(1).onKeyDown);
+
+    control.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+    );
+
+    expect(moves).toEqual([]);
+  });
 });

@@ -37,3 +37,15 @@ it.each([
     dispose();
   });
 });
+
+it("an arrow moves the divider on either side where it points", () => {
+  root((dispose) => {
+    const { layout, nudge } = createColumnsLayout();
+    const { left, right } = layout();
+    nudge("left", 1);
+    nudge("right", 1);
+    expect(layout().left).toBeGreaterThan(left);
+    expect(layout().right).toBeLessThan(right);
+    dispose();
+  });
+});
