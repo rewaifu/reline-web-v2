@@ -1,7 +1,8 @@
 import { message, type MessageKey } from "~/lib/i18n";
 import type { NodeDef } from "~/lib/nodes/types";
 import type { Diagnostic } from "~/lib/pipeline/types";
-import { ResizeType, TilerType } from "~/types/enums";
+import { NodeType, ResizeType, TilerType } from "~/types/enums";
+import type { StackNode } from "~/types/node";
 import type {
   FolderReaderNodeOptions,
   FolderWriterNodeOptions,
@@ -88,16 +89,67 @@ const above = (
       ]
     : [];
 
+/** `/content/raws/` for every way to write that folder down. */
+const folderOf = ({ options }: StackNode): string => {
+  const { path } = options as { path?: string };
+  return `${String(path ?? "").trim()}/`
+    .replace(/\/(?:\.?\/)+/gu, "/")
+    .replace(/^\.\//u, "");
+};
+
+/** The folders with the pages of the user. A second pass may write back into the
+ * folder that it reads: the first one has filled it. */
+const sourceFolders = (nodes: readonly StackNode[]): string[] => {
+  const sources: string[] = [];
+  const results: string[] = [];
+  for (const node of nodes) {
+    if (node.enabled === false) continue;
+    const folder = folderOf(node);
+    if (node.type === NodeType.FOLDER_WRITER) results.push(folder);
+    if (node.type === NodeType.FOLDER_READER && !results.includes(folder))
+      sources.push(folder);
+  }
+  return sources;
+};
+
+const resultFolder = (
+  writer: StackNode,
+  nodes: readonly StackNode[],
+): Finding[] => {
+  const folder = folderOf(writer);
+  if (sourceFolders(nodes).includes(folder)) {
+    const below = nodes.slice(nodes.findIndex(({ uid }) => uid === writer.uid));
+    // a second pass would go on reading the old folder
+    const readAgain = below.some(
+      (node) =>
+        node.type === NodeType.FOLDER_READER && folderOf(node) === folder,
+    );
+    return [
+      {
+        code: "node.sameFolder",
+        severity: "error",
+        path: "path",
+        message: "diag.sameFolder",
+        fix: readAgain
+          ? undefined
+          : { label: "diag.writeInside", options: { path: `${folder}output` } },
+      },
+    ];
+  }
+  return [];
+};
+
 export const readerRules: Rules = ({ options }) => {
   const { path } = options as FolderReaderNodeOptions;
   return goodPath("path", "form.folder_reader.path", path);
 };
 
-export const writerRules: Rules = ({ options }) => {
-  const { path, postprocess } = options as FolderWriterNodeOptions;
+export const writerRules: Rules = (node, nodes = []) => {
+  const { path, postprocess } = node.options as FolderWriterNodeOptions;
   const psd = postprocess?.psd;
+  const badPath = goodPath("path", "form.folder_writer.path", path);
   return [
-    ...goodPath("path", "form.folder_writer.path", path),
+    ...(badPath.length > 0 ? badPath : resultFolder(node, nodes)),
     ...(psd?.enabled === true
       ? goodPath(
           "postprocess.psd.source_path",

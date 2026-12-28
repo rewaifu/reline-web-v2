@@ -19,6 +19,8 @@ export const ru = {
     required: "Заполните «{field}»",
     tooSmall: "«{field}»: нужно значение больше {min}",
     badCharacter: "«{field}»: путь содержит недопустимый символ «{character}»",
+    sameFolder: "Чтение и запись идут в одну папку",
+    writeInside: "Писать в output внутри неё",
     orphan:
       "Тип «{type}» не определён в этой сборке — раннер может его не знать",
     validateFailed: "Проверка ноды не выполнилась: {detail}",
@@ -47,6 +49,8 @@ export const en: typeof ru = {
     tooSmall: "“{field}” has to be greater than {min}",
     badCharacter:
       "“{field}”: the path contains an invalid character “{character}”",
+    sameFolder: "Reading and writing use the same folder",
+    writeInside: "Write to an output folder inside it",
     orphan:
       "Type “{type}” is not defined in this build — the runner may not know it",
     validateFailed: "The node check did not run: {detail}",

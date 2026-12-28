@@ -165,6 +165,27 @@ describe("path field under the node store", () => {
     expect(labelBefore()).toBe(t("form.upscale.exactSize"));
   });
 
+  it("offers a folder for the result when it goes where the pages come from", async () => {
+    const writer = nodes[nodes.length - 1];
+    writer.collapsed = false;
+    writer.options.path = readerPath();
+    const view = mountStack(
+      () => null,
+      () => false,
+    );
+    const inUse = labelledInput(view.el, pathField());
+    inUse.focus();
+    const button = byText(view.el, t("diag.writeInside"));
+    const movesFocus = fire(button, "mousedown");
+    expect(movesFocus).toBe(false);
+    fire(button, "click");
+    expect(document.activeElement).not.toBe(inUse);
+    await vi.waitFor(() =>
+      expect(view.el.querySelectorAll("li[data-severity]")).toHaveLength(0),
+    );
+    expect(writer.options.path).toBe(`${readerPath()}/output`);
+  });
+
   it("accepts an insertion at the start of the value", async () => {
     const view = mountStack(
       () => nodes[0].uid,

@@ -148,6 +148,9 @@ describe("validate and beforeRun", () => {
       { code: "p.one", severity: "warn", message: "diag.empty" },
     ]);
     use("validate", (() => [{ nope: true }]) as never);
+    use("validate", (() => [
+      { code: "p.two", severity: "warn", message: "diag.empty", fix: {} },
+    ]) as never);
     expect(pipeline.collect([]).map((d) => d.code)).toEqual(["p.one"]);
   });
 

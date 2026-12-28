@@ -93,7 +93,7 @@ Names a plugin owns carry its id: node types `<id>.<name>`, store actions `<id>:
 (what the runner takes for an option that a config leaves out), `schema?` (valibot; a
 failing field resets to its default), `normalize?(options)` (in place), `Form?: Component<{ node: StackNode }>`,
 `doc?: { ru?, en? }` (Markdown guide), `toPure?(node, ctx: {preprocess, postprocess}) => PureNode[]`,
-`fromPure?(pure, ctx) => NodeOptions`, `validate?(node) => Omit<Diagnostic,"uid">[]`,
+`fromPure?(pure, ctx) => NodeOptions`, `validate?(node, nodes?) => Omit<Diagnostic,"uid">[]`,
 `prepare?(node, log) => Promise<NodeOptions | undefined>` (last chance before a run; `log(text)` adds a line to the
 journal; a rejection is a warning there, the run goes on). `validate` and `prepare` are not called for a switched-off
 node. Nodes of a type with no definition are kept as-is ("orphans") and re-checked when a definition appears.
@@ -146,8 +146,9 @@ check, upload, download, copy, swap, search, refresh, play, stop, arrow-up, arro
 
 Return nothing = unchanged (mutating in place is fine); return a value of the right shape = replaces it. Wrong
 shape / throw / hang / promise in a sync stage = a **recorded failure, hook skipped, value continues**; three in a
-row disables the hook. `Diagnostic = { code, severity: "error"|"warn", message: LocalText, uid?, path? }`. To stop a
-run, return an `error` from `validate` (throwing in `beforeRun` refuses nothing).
+row disables the hook. `Diagnostic = { code, severity: "error"|"warn", message: LocalText, uid?, path?, fix? }`;
+`fix: { label, options }` is a button that puts these options into the node `uid`. To stop a run, return an `error`
+from `validate` (throwing in `beforeRun` refuses nothing).
 
 ## 6. Rules that prevent the usual breakage
 

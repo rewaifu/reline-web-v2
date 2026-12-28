@@ -277,9 +277,10 @@ export default {
 хук отключается. Порядок — по регистрации, уточняется `before`/`after` (id чужого хука —
 `<id плагина>:<id хука>`).
 
-`validate` возвращает `Diagnostic { code, severity: "error"|"warn", message: LocalText, uid?, path? }`.
+`validate` возвращает `Diagnostic { code, severity: "error"|"warn", message: LocalText, uid?, path?, fix? }`.
 `path` — настройка, о которой речь: сообщение встанет под её полем, если в форме есть для него место,
 иначе вверху карточки.
+`fix: { label, options }` добавляет кнопку, которая запишет эти настройки в узел `uid`.
 
 ## Безопасность
 

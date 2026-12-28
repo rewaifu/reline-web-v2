@@ -150,6 +150,78 @@ describe("built-in rules", () => {
     ).toEqual([]);
   });
 
+  describe("the folder that is written to", () => {
+    const chain = (...paths: string[]) =>
+      paths.map((path, i) => {
+        const node = createNode(i % 2 ? "folder_writer" : "folder_reader")!;
+        node.options.path = path;
+        return node;
+      });
+    const errors = (nodes: readonly StackNode[]) =>
+      analyze(nodes)
+        .diagnostics.filter((d) => d.severity === "error")
+        .map(({ uid, message, fix }) => [
+          nodes.findIndex((node) => node.uid === uid),
+          render(message),
+          fix?.options.path,
+        ]);
+    const same = "Reading and writing use the same folder";
+
+    it.each([
+      [["/content/raws", "/content/raws"], 1, "/content/raws/output"],
+      [["/content/raws ", "/content//raws/"], 1, "/content/raws/output"],
+      [["./raws", "raws/."], 1, "raws/output"],
+      [[".", "./"], 1, "output"],
+      [["raws", "out", "out", "raws"], 3, "raws/output"],
+      [["out", "copy", "raws", "out"], 3, "out/output"],
+      [["raws", ".", "manga/x", "manga/x"], 3, "manga/x/output"],
+    ])("%j reads and writes one folder", (paths, at, output) => {
+      const nodes = chain(...paths);
+      expect(errors(nodes)).toEqual([[at, same, output]]);
+      nodes[at].options.path = output;
+      expect(errors(nodes)).toEqual([]);
+    });
+
+    it.each([
+      [["/content/raws", "/content/raws/output"]],
+      [["/content/raws/ch 1", "/content/raws"]],
+      [["raws", "/raws"]],
+      [["raws", "Raws"]],
+      [["raws", "out", "out", "out"]],
+      [["raws", "out", "more", "out"]],
+    ])("%j does not", (paths) => {
+      expect(errors(chain(...paths))).toEqual([]);
+    });
+
+    it("a chain that is switched off neither fills a folder nor reads it", () => {
+      const off = (nodes: StackNode[]) =>
+        nodes.map((node, i) => ({ ...node, enabled: i > 1 }));
+      expect(errors(off(chain("raws", "out", "out", "out")))).toEqual([
+        [3, same, "out/output"],
+      ]);
+      expect(errors(off(chain("out", "copy", "raws", "out")))).toEqual([]);
+    });
+
+    it("offers no other folder when a second pass reads this one", () => {
+      expect(errors(chain("raws", "raws", "raws", "last"))).toEqual([
+        [1, same, undefined],
+      ]);
+    });
+
+    it("a plugin may ask about the writer alone", () => {
+      const [, writer] = chain("raws", "raws");
+      expect(nodeRegistry.get("folder_writer")!.validate!(writer)).toEqual([]);
+    });
+
+    it("two empty fields are not one folder", () => {
+      const required = "Fill in “Path to folder”";
+      expect(errors(chain("", " "))).toEqual([
+        [0, required, undefined],
+        [1, required, undefined],
+      ]);
+    });
+  });
+
   it("an option that is not in use is not checked", () => {
     const upscale = createNode("upscale")!;
     Object.assign(upscale.options, { tiler: "no_tiling", exact_tiler_size: 0 });

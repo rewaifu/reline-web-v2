@@ -75,6 +75,10 @@ export const ru = {
         title: "Папка не очищена",
         hint: "Очистка удалила бы нужные файлы, поэтому раннер ничего не тронул и остановился. Укажите для результата отдельную папку или выключите «Очищать папку перед запуском»",
       },
+      same_folder: {
+        title: "Чтение и запись идут в одну папку",
+        hint: "Укажите для записи другую папку, например output внутри неё",
+      },
       path_not_set: {
         title: "Не указан путь к папке",
         hint: "Заполните «Путь к папке» в этой ноде",
@@ -314,6 +318,10 @@ export const en: typeof ru = {
       clean_refused: {
         title: "The folder was not cleaned",
         hint: "Cleaning would have deleted files you need, so the runner touched nothing and stopped. Give the result a folder of its own or turn off “Clean folder before run”",
+      },
+      same_folder: {
+        title: "Reading and writing use the same folder",
+        hint: "Write to another folder, for example to output inside it",
       },
       path_not_set: {
         title: "No folder path",

@@ -43,3 +43,8 @@
   color: var(--color-text);
   font-weight: 600;
 }
+
+.fix {
+  display: flex;
+  margin-top: var(--space-2);
+}

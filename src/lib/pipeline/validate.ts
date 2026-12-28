@@ -41,7 +41,10 @@ const pipelineRules = (nodes: readonly StackNode[]): Diagnostic[] => {
 /** What one node's options are checked against: its definition's schema, then
  * the definition's own `validate`. A node nothing defines is an orphan — kept
  * and exported as it is, but the runner may not know it. */
-const nodeRules = (node: StackNode): Diagnostic[] => {
+const nodeRules = (
+  node: StackNode,
+  nodes: readonly StackNode[],
+): Diagnostic[] => {
   const def = nodeRegistry.get(node.type);
   if (def === undefined)
     return [
@@ -75,7 +78,10 @@ const nodeRules = (node: StackNode): Diagnostic[] => {
   if (off) return found;
   try {
     found.push(
-      ...(def.validate?.(node) ?? []).map((d) => ({ ...d, uid: node.uid })),
+      ...(def.validate?.(node, nodes) ?? []).map((d) => ({
+        ...d,
+        uid: node.uid,
+      })),
     );
   } catch (error) {
     found.push({
@@ -94,6 +100,6 @@ const nodeRules = (node: StackNode): Diagnostic[] => {
  * own checks, then the `validate` hooks. Never throws — it runs in a memo. */
 export const validateNodes = (nodes: readonly StackNode[]): Diagnostic[] => [
   ...pipelineRules(nodes),
-  ...nodes.flatMap(nodeRules),
+  ...nodes.flatMap((node) => nodeRules(node, nodes)),
   ...pipeline.collect(nodes),
 ];

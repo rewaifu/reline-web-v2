@@ -6,7 +6,7 @@ otherwise the config is not valid.
 ## Parameters
 
 - **Path to folder** (text field) — destination folder; created on write if it is
-  not there yet.
+  not there yet. It cannot be the folder that the pages are read from.
 - **Format** (select) — how to save:
   - `png` — lossless (default).
   - `jpeg` — smaller files, with losses.

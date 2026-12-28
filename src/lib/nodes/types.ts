@@ -103,9 +103,13 @@ export interface NodeDef {
   /** Defaults to a copy of the wire options. */
   fromPure?: FromPure;
   /** Findings about one node beyond what its schema says (a path that must
-   * exist, two options that exclude each other). `uid` is filled in for you.
-   * Not asked about a switched-off node: nothing runs it. */
-  validate?: (node: StackNode) => readonly Omit<Diagnostic, "uid">[];
+   * exist, two options that exclude each other). `nodes` is the whole stack,
+   * `uid` is filled in for you. Not asked about a switched-off node: nothing
+   * runs it. */
+  validate?: (
+    node: StackNode,
+    nodes?: readonly StackNode[],
+  ) => readonly Omit<Diagnostic, "uid">[];
   /** Last chance to adjust the node before a run (resolve a name, …). Skipped
    * for a switched-off node. */
   prepare?: PrepareRun;
