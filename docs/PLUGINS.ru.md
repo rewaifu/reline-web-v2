@@ -228,8 +228,8 @@ export default defineConfig({
 
 ### `api.run` и `api.config`
 
-`run.start(config)` → `Promise<{ok, cancelled, text}>` по окончании прогона (отклоняется, если
-прогон уже идёт), `run.stop()`, `run.phase()`, `run.progress()`, `run.onFinish(fn)`.
+`run.start(config)` → `Promise<{ok, cancelled, text, warnings}>` по окончании прогона (отклоняется,
+если прогон уже идёт), `run.stop()`, `run.phase()`, `run.progress()`, `run.onFinish(fn)`.
 `config.analyze(nodes)` → `{config, text, diagnostics, errors}`, `toPure`, `fromPure`, `parse(text)`,
 `replaceStack(nodes)`.
 
@@ -383,6 +383,9 @@ pnpm plugin:bundle dist/client ../my-plugin/dist public/plugins/sequence
   (`config.analyze`); с ошибкой — шаг `failed`, раннеру не отправляется. «Остановиться на первой
   ошибке» (по умолчанию включено) или идти дальше. «Стоп» останавливает текущий прогон и снимает
   остальные.
+- Если раннер записал результат шага в `output_1` (в `output` уже были файлы), следующие шаги
+  читают `output_1`. По той же причине шаги не собирают результаты в одну папку: дайте каждому свою,
+  `output/ch1` и `output/ch2`, и читайте их тоже по одной.
 - Если прогон уже идёт (запущен из вкладки «Запуск»), шаг не встаёт в очередь за ним, а
   завершается ошибкой.
 

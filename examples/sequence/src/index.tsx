@@ -5,6 +5,7 @@ import {
   type PureConfig,
   type MessageParams,
 } from "@reline/plugin-sdk";
+import { resultsOf, withResults, type Places } from "./results";
 
 /**
  * Config sequence — build a pipeline out of several configs and run them one
@@ -285,6 +286,7 @@ export default definePlugin<
       running = true;
       for (const id of queue) patchStep(id, { status: "pending", note: "" });
       let finished = 0;
+      let results: Places = new Map();
       try {
         for (const [index, id] of queue.entries()) {
           if (stopRequested) break;
@@ -309,7 +311,7 @@ export default definePlugin<
                   : t("errors", { count: checked.errors }),
               );
             }
-            config = checked.config;
+            config = withResults(checked.config, results);
           } catch (error) {
             patchStep(id, {
               status: "failed",
@@ -323,6 +325,7 @@ export default definePlugin<
 
           try {
             const outcome = await api.run.start(config);
+            results = new Map([...results, ...resultsOf(config, outcome)]);
             if (outcome.cancelled) {
               patchStep(id, { status: "cancelled" });
               break;

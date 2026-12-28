@@ -232,8 +232,8 @@ it travels with the node into the storage, the export (`meta.ext`) and the impor
 
 ### `api.run` and `api.config`
 
-`run.start(config)` → `Promise<{ok, cancelled, text}>` when the run ends (rejects if a run is
-already going), `run.stop()`, `run.phase()`, `run.progress()`, `run.onFinish(fn)`.
+`run.start(config)` → `Promise<{ok, cancelled, text, warnings}>` when the run ends (rejects if a run
+is already going), `run.stop()`, `run.phase()`, `run.progress()`, `run.onFinish(fn)`.
 `config.analyze(nodes)` → `{config, text, diagnostics, errors}`, `toPure`, `fromPure`,
 `parse(text)`, `replaceStack(nodes)`.
 
@@ -388,6 +388,9 @@ step), `i18n` (ru/en).
   has ended. Before starting, every step passes the same checks as a normal run
   (`config.analyze`); with an error the step is `failed` and is not sent to the runner. "Stop at the
   first failure" (on by default) or carry on. "Stop" stops the current run and drops the rest.
+- When the runner puts the result of a step into `output_1` (`output` had files already), the steps
+  after it read `output_1`. For the same reason steps do not gather their results in one folder: give
+  each its own, `output/ch1` and `output/ch2`, and read them one by one as well.
 - If a run is already going (started from the Run tab), the step does not queue behind it but fails.
 
 The UI is built from `ui.kit`, so it looks like the native tabs.

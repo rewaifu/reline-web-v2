@@ -37,7 +37,60 @@ var h = r.untrack, g = r.use;
 r.useContext, r.withReloadScope;
 //#endregion
 //#region sdk/index.ts
-var _ = (e) => e, v = "state", y = {
+var _ = (e) => e, v = /* @__PURE__ */ new Map([
+	["folder_reader", "path"],
+	["unarchive", "path"],
+	["psd_postprocess", "source_path"]
+]), y = (e) => e.replace(/^(\.\/+)+|\/+$/g, ""), b = (e, t) => t.type === e && !t.meta?.disabled && typeof t.options.path == "string" ? y(t.options.path) : void 0, x = (e) => {
+	let t = !1;
+	return e.map((e) => {
+		t ||= b("folder_reader", e) !== void 0;
+		let n = t ? b("folder_writer", e) : void 0;
+		return n !== void 0 && (t = !1), n;
+	});
+}, S = (e, t) => {
+	let n = y(e), r = [...t].sort(([e], [t]) => t.length - e.length).find(([e]) => `${n}/`.startsWith(`${e}/`));
+	if (r === void 0) return e;
+	let [i, a] = r;
+	return a + n.slice(i.length);
+}, C = (e, t) => {
+	let n = new Map(t), r = x(e.nodes), i = (t) => {
+		let i = r[e.nodes.indexOf(t)];
+		i !== void 0 && n.set(i, i);
+		let a = v.get(t.type) ?? "", o = t.options[a];
+		if (typeof o != "string") return t;
+		let s = {
+			...t.options,
+			[a]: S(o, n)
+		};
+		return {
+			...t,
+			options: s
+		};
+	};
+	return {
+		preprocess: e.preprocess.map(i),
+		nodes: e.nodes.map(i),
+		postprocess: e.postprocess?.map(i)
+	};
+}, w = (e, { ok: t, warnings: n = [] }) => {
+	let r = x(e.nodes), i = /* @__PURE__ */ new Map();
+	for (let t of e.preprocess) {
+		let e = b("cleandir", t);
+		e !== void 0 && i.set(e, e);
+	}
+	for (let { code: e, at: t, params: a } of n) {
+		let n = r[t.index ?? -1];
+		e === "output_exists" && n !== void 0 && typeof a.result == "string" && i.set(n, a.result);
+	}
+	let a = /* @__PURE__ */ new Map();
+	for (let e of r) {
+		if (e === void 0) continue;
+		let n = S(e, i);
+		(t || n !== e) && a.set(e, n);
+	}
+	return a;
+}, T = "state", E = {
 	en: {
 		tab: "Sequence",
 		empty: "No steps yet. Add the current stack, or import config files.",
@@ -102,19 +155,19 @@ var _ = (e) => e, v = "state", y = {
 		done: "Последовательность завершена: готово шагов — {ok} из {total}",
 		nothing: "Запускать нечего: ни один шаг не включён"
 	}
-}, b = (e, t = "") => Object.entries(e).reduce((e, [n, r]) => {
+}, D = (e, t = "") => Object.entries(e).reduce((e, [n, r]) => {
 	let i = t === "" ? n : `${t}.${n}`;
 	return typeof r == "string" ? {
 		...e,
 		[i]: r
 	} : {
 		...e,
-		...b(r, i)
+		...D(r, i)
 	};
-}, {}), x = "\n.rsq { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }\n.rsq-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }\n.rsq-list { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }\n.rsq-step { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-2) var(--space-3); background: var(--color-surface-strong); border: 1px solid var(--color-border); border-radius: var(--radius-md); }\n.rsq-step[data-status=\"running\"] { border-color: var(--color-primary); }\n.rsq-step[data-status=\"ok\"] { border-color: color-mix(in srgb, var(--color-success) 55%, var(--color-border)); }\n.rsq-step[data-status=\"failed\"] { border-color: var(--color-danger); }\n.rsq-step[data-off] { opacity: .55; }\n.rsq-head, .rsq-tools { display: flex; align-items: center; min-width: 0; gap: var(--space-2); }\n.rsq-head > .rsq-name { flex: 1; }\n.rsq-tools { flex-wrap: wrap; row-gap: var(--space-2); }\n.rsq-buttons { display: flex; flex: none; gap: var(--space-1); margin-left: auto; }\n.rsq-status { flex: none; color: var(--color-text-muted); font-size: var(--font-size-sm); }\n.rsq-step[data-status=\"failed\"] .rsq-status { color: var(--color-danger); }\n.rsq-meta { flex: none; margin: 0; white-space: nowrap; color: var(--color-text-muted); font-size: var(--font-size-sm); }\n.rsq-meta[data-bad] { color: var(--color-danger); }\n.rsq-note, .rsq-err { margin: 0; color: var(--color-danger); font-size: var(--font-size-sm); overflow-wrap: anywhere; }\n.rsq-muted, .rsq-progress { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-sm); }\n.rsq-badge { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--space-2); color: var(--color-text); font-size: var(--font-size-sm); background: color-mix(in srgb, var(--color-primary) 40%, transparent); border-radius: var(--radius-sm); white-space: nowrap; }\n", S = _({ activate(e) {
-	e.i18n.add("en", b(y.en)), e.i18n.add("ru", b(y.ru)), e.ui.styles(x);
-	let { Button: r, IconButton: s, Input: _, Icon: S } = e.ui.kit, C = e.ui.kit.Switch, w = (t, n) => e.i18n.t(t, n), T = p((() => {
-		let t = e.storage.getJson(v);
+}, {}), O = "\n.rsq { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }\n.rsq-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }\n.rsq-list { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }\n.rsq-step { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-2) var(--space-3); background: var(--color-surface-strong); border: 1px solid var(--color-border); border-radius: var(--radius-md); }\n.rsq-step[data-status=\"running\"] { border-color: var(--color-primary); }\n.rsq-step[data-status=\"ok\"] { border-color: color-mix(in srgb, var(--color-success) 55%, var(--color-border)); }\n.rsq-step[data-status=\"failed\"] { border-color: var(--color-danger); }\n.rsq-step[data-off] { opacity: .55; }\n.rsq-head, .rsq-tools { display: flex; align-items: center; min-width: 0; gap: var(--space-2); }\n.rsq-head > .rsq-name { flex: 1; }\n.rsq-tools { flex-wrap: wrap; row-gap: var(--space-2); }\n.rsq-buttons { display: flex; flex: none; gap: var(--space-1); margin-left: auto; }\n.rsq-status { flex: none; color: var(--color-text-muted); font-size: var(--font-size-sm); }\n.rsq-step[data-status=\"failed\"] .rsq-status { color: var(--color-danger); }\n.rsq-meta { flex: none; margin: 0; white-space: nowrap; color: var(--color-text-muted); font-size: var(--font-size-sm); }\n.rsq-meta[data-bad] { color: var(--color-danger); }\n.rsq-note, .rsq-err { margin: 0; color: var(--color-danger); font-size: var(--font-size-sm); overflow-wrap: anywhere; }\n.rsq-muted, .rsq-progress { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-sm); }\n.rsq-badge { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--space-2); color: var(--color-text); font-size: var(--font-size-sm); background: color-mix(in srgb, var(--color-primary) 40%, transparent); border-radius: var(--radius-sm); white-space: nowrap; }\n", k = _({ activate(e) {
+	e.i18n.add("en", D(E.en)), e.i18n.add("ru", D(E.ru)), e.ui.styles(O);
+	let { Button: r, IconButton: s, Input: _, Icon: v } = e.ui.kit, y = e.ui.kit.Switch, b = (t, n) => e.i18n.t(t, n), x = p((() => {
+		let t = e.storage.getJson(T);
 		return {
 			steps: (Array.isArray(t?.steps) ? t.steps : []).map((e) => ({
 				...e,
@@ -122,109 +175,109 @@ var _ = (e) => e, v = "state", y = {
 			})),
 			stopOnError: t?.stopOnError ?? !0
 		};
-	})()), [E, D] = n(""), [O, k] = n(!1), [A, j] = n({
+	})()), [S, k] = n(""), [A, j] = n(!1), [M, N] = n({
 		at: 0,
 		total: 0,
 		name: ""
-	}), M = !1, [N, P] = n(0), F = (e) => {
-		e(T), P(N() + 1);
+	}), P = !1, [F, I] = n(0), L = (e) => {
+		e(x), I(F() + 1);
 	};
 	c(() => {
-		N(), h(() => e.storage.set(v, JSON.stringify(T)));
+		F(), h(() => e.storage.set(T, JSON.stringify(x)));
 	});
-	let I = (e) => T.steps.findIndex((t) => t.id === e), L = (e, t) => F((n) => {
+	let R = (e) => x.steps.findIndex((t) => t.id === e), z = (e, t) => L((n) => {
 		let r = n.steps.findIndex((t) => t.id === e);
 		r !== -1 && Object.assign(n.steps[r], t);
-	}), R = () => typeof crypto < "u" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`, z = () => JSON.parse(JSON.stringify(e.config.toPure(e.store.nodes()))), B = (e, t) => F((n) => {
+	}), B = () => typeof crypto < "u" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`, V = () => JSON.parse(JSON.stringify(e.config.toPure(e.store.nodes()))), H = (e, t) => L((n) => {
 		n.steps.push({
-			id: R(),
+			id: B(),
 			name: e,
 			enabled: !0,
 			config: t,
 			status: "pending",
 			note: ""
 		});
-	}), V = () => {
-		D(""), B(w("stepName", { n: T.steps.length + 1 }), z());
-	}, H = async (t) => {
-		D("");
+	}), U = () => {
+		k(""), H(b("stepName", { n: x.steps.length + 1 }), V());
+	}, W = async (t) => {
+		k("");
 		for (let n of Array.from(t)) try {
 			let t = e.config.parse(await n.text()), r = JSON.parse(JSON.stringify(e.config.toPure(t)));
-			B(n.name.replace(/\.json$/i, ""), r);
+			H(n.name.replace(/\.json$/i, ""), r);
 		} catch (e) {
-			D(() => w("badFile", {
+			k(() => b("badFile", {
 				file: n.name,
 				detail: e instanceof Error ? e.message : String(e)
 			}));
 		}
-	}, U = (e, t) => F((n) => {
+	}, G = (e, t) => L((n) => {
 		let r = n.steps.findIndex((t) => t.id === e), i = r + t;
 		if (r === -1 || i < 0 || i >= n.steps.length) return;
 		let [a] = n.steps.splice(r, 1);
 		n.steps.splice(i, 0, a);
-	}), W = (e) => F((t) => {
+	}), K = (e) => L((t) => {
 		t.steps = t.steps.filter((t) => t.id !== e);
-	}), G = (t) => {
-		let n = T.steps[I(t)];
+	}), q = (t) => {
+		let n = x.steps[R(t)];
 		if (n !== void 0) {
-			D("");
+			k("");
 			try {
 				e.config.replaceStack(e.config.fromPure(n.config));
 			} catch (e) {
-				D(() => w("invalid", { detail: e instanceof Error ? e.message : String(e) }));
+				k(() => b("invalid", { detail: e instanceof Error ? e.message : String(e) }));
 			}
 		}
-	}, K = async () => {
-		if (O()) return;
-		let t = T.steps.filter((e) => e.enabled).map((e) => e.id);
+	}, J = async () => {
+		if (A()) return;
+		let t = x.steps.filter((e) => e.enabled).map((e) => e.id);
 		if (t.length === 0) {
-			D(() => w("nothing"));
+			k(() => b("nothing"));
 			return;
 		}
-		D(""), M = !1, k(!0);
-		for (let e of t) L(e, {
+		k(""), P = !1, j(!0);
+		for (let e of t) z(e, {
 			status: "pending",
 			note: ""
 		});
-		let n = 0;
+		let n = 0, r = /* @__PURE__ */ new Map();
 		try {
-			for (let [r, i] of t.entries()) {
-				if (M) break;
-				let a = T.steps[I(i)];
-				if (a === void 0) continue;
-				j({
-					at: r + 1,
+			for (let [i, a] of t.entries()) {
+				if (P) break;
+				let o = x.steps[R(a)];
+				if (o === void 0) continue;
+				N({
+					at: i + 1,
 					total: t.length,
-					name: a.name
-				}), L(i, { status: "running" });
-				let o;
+					name: o.name
+				}), z(a, { status: "running" });
+				let s;
 				try {
-					let t = e.config.analyze(e.config.fromPure(a.config));
+					let t = e.config.analyze(e.config.fromPure(o.config));
 					if (t.errors > 0) {
 						let e = t.diagnostics.find((e) => e.severity === "error");
-						throw Error(e === void 0 ? "invalid" : w("errors", { count: t.errors }));
+						throw Error(e === void 0 ? "invalid" : b("errors", { count: t.errors }));
 					}
-					o = t.config;
+					s = C(t.config, r);
 				} catch (e) {
-					if (L(i, {
+					if (z(a, {
 						status: "failed",
-						note: w("invalid", { detail: e instanceof Error ? e.message : String(e) })
-					}), T.stopOnError) break;
+						note: b("invalid", { detail: e instanceof Error ? e.message : String(e) })
+					}), x.stopOnError) break;
 					continue;
 				}
 				try {
-					let t = await e.run.start(o);
-					if (t.cancelled) {
-						L(i, { status: "cancelled" });
+					let t = await e.run.start(s);
+					if (r = new Map([...r, ...w(s, t)]), t.cancelled) {
+						z(a, { status: "cancelled" });
 						break;
 					}
-					if (t.ok) n += 1, L(i, { status: "ok" });
-					else if (L(i, {
+					if (t.ok) n += 1, z(a, { status: "ok" });
+					else if (z(a, {
 						status: "failed",
 						note: e.i18n.t("status.failed")
-					}), T.stopOnError) break;
+					}), x.stopOnError) break;
 				} catch (e) {
-					L(i, {
+					z(a, {
 						status: "failed",
 						note: e instanceof Error ? e.message : String(e)
 					});
@@ -232,14 +285,14 @@ var _ = (e) => e, v = "state", y = {
 				}
 			}
 		} finally {
-			k(!1), D(() => w("done", {
+			j(!1), k(() => b("done", {
 				ok: n,
 				total: t.length
 			}));
 		}
-	}, q = () => {
-		M = !0, e.run.stop();
-	}, J = (t) => {
+	}, Y = () => {
+		P = !0, e.run.stop();
+	}, X = (t) => {
 		try {
 			let n = e.config.analyze(e.config.fromPure(t));
 			return {
@@ -252,17 +305,17 @@ var _ = (e) => e, v = "state", y = {
 				errors: 1
 			};
 		}
-	}, Y = (e) => {
-		let n = t(() => J(e.step.config));
+	}, Z = (e) => {
+		let n = t(() => X(e.step.config));
 		{
 			let r = m("<li class=rsq-step><div class=rsq-head><span class=rsq-status></span></div><div class=rsq-tools><p class=rsq-meta></p><div class=rsq-buttons>"), a = r.firstChild, c = a.firstChild, u = a.nextSibling.firstChild, p = u.nextSibling;
-			return l(a, o(C, {
+			return l(a, o(y, {
 				get checked() {
 					return e.step.enabled;
 				},
-				onChange: (t) => L(e.step.id, { enabled: t }),
+				onChange: (t) => z(e.step.id, { enabled: t }),
 				get ariaLabel() {
-					return w("enable", { name: e.step.name });
+					return b("enable", { name: e.step.name });
 				}
 			}), c), l(a, o(_, {
 				class: "rsq-name",
@@ -270,60 +323,60 @@ var _ = (e) => e, v = "state", y = {
 					return e.step.name;
 				},
 				get "aria-label"() {
-					return w("name");
+					return b("name");
 				},
 				get disabled() {
-					return O();
+					return A();
 				},
-				onInput: (t) => L(e.step.id, { name: t.currentTarget.value })
-			}), c), l(c, () => w(`status.${e.step.status}`)), i(u, () => w("nodes", { count: n().nodes })), i(u, (() => {
+				onInput: (t) => z(e.step.id, { name: t.currentTarget.value })
+			}), c), l(c, () => b(`status.${e.step.status}`)), i(u, () => b("nodes", { count: n().nodes })), i(u, (() => {
 				let e = t(() => n().errors > 0);
-				return () => e() ? [" · ", () => w("errors", { count: n().errors })] : !1;
+				return () => e() ? [" · ", () => b("errors", { count: n().errors })] : !1;
 			})()), i(p, o(s, {
 				icon: "arrow-up",
 				get label() {
-					return w("up");
+					return b("up");
 				},
 				get disabled() {
-					return O() || e.index === 0;
+					return A() || e.index === 0;
 				},
-				onClick: () => U(e.step.id, -1)
+				onClick: () => G(e.step.id, -1)
 			})), i(p, o(s, {
 				icon: "arrow-down",
 				get label() {
-					return w("down");
+					return b("down");
 				},
 				get disabled() {
-					return O() || e.index === T.steps.length - 1;
+					return A() || e.index === x.steps.length - 1;
 				},
-				onClick: () => U(e.step.id, 1)
+				onClick: () => G(e.step.id, 1)
 			})), i(p, o(s, {
 				icon: "pencil",
 				get label() {
-					return w("load");
+					return b("load");
 				},
 				get disabled() {
-					return O();
+					return A();
 				},
-				onClick: () => G(e.step.id)
+				onClick: () => q(e.step.id)
 			})), i(p, o(s, {
 				icon: "refresh",
 				get label() {
-					return w("update");
+					return b("update");
 				},
 				get disabled() {
-					return O();
+					return A();
 				},
-				onClick: () => L(e.step.id, { config: z() })
+				onClick: () => z(e.step.id, { config: V() })
 			})), i(p, o(s, {
 				icon: "trash",
 				get label() {
-					return w("remove");
+					return b("remove");
 				},
 				get disabled() {
-					return O();
+					return A();
 				},
-				onClick: () => W(e.step.id)
+				onClick: () => K(e.step.id)
 			})), i(r, (() => {
 				let n = t(() => e.step.note !== "");
 				return () => n() ? (() => {
@@ -351,32 +404,32 @@ var _ = (e) => e, v = "state", y = {
 				let n = m("<div class=rsq><div class=rsq-actions><input type=file accept=.json,application/json multiple hidden></div><div class=rsq-actions>"), s = n.firstChild, c = s.firstChild, d = s.nextSibling;
 				return typeof e == "function" ? g(e, c) : e = c, c.$$input = (e) => {
 					let t = e.currentTarget.files;
-					t !== null && t.length > 0 && H(t), e.currentTarget.value = "";
+					t !== null && t.length > 0 && W(t), e.currentTarget.value = "";
 				}, l(s, o(r, {
 					get disabled() {
-						return O();
+						return A();
 					},
-					onClick: V,
+					onClick: U,
 					get children() {
-						return [o(S, {
+						return [o(v, {
 							name: "plus",
 							size: 14
-						}), () => w("addCurrent")];
+						}), () => b("addCurrent")];
 					}
 				}), c), l(s, o(r, {
 					get disabled() {
-						return O();
+						return A();
 					},
 					onClick: () => e?.click(),
 					get children() {
-						return [o(S, {
+						return [o(v, {
 							name: "upload",
 							size: 14
-						}), () => w("importFiles")];
+						}), () => b("importFiles")];
 					}
-				}), c), l(n, a(() => T.steps.length > 0, () => (() => {
+				}), c), l(n, a(() => x.steps.length > 0, () => (() => {
 					let e = m("<ul class=rsq-list>");
-					return l(e, u(() => T.steps, (e, t) => o(Y, {
+					return l(e, u(() => x.steps, (e, t) => o(Z, {
 						step: e,
 						get index() {
 							return t();
@@ -384,68 +437,68 @@ var _ = (e) => e, v = "state", y = {
 					}))), e;
 				})(), () => (() => {
 					let e = m("<p class=rsq-muted>");
-					return l(e, () => w("empty")), e;
-				})()), d), l(n, o(C, {
+					return l(e, () => b("empty")), e;
+				})()), d), l(n, o(y, {
 					get checked() {
-						return T.stopOnError;
+						return x.stopOnError;
 					},
-					onChange: (e) => F((t) => {
+					onChange: (e) => L((t) => {
 						t.stopOnError = e;
 					}),
 					get label() {
-						return w("stopOnError");
+						return b("stopOnError");
 					}
 				}), d), i(d, o(r, {
 					variant: "primary",
 					get disabled() {
-						return O() || T.steps.length === 0;
+						return A() || x.steps.length === 0;
 					},
-					onClick: () => void K(),
+					onClick: () => void J(),
 					get children() {
-						return [o(S, {
+						return [o(v, {
 							name: "play",
 							size: 14
-						}), () => w("run")];
+						}), () => b("run")];
 					}
 				})), i(d, o(r, {
 					get disabled() {
-						return !O();
+						return !A();
 					},
-					onClick: q,
+					onClick: Y,
 					get children() {
-						return [o(S, {
+						return [o(v, {
 							name: "stop",
 							size: 14
-						}), () => w("stop")];
+						}), () => b("stop")];
 					}
 				})), i(n, (() => {
-					let e = t(() => !!O());
+					let e = t(() => !!A());
 					return () => e() ? (() => {
 						let e = m("<p class=rsq-progress role=status>");
-						return l(e, () => w("stepOf", {
-							n: A().at,
-							total: A().total,
-							name: A().name
+						return l(e, () => b("stepOf", {
+							n: M().at,
+							total: M().total,
+							name: M().name
 						})), e;
 					})() : !1;
 				})()), i(n, (() => {
-					let e = t(() => E() !== "");
+					let e = t(() => S() !== "");
 					return () => e() ? (() => {
 						let e = m("<p class=rsq-err role=alert>");
-						return l(e, E), e;
+						return l(e, S), e;
 					})() : !1;
 				})()), n;
 			}
 		},
 		order: 45
-	}), e.ui.slot("topbar", () => a(O, () => (() => {
+	}), e.ui.slot("topbar", () => a(A, () => (() => {
 		let e = m("<span class=rsq-badge role=status>");
-		return l(e, () => w("badge", {
-			done: A().at,
-			total: A().total
+		return l(e, () => b("badge", {
+			done: M().at,
+			total: M().total
 		})), e;
 	})()));
 } });
 s(["input"]);
 //#endregion
-export { S as default };
+export { k as default };
