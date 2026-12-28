@@ -70,6 +70,7 @@ interface ActiveResize {
   side: ResizableSide;
   rect: DOMRect;
   max: number;
+  layout: LayoutState;
 }
 
 /**
@@ -115,8 +116,15 @@ export const createColumnsLayout = () => {
     if (!row) return;
 
     const rect = row.getBoundingClientRect();
+    // a small window shows the panels narrower than they are stored
+    const shown = (column: Element | null) =>
+      Math.round(column?.getBoundingClientRect().width ?? 0);
     // one-time snapshot: the drag bounds are computed once, on grab
-    const staticLayout = layout;
+    const staticLayout = {
+      ...layout,
+      left: shown(row.firstElementChild) || layout.left,
+      right: shown(row.lastElementChild) || layout.right,
+    };
     const visibleCount = COLUMN_KEYS.filter(
       (column) => !staticLayout.hidden[column],
     ).length;
@@ -137,6 +145,7 @@ export const createColumnsLayout = () => {
       side,
       rect,
       max: Math.max(minWidthOf(side), rect.width - reserved),
+      layout: staticLayout,
     };
     resizing = true;
     handle.setPointerCapture(event.pointerId);
@@ -145,6 +154,7 @@ export const createColumnsLayout = () => {
   const moveResize = (event: PointerEvent) => {
     if (!active) return;
     const { side, rect, max } = active;
+    layout = active.layout;
     const raw =
       side === "left" ? event.clientX - rect.left : rect.right - event.clientX;
     setWidth(side, Math.min(raw, max));

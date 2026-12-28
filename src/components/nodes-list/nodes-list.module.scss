@@ -62,6 +62,10 @@
 
 .name {
   display: flex;
+  // a type that has no room beside the name wraps out of sight
+  flex-wrap: wrap;
+  height: 1lh;
+  overflow: hidden;
   align-items: baseline;
   flex: 1;
   min-width: 0;

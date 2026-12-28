@@ -517,7 +517,7 @@ Three widths are supported and they are _not_ the same rule:
 | width                                                                     | layout                                                           |
 | ------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | > 860px                                                                   | three side-by-side columns, resizable splitters                  |
-| 701–860px                                                                 | columns stacked in one scroll container, each `min-height: 40vh` |
+| 701–860px                                                                 | columns stacked in one scroll container, the stack at least 60vh |
 | ≤ 700px, **or** coarse pointer with `max-height: 500px` (landscape phone) | one panel at a time + fixed bottom switcher                      |
 
 - The phone branch is `PHONE_QUERY = "(max-width: 700px), (pointer: coarse) and (max-height: 500px)"` in

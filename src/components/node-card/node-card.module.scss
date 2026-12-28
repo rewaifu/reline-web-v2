@@ -154,6 +154,12 @@
   // the header is a drag/click surface: selecting the name text while aiming
   // at it is noise (renaming lives on the pencil button, not on a gesture)
   user-select: none;
+
+  // a type that has no room beside the name wraps out of sight
+  @media (pointer: fine) {
+    flex-wrap: wrap;
+    overflow: hidden;
+  }
 }
 
 .titleText {

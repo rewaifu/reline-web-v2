@@ -7,7 +7,7 @@ export const LAYOUT_STORAGE_KEY = "reline-web:layout:v2";
 export const MIN_SIDE_WIDTH = 220;
 // settings panel is never narrower — its run controls must stay inside
 export const MIN_RIGHT_WIDTH = 330;
-export const MIN_MIDDLE_WIDTH = 320;
+export const MIN_MIDDLE_WIDTH = 400;
 export const SPLITTER_WIDTH = 10;
 export const MODEL_PREFIX = "/content/models/";
 
