@@ -230,6 +230,8 @@ export const RunTab: Component = () => {
   const stageText = () => {
     // the runner may still be working, or be out of reach: the click was heard
     if (run.stopAsked()) return t("run.stopping");
+    if (phase() === "connecting" || phase() === "recovering")
+      return t("panel.run.connecting");
     const current = run.progress();
     return current === undefined ? t("run.preparing") : describeStage(current);
   };
@@ -271,6 +273,37 @@ export const RunTab: Component = () => {
         onInput={(e) => setEndpoint(e.currentTarget.value)}
         spellcheck={false}
       />
+      <div class={styles.runControls}>
+        <button
+          type="button"
+          class={styles.runBtn}
+          disabled={taken() || !endpoint().trim()}
+          onClick={connect}
+        >
+          {t("panel.run.start")}
+        </button>
+        <button
+          type="button"
+          class={styles.runBtn}
+          disabled={taken() || !endpoint().trim()}
+          onClick={() => run.recover()}
+        >
+          {t("panel.run.resume")}
+        </button>
+        <button
+          type="button"
+          class={[styles.runBtn, styles.runStop]}
+          disabled={!taken()}
+          data-wide={t("panel.run.giveUp")}
+          // a held Enter presses over and over, at the pace set in the system
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && e.repeat) e.preventDefault();
+          }}
+          onClick={stop}
+        >
+          {run.stopAsked() ? t("panel.run.giveUp") : t("panel.run.stop")}
+        </button>
+      </div>
       <div
         class={styles.runLink}
         data-tone={link() === undefined ? "none" : linkTone(link()!.state)}
@@ -320,42 +353,7 @@ export const RunTab: Component = () => {
           <Icon name="refresh" size={14} />
         </button>
       </div>
-      <div class={styles.runControls}>
-        <button
-          type="button"
-          class={styles.runBtn}
-          disabled={taken() || !endpoint().trim()}
-          onClick={connect}
-        >
-          {preparing !== undefined
-            ? t("run.preparing")
-            : phase() === "connecting" || phase() === "recovering"
-              ? t("panel.run.connecting")
-              : t("panel.run.start")}
-        </button>
-        <button
-          type="button"
-          class={styles.runBtn}
-          disabled={taken() || !endpoint().trim()}
-          onClick={() => run.recover()}
-        >
-          {t("panel.run.resume")}
-        </button>
-        <button
-          type="button"
-          class={[styles.runBtn, styles.runStop]}
-          disabled={!taken()}
-          data-wide={t("panel.run.giveUp")}
-          // a held Enter presses over and over, at the pace set in the system
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && e.repeat) e.preventDefault();
-          }}
-          onClick={stop}
-        >
-          {run.stopAsked() ? t("panel.run.giveUp") : t("panel.run.stop")}
-        </button>
-      </div>
-      <Show when={analysis().diagnostics.length > 0}>
+      <Show when={!taken() && analysis().diagnostics.length > 0}>
         <div class={styles.runFindings}>
           <p class={styles.runFindingsTitle}>
             {t("diag.title")}
@@ -375,6 +373,9 @@ export const RunTab: Component = () => {
         <p class={styles.runId}>
           {t("panel.run.runId", { run: run.runId() ?? "" })}
         </p>
+      </Show>
+      <Show when={preparing !== undefined}>
+        <p class={styles.runStage}>{t("run.preparing")}</p>
       </Show>
       <Show when={busy()}>
         <div

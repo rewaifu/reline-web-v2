@@ -219,10 +219,11 @@ describe("starting a run", () => {
           release = () => resolve(undefined);
         }),
     );
-    const { button } = show(node);
+    const { el, button } = show(node);
     fire(button("▶ Start"), "click");
     await settle();
-    expect(button("Preparing…").disabled).toBe(true);
+    expect(el.textContent).toContain("Preparing…");
+    expect(button("▶ Start").disabled).toBe(true);
     expect(button("■ Stop").disabled).toBe(false);
 
     fire(button("■ Stop"), "click");
@@ -234,6 +235,24 @@ describe("starting a run", () => {
       ["clear"],
       ["report", "ok", "Cancelled before connecting"],
     ]);
+  });
+
+  it.each(["connecting", "recovering"])(
+    "keeps the buttons as they are while %s",
+    (phase) => {
+      run.phase = phase;
+      const { el, button } = show();
+      expect(el.textContent).toMatch(/Stop.*link has not been.*Connecting…/);
+      expect(button("▶ Start").disabled).toBe(true);
+    },
+  );
+
+  it("takes the place of the problems of the config", () => {
+    const reader = createNode("folder_reader")!;
+    reader.options.path = "";
+    expect(show(reader).el.textContent).toContain("Config problems");
+    run.phase = "running";
+    expect(show(reader).el.textContent).not.toContain("Config problems");
   });
 
   it("what could not be checked is said after the start, which empties the journal", async () => {

@@ -59,6 +59,8 @@
 }
 
 .fact {
+  max-height: 8.5lh;
+  overflow-y: auto;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }
