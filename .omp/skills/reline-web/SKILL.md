@@ -448,9 +448,9 @@ Rules that the implementation depends on:
   server text goes through `raw()` and is never looked up as a key. Same for preset
   descriptions (`LocalText`; an old Russian string stored before i18n renders as itself,
   because `t` falls back to the key text).
-- Instructions are per language: `src/instructions/{ru,en}/<node_type>.md`, loaded by the
-  `import.meta.glob("../../instructions/*/*.md")` map in `config-panel.tsx` keyed
-  `"locale/type"`. `marked` compiles the selected document in a memo that reads `locale()`.
+- Instructions are per language: `src/instructions/{ru,en}/<node_type>.md`, compiled to HTML at build time and
+  bundled into the main file by the `import.meta.glob` map in `tabs/instructions-tab.tsx` keyed `"locale/type"`:
+  a chunk per guide that failed to load once stayed empty until a reload.
 - Placeholders that show an **example wire value** stay identical in both languages:
   `/content/drive/MyDrive/raws`, `/content/models/...`, `1, 2, 3`. A placeholder that is
   wording (`Add node`, `Model name`) is a key like any other label.
