@@ -58,6 +58,8 @@ Never `pkill -f`. Never start a second dev server without checking the first one
   domain concept.
 - Clean cutover: when something is replaced, migrate every caller and delete the old code. No stubs,
   no TODOs, no compatibility aliases.
+- No regex lookbehind (`(?<=…)`, `(?<!…)`): Safari before 16.4 cannot read a file with one, and the page
+  stays empty.
 - Every user-visible string needs **ru and en** entries in `src/lib/i18n/messages/*.ts`; call `t()`
   where it renders, never at module level (it would freeze the language).
 - Colours, spacing, radii come from `src/styles/_tokens.scss` tokens. Icon-only buttons need

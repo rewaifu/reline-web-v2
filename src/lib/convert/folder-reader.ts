@@ -11,7 +11,7 @@ import { ReaderNodeMode, PureNodeType } from "~/types/enums";
 /** A folder as its name: a path picked from the list ends with a slash, and
  * `/raws/ch01/` is the same folder as `/raws/ch01`. */
 export const trimSlash = (path: string): string =>
-  path.replace(/(?<=.)[/\\]+$/u, "");
+  path.replace(/(.)[/\\]+$/u, "$1");
 
 export const convertFolderReaderToPure: ToPure = (node, { preprocess }) => {
   const { unarchive, ...pureOptions } = v.parse(
