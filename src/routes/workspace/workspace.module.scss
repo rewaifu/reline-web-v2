@@ -64,7 +64,7 @@
 }
 
 // Every column is the same card — surface, border, padding and rounded
-// corners. Padding also insets the inner scrollbar from the card edge.
+// corners. The bar of what scrolls inside stands in the padding.
 .column {
   @include surface(var(--radius-lg));
 
@@ -158,6 +158,8 @@
 
     flex-direction: column;
     gap: var(--space-3);
+    margin-right: calc(-1 * var(--space-3));
+    scrollbar-gutter: stable;
   }
 
   // `:not(.flex)` matches the 1200px rule's specificity, or the side columns
@@ -165,6 +167,7 @@
   .column,
   .column:not(.flex) {
     width: auto;
+    max-width: calc(100vw - 2 * var(--space-3));
     // stacked, a column takes the container's width: the side columns' minimum
     // (330px) would push a 320px phone's panel past the edge
     min-width: 0;
@@ -221,12 +224,15 @@
   .columns {
     flex-direction: column;
     overflow: hidden;
+    margin-right: 0;
+    scrollbar-gutter: auto;
     padding-bottom: calc(var(--nav-h) + var(--safe-bottom));
   }
 
   .column,
   .column:first-child {
     width: auto;
+    max-width: none;
     min-height: 0;
   }
 }

@@ -303,9 +303,9 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
     `tab-size`) must be identical on both layers, and the field must be `position: relative`
     with a `z-index` (the layer below is positioned by `scroll-y` and would otherwise swallow
     clicks);
-  - the highlight layer needs `overflow: hidden` **and `scrollbar-gutter: auto`** — `scroll-y`
-    reserves 20px of gutter even when hidden, which makes that layer wrap more lines than the
-    field and clip the tail of the code;
+  - the highlight layer needs `overflow: hidden` **and a reset of what `column-scroll` adds**
+    (gutter, margins, left padding): a box of another width wraps its lines unlike the field
+    and clips the tail of the code;
   - the field is grown to `scrollHeight` in an effect (set height to `0px` first, otherwise a
     shrinking box reports its own height back), so the shell scrolls and the layers never drift;
   - selection tint must stay neutral (`--color-text-muted` at ~35%): the accent tint swallows

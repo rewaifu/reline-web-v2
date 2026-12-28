@@ -13,10 +13,8 @@
 
 // Scroll lives here, not on `.panel`, so the add-node popover is never clipped.
 .items {
-  @include scroll-y;
+  @include column-scroll;
 
-  display: flex;
-  flex-direction: column;
   flex: 1;
   gap: 6px;
 }

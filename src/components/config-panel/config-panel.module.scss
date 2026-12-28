@@ -21,18 +21,25 @@
   min-height: 0;
 }
 
-// Rounded clipping shell: Chromium draws classic custom scrollbars square,
-// so the scroller itself must not carry the surface — the shell clips the
-// scrollbar lane to the rounded corners.
+// The frame is not what scrolls: the bar of the code stands to the right of it.
 .codeShell {
+  container-type: inline-size;
   display: flex;
   flex: 1;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface-sunken);
+
+  &:has(> .codeView:focus-visible) {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+
+    > .codeView {
+      outline: none;
+    }
+  }
 }
 
 .codeHeader {
@@ -107,7 +114,7 @@
 }
 
 .codeView {
-  @include scroll-y;
+  @include column-scroll(var(--space-4));
 
   flex: 1;
   text-align: left;
@@ -146,9 +153,8 @@
 // The editor scrolls as a whole: the field is stretched to its content, so
 // the shell keeps a single scrollbar and the layers never drift apart.
 .codeStack {
-  @include scroll-y;
+  @include column-scroll;
 
-  display: grid;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -159,11 +165,13 @@
   .codeView {
     grid-area: 1 / 1;
     // the stack owns the only scrollbar — a second one here would sit under
-    // the field and desync the two layers. The gutter from `scroll-y` must go
-    // too: it steals 20px of content width even when hidden, and the narrower
-    // box wraps more lines than the field and clips the tail of the code.
+    // the field and desync the two layers. What `column-scroll` adds must go
+    // too: a box of another width wraps its lines unlike the field and clips
+    // the tail of the code.
     overflow: hidden;
     scrollbar-gutter: auto;
+    margin: 0;
+    padding-left: var(--space-4);
   }
 }
 
@@ -192,10 +200,8 @@
 }
 
 .presets {
-  @include scroll-y;
+  @include column-scroll;
 
-  display: flex;
-  flex-direction: column;
   flex: 1;
   gap: var(--space-2);
 }
@@ -361,11 +367,9 @@
 }
 
 .run {
-  @include scroll-y;
+  @include column-scroll;
 
-  display: flex;
   flex: 1;
-  flex-direction: column;
   gap: var(--space-2);
 }
 
@@ -702,7 +706,7 @@
 }
 
 .instructions {
-  @include scroll-y;
+  @include column-scroll;
 
   flex: 1;
   text-align: left;
@@ -837,18 +841,17 @@
 }
 
 // A tab that does not scroll itself: the panel does, and nothing inside needs to
-// know how tall it is. The gutter is left to appear only when there is
-// something to scroll — a reserved one would narrow every such tab on a phone.
+// know how tall it is.
 .tabScroll {
+  @include column-scroll;
+
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 
   > * {
     flex: none;
+    max-width: 100cqi;
   }
 }
 

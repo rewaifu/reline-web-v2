@@ -1,12 +1,8 @@
 @use "../../styles/mixins" as *;
 
-// Padding comes from the workspace column card, so the scrollbar sits
-// inside the card instead of on its edge.
 .stack {
-  @include scroll-y;
+  @include column-scroll;
 
-  display: flex;
-  flex-direction: column;
   flex: 1;
   min-width: 0;
   gap: var(--space-2);

@@ -21,6 +21,20 @@
   overscroll-behavior: contain;
 }
 
+/// `scroll-y` for the content of a workspace column: it spans the column edge to
+/// edge, so the bar stands in the column's padding, and the content stays as
+/// wide as the column's header, less `$inset` on each side.
+@mixin column-scroll($inset: 0px) {
+  @include scroll-y;
+
+  display: grid;
+  grid-template-columns: minmax(0, calc(100cqi - 2 * #{$inset}));
+  grid-auto-rows: max-content;
+  margin-inline: calc(-1 * var(--space-3));
+  padding-left: calc(var(--space-3) + #{$inset});
+  scrollbar-gutter: stable;
+}
+
 /// Single-line text that ellipsizes instead of overflowing.
 @mixin truncate {
   overflow: hidden;
