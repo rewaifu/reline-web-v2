@@ -15,6 +15,7 @@ export const FolderReaderForm: Component<FormProps> = (props) => {
     <div class={styles.form}>
       <PathRow
         label={t("form.folder_reader.path")}
+        option="path"
         placeholder="raws"
         value={options().path}
         onInput={(path) => form.set({ path })}

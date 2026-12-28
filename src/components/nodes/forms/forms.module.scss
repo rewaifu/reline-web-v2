@@ -216,9 +216,17 @@
   }
 }
 
+.findings {
+  grid-column: 1 / -1;
+}
+
 .pathWrap {
   position: relative;
   min-width: 0;
+
+  .findings {
+    margin-top: var(--space-1);
+  }
 }
 
 .pathMenu {

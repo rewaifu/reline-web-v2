@@ -278,6 +278,8 @@ export default {
 `<id плагина>:<id хука>`).
 
 `validate` возвращает `Diagnostic { code, severity: "error"|"warn", message: LocalText, uid?, path? }`.
+`path` — настройка, о которой речь: сообщение встанет под её полем, если в форме есть для него место,
+иначе вверху карточки.
 
 ## Безопасность
 

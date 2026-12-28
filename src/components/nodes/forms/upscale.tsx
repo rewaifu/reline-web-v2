@@ -9,6 +9,7 @@ import {
   NumberField,
   SelectRow,
   CheckRow,
+  FieldFindings,
 } from "./shared";
 import { Label, UiSwitch } from "~/components/ui";
 import type { UpscaleNodeOptions } from "~/types/options";
@@ -32,6 +33,7 @@ export const UpscaleForm: Component<FormProps> = (props) => {
     <div class={styles.form}>
       <PathRow
         label={t("form.upscale.model")}
+        option="model"
         placeholder={
           options().is_own_model
             ? "/content/models/4x_wtp_MangaScale_UltraSharp"
@@ -64,6 +66,7 @@ export const UpscaleForm: Component<FormProps> = (props) => {
       <Show when={options().tiler === TilerType.EXACT}>
         <NumberRow
           label={t("form.upscale.exactSize")}
+          option="exact_tiler_size"
           value={options().exact_tiler_size}
           min={MIN_TILE}
           step={128}
@@ -102,6 +105,7 @@ export const UpscaleForm: Component<FormProps> = (props) => {
             disabled={!scaleOn()}
           />
         </div>
+        <FieldFindings option="target_scale" />
       </div>
     </div>
   );

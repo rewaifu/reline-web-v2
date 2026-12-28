@@ -98,7 +98,8 @@ safe inside a computed or effect. Hook results are checked with valibot (`ACCEPT
 
 `analyze(nodes)` (`src/lib/config.ts`) is the one pass that serialises _and_ validates; App owns the
 computed and provides it as `AnalysisContext` — Code tab, node cards (`data-diagnostics`, inset edge
-stripe, `DiagnosticList`) and Run tab read it, nobody re-serialises. A finding is a `Diagnostic`
+stripe, `DiagnosticList`) and Run tab read it, nobody re-serialises. A row with `option` shows the findings about
+that option under its field (`FieldFindingsContext`), the card lists the rest. A finding is a `Diagnostic`
 (`code`, `severity`, `message: LocalText`, `uid?`, `path?`); built-in rules live in
 `pipeline/validate.ts`, a node type adds its own through `NodeDef.validate` (the built-in ones:
 `src/nodes/builtin-rules.ts`), called for switched-on nodes only, like `prepare`. **Errors refuse a run**

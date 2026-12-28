@@ -1,7 +1,16 @@
-import { For, Show, effect, signal, untrack, useContext } from "reze-js";
+import {
+  For,
+  Show,
+  effect,
+  onCleanup,
+  signal,
+  untrack,
+  useContext,
+} from "reze-js";
 import type { Component } from "~/types/component";
 import {
   AnalysisContext,
+  FieldFindingsContext,
   NodesContext,
   NodesDispatchContext,
 } from "~/context/contexts";
@@ -61,6 +70,21 @@ const NodeCardImpl: Component<NodeCardProps> = (props) => {
       : findings().length > 0
         ? "warn"
         : undefined;
+
+  let fields = signal<readonly { option: string }[]>([]);
+  const findingsOf = (option?: string) => {
+    if (option === undefined) return () => [];
+    const field = { option };
+    untrack(() => (fields = [...fields, field]));
+    onCleanup(() => {
+      untrack(() => (fields = fields.filter((other) => other !== field)));
+    });
+    return () => findings().filter(({ path }) => path === option);
+  };
+  const withoutField = () =>
+    findings().filter(
+      ({ path }) => !fields.some(({ option }) => option === path),
+    );
 
   const change = (patch: Partial<StackNode>) => {
     dispatch({
@@ -257,13 +281,16 @@ const NodeCardImpl: Component<NodeCardProps> = (props) => {
               </button>
             </div>
           </Show>
-          {/* In an element of its own (no layout effect): a list that comes and
+          {/* In an element of their own (no layout effect): a list that comes and
               goes right beside the form would rebuild the form with it, and the
-              field that is being filled in would lose its focus. */}
-          <div style={{ display: "contents" }}>
-            <DiagnosticList items={findings()} class={styles.findings} />
-          </div>
-          <NodeBody node={props.node} />
+              field that is being filled in would lose its focus. The form would
+              not see the context either. */}
+          <FieldFindingsContext value={findingsOf}>
+            <div style={{ display: "contents" }}>
+              <DiagnosticList items={withoutField()} class={styles.findings} />
+              <NodeBody node={props.node} />
+            </div>
+          </FieldFindingsContext>
           <Slot name="node.card.footer" context={{ node: props.node }} />
         </Show>
       </section>

@@ -11,7 +11,7 @@ import { createNodesDispatch } from "~/context/reducer";
 import { NodesActionType } from "~/types/actions";
 import { NodeStack } from "~/components/node-card/node-card";
 import { createDefaultNodes, nodeLabel } from "~/lib/nodes";
-import { NodeType } from "~/types/enums";
+import { NodeType, TilerType } from "~/types/enums";
 import { t } from "~/lib/i18n";
 import type { FolderReaderNodeOptions } from "~/types/options";
 
@@ -141,6 +141,28 @@ describe("path field under the node store", () => {
       expect(labelledInput(view.el, pathField())).toBe(input);
       expect(document.activeElement).toBe(input);
     }
+  });
+
+  it("puts a finding under its field, or at the top of the card without one", () => {
+    const upscale = nodes[1];
+    upscale.collapsed = false;
+    upscale.options.exact_tiler_size = "big";
+    const view = mountStack(
+      () => null,
+      () => false,
+    );
+    const labelBefore = () => {
+      tick();
+      const [finding, ...more] = view.el.querySelectorAll("li[data-severity]");
+      expect(more).toHaveLength(0);
+      return finding.closest("[class*=row]")?.firstElementChild?.textContent;
+    };
+    upscale.options.tiler = TilerType.EXACT;
+    expect(labelBefore()).toBe(t("form.upscale.exactSize"));
+    upscale.options.tiler = TilerType.NO_TILING;
+    expect(labelBefore()).toBeUndefined();
+    upscale.options.tiler = TilerType.EXACT;
+    expect(labelBefore()).toBe(t("form.upscale.exactSize"));
   });
 
   it("accepts an insertion at the start of the value", async () => {

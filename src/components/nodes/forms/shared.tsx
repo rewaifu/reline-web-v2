@@ -7,7 +7,8 @@ import {
   signal,
   useContext,
 } from "reze-js";
-import { NodesDispatchContext } from "~/context/contexts";
+import { DiagnosticList } from "~/components/diagnostics/diagnostic-list";
+import { FieldFindingsContext, NodesDispatchContext } from "~/context/contexts";
 import { NodesActionType } from "~/types/actions";
 import type { NodeOptions, StackNode } from "~/types/node";
 import type { Component } from "~/types/component";
@@ -53,8 +54,14 @@ export const useNodeForm = (node: () => StackNode): NodeForm => {
   };
 };
 
+export const FieldFindings: Component<{ option?: string }> = (props) => {
+  const findings = useContext(FieldFindingsContext)(props.option);
+  return <DiagnosticList items={findings()} class={styles.findings} />;
+};
+
 export interface NumberRowProps {
   label: string;
+  option?: string;
   value: number | undefined;
   onInput: (value: number | undefined) => void;
   min?: number;
@@ -240,12 +247,14 @@ export const NumberRow: Component<NumberRowProps> = (props) => {
         fractions={props.fractions}
         onInput={props.onInput}
       />
+      <FieldFindings option={props.option} />
     </div>
   );
 };
 
 export interface SliderRowProps {
   label: string;
+  option?: string;
   value: number | undefined;
   onInput: (value: number) => void;
   min?: number;
@@ -303,6 +312,7 @@ export const SliderRow: Component<SliderRowProps> = (props) => {
           onInput={(next) => props.onInput(next ?? value())}
         />
       </div>
+      <FieldFindings option={props.option} />
     </div>
   );
 };
@@ -399,6 +409,7 @@ export const CheckRow: Component<CheckRowProps> = (props) => {
 
 export interface PathRowProps {
   label: string;
+  option?: string;
   placeholder?: string;
   value: string;
   onInput: (value: string) => void;
@@ -707,6 +718,7 @@ export const PathRow: Component<PathRowProps> = (props) => {
             }
           }}
         />
+        <FieldFindings option={props.option} />
         <Show when={open}>
           <div class={styles.pathMenu}>
             <ul

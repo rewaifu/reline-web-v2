@@ -282,6 +282,8 @@ goes on. Three in a row and the hook is disabled. Order is by registration, refi
 `before`/`after` (another plugin's hook id is `<plugin id>:<hook id>`).
 
 `validate` returns `Diagnostic { code, severity: "error"|"warn", message: LocalText, uid?, path? }`.
+`path` is the option it is about: the message stands under its field where the form has a place for
+it, otherwise at the top of the card.
 
 ## Security
 

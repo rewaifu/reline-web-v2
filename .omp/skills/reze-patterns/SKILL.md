@@ -53,6 +53,8 @@ The migration record is `docs/reze-migration.md` (findings F1–F7).
   Events are camel-case; `on:name` for custom ones; `[handler, data]` passes data.
 - **`@rebase-ui/reze` components read `props.children` once.** A reactive single-expression child freezes — wrap
   it: `<Tabs.Tab><>{render(label)}</></Tabs.Tab>` (F2). Static children are fine.
+- A context reaches what is created inside its provider. A child that is a binding (a component returning `Show` or
+  `dynamic`) is built later, by the parent's insert, and misses it: put it in an element (`NodeCard`).
 - `dynamic(() => C)` once per instance (a component body or module scope); `dynamicElement` for runtime tags.
 
 ## Lists (F1 — the costly one)

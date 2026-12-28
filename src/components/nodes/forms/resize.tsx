@@ -82,6 +82,7 @@ export const ResizeForm: Component<FormProps> = (props) => {
       <Show when={type() === ResizeType.BY_WIDTH}>
         <NumberRow
           label={t("form.resize.width")}
+          option="width"
           value={options().width}
           min={MIN_SIDE}
           max={MAX_WIDTH}
@@ -92,6 +93,7 @@ export const ResizeForm: Component<FormProps> = (props) => {
       <Show when={type() === ResizeType.BY_HEIGHT}>
         <NumberRow
           label={t("form.resize.height")}
+          option="height"
           value={options().height}
           min={MIN_SIDE}
           max={MAX_HEIGHT}
@@ -103,6 +105,7 @@ export const ResizeForm: Component<FormProps> = (props) => {
         <div class={styles.grid2}>
           <NumberRow
             label={t("form.resize.width")}
+            option="width"
             value={options().width}
             min={MIN_SIDE}
             max={MAX_WIDTH}
@@ -111,6 +114,7 @@ export const ResizeForm: Component<FormProps> = (props) => {
           />
           <NumberRow
             label={t("form.resize.height")}
+            option="height"
             value={options().height}
             min={MIN_SIDE}
             max={MAX_HEIGHT}
@@ -122,6 +126,7 @@ export const ResizeForm: Component<FormProps> = (props) => {
       <Show when={type() === ResizeType.PERCENT}>
         <SliderRow
           label={t("form.resize.percent")}
+          option="percent"
           value={percent()}
           min={1}
           max={100}
