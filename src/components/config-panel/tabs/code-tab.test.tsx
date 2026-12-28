@@ -151,6 +151,10 @@ describe("the code tab", () => {
     ]);
     await choose("{");
     expect(lines()).toEqual([expect.stringMatching(/^Invalid JSON: ./)]);
+    await choose('{"nodes": []}');
+    expect(lines()).toEqual([
+      expect.stringMatching(/^The config has no nodes/),
+    ]);
     expect(dispatch).not.toHaveBeenCalled();
   });
 
@@ -170,7 +174,7 @@ describe("the code tab", () => {
   it("a copy leaves the line about the import that worked", async () => {
     clipboard.copyText.mockResolvedValueOnce(true);
     const { choose, copy, dispatch, lines } = show();
-    await choose('{"nodes": []}');
+    await choose(CONFIG);
     expect(dispatch).toHaveBeenCalledOnce();
     const said = lines();
     expect(said).toHaveLength(1);
@@ -463,7 +467,7 @@ describe("an import while the runner is silent", () => {
   it("a newer file wins over the one that waits", async () => {
     const { choose, dispatch, lines } = show();
     await choose(legacy("old"));
-    await choose('{"nodes": []}');
+    await choose(CONFIG);
     expect(lines()).toEqual(["Imported the file “config.json”"]);
     db.answer({ old: URL });
     await settle();

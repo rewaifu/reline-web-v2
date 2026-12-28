@@ -68,6 +68,7 @@ export const ru = {
       presetApplied: "Пресет «{name}» применён",
       invalidJson: "Некорректный JSON: {detail}",
       notConfig: "Это не конфиг Reline: в нём нет списка нод «nodes»",
+      noNodes: "В конфиге нет нод: применять нечего",
       badEntry:
         "Конфиг не прочитан: запись {number} в списке «{list}» не похожа на ноду",
       badNode: "Конфиг не прочитан. {node}. {detail}",
@@ -173,6 +174,7 @@ export const en: typeof ru = {
       presetApplied: "Preset “{name}” applied",
       invalidJson: "Invalid JSON: {detail}",
       notConfig: "This is not a Reline config: it has no “nodes” list",
+      noNodes: "The config has no nodes: there is nothing to apply",
       badEntry:
         "The config was not read: entry {number} of the “{list}” list does not look like a node",
       badNode: "The config was not read. {node}. {detail}",

@@ -214,6 +214,8 @@ export const CodeTab: Component = () => {
       if (mine !== attempt) return;
       const config = parseConfig(text);
       let imported = readNodes(config);
+      if (imported.nodes.length === 0)
+        throw new LocalError(message("panel.status.noNodes"));
       const lacksLink =
         imported.unlinked.downloaded.length + imported.unlinked.mounted.length >
         0;
