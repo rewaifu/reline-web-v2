@@ -7,6 +7,11 @@ otherwise the config is not valid.
 
 - **Path to folder** (text field) — destination folder; created on write if it is
   not there yet. It cannot be the folder that the pages are read from.
+  - Starts with `/` — an absolute path, used as it is:
+    `/content/drive/MyDrive/raws/output`.
+  - Starts without `/` — a relative path, counted from the root folder of the runner.
+    In Colab it is `/content/drive/MyDrive`, so `raws/output` there is the same folder
+    as `/content/drive/MyDrive/raws/output`.
 - **Format** (select) — how to save:
   - `png` — lossless (default).
   - `jpeg` — smaller files, with losses.

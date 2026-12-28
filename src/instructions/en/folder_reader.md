@@ -6,9 +6,13 @@ unpack archives.
 
 ## Parameters
 
-- **Path to folder** (text field) — the folder with images: a relative path
-  (`raws`, `./raws`) or a full one (`/content/raws`). Suggests folder entries
-  while you type.
+- **Path to folder** (text field) — the folder with images on the runner's machine.
+  Suggests folder entries while you type.
+  - Starts with `/` — an absolute path, used as it is:
+    `/content/drive/MyDrive/raws`.
+  - Starts without `/` — a relative path, counted from the root folder of the runner.
+    In Colab it is `/content/drive/MyDrive`, so `raws` there is the same folder as
+    `/content/drive/MyDrive/raws`.
 - **Mode** (select) — how to read the images:
   - `rgb` — always colour, even if the file is greyscale.
   - `gray` — always greyscale, even if the file is colour. (Default)
