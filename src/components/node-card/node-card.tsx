@@ -193,8 +193,8 @@ const NodeCardImpl: Component<NodeCardProps> = (props) => {
             </span>
           </Show>
           <Slot name="node.card.header" context={{ node: props.node }} />
-          <NodeSwap node={props.node} />
           <Show when={!props.phone}>
+            <NodeSwap node={props.node} />
             <button
               type="button"
               class={styles.iconBtn}
@@ -238,6 +238,7 @@ const NodeCardImpl: Component<NodeCardProps> = (props) => {
               body, with a label that says what it deletes. */}
           <Show when={props.phone}>
             <div class={styles.cardActions}>
+              <NodeSwap node={props.node} />
               <button
                 type="button"
                 class={styles.deleteBtn}

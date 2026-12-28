@@ -65,4 +65,8 @@
   .switch {
     min-height: var(--touch-min);
   }
+
+  .track {
+    @include hit-area(4px, 12px);
+  }
 }

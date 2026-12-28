@@ -25,7 +25,10 @@
   left: 0;
   top: 0;
   z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
   width: 220px;
+  max-height: var(--menu-available-height);
   padding: var(--space-1);
 
   @media (pointer: coarse) {
@@ -36,6 +39,7 @@
 .filter {
   @include field;
 
+  flex: none;
   margin-bottom: var(--space-1);
 }
 
@@ -45,10 +49,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: min(
-    264px,
-    calc(var(--menu-available-height, 280px) - 2 * var(--space-1))
-  );
+  max-height: 264px;
 }
 
 .item {

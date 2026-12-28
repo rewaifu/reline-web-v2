@@ -470,7 +470,8 @@ shows the next action); the **`+` add-node button** (`AddNode`, the overridable 
 popover whose search field takes focus as it opens; `createMenuPosition`'s `onPlaced` is the moment focus can move);
 right: the `topbar` plugin slot, settings toggle (desktop only). The left outline has the same `+` in its header.
 Everything a large config needs lives on the stack itself: every card has the enable switch (all widths). Card
-header, left to right: drag handle, enable switch, rename, name — then plugin slot, swap, delete, fold chevron.
+header, left to right: drag handle, enable switch, rename, name — then plugin slot, swap, delete, fold chevron (a
+phone keeps swap and delete in the open card).
 Popover components can be tested in jsdom only with `@floating-ui/dom` mocked (its autoUpdate spins on zero-size boxes). The node outline (left column) is a second view, **closed
 by default** (`DEFAULT_LAYOUT.hidden.left`); the stack is never hidden (`hidden.middle` is forced `false` on load,
 `toggleHidden` takes only `left`/`right`). The layout is stored under `reline-web:layout:v2` — bump the suffix when a
@@ -530,10 +531,10 @@ Three widths are supported and they are _not_ the same rule:
   - the `+` add-node button in the stack toolbar (always on screen, never inside the scroller);
   - the enable switch in the node card header (`useToggleEnabled` from `src/hooks/use-node-actions.ts`, shared
     with the node list so the "never disable the last enabled node" rule cannot drift);
-  - delete out of the always-visible header (a stray thumb used to cost a node) and into the expanded card as a
-    labelled 40px row; rename stays as the pencil.
-    Result: header = grip, pencil, title, enable, chevron. Measured title width: 152px on 390px (was 88px with the
-    trash button still in the row), 82px on 320px.
+  - swap and delete out of the always-visible header (no room for the name, and a stray thumb used to cost a node)
+    and into the expanded card, at the two ends of a 40px row; rename stays as the pencil.
+    Result: header = grip, enable, pencil, name, chevron. Measured name width: 172px on 390px, 102px on 320px; a
+    longer name wraps.
 - Nav height uses `grid-auto-flow: column` / `grid-auto-columns` so the same bar fills with two or three buttons.
 - The nav is `position: fixed` (z-index 10, under the 50/60 popper layers) and `.columns` reserves it with
   `padding-bottom: calc(var(--nav-h) + var(--safe-bottom))` — `--nav-h` is defined once on `.workspace`.
@@ -541,8 +542,8 @@ Three widths are supported and they are _not_ the same rule:
   `index.html` must keep `viewport-fit=cover` for those insets to be non-zero.
 - `@media (pointer: coarse)` is the touch switch, never a width query: `--font-size-field` becomes 16px
   (iOS zooms the page on focusing anything smaller and never zooms back), `--touch-min` (40px) sizes every
-  control, and the number steppers go from stacked to side by side. Coarse rules also apply on a tablet that
-  keeps the desktop layout.
+  control, the number steppers go from stacked to side by side, and a slider moves under its label and number.
+  Coarse rules also apply on a tablet that keeps the desktop layout.
 - Component reflow is `@container panel (max-width: 460px)` — `.column` is `container: panel / inline-size`,
   so a 220px desktop side column and a 390px phone panel take the same branch (single-column `grid2`/`grid3`,
   full-width preset trigger). Never duplicate those rules as media queries.

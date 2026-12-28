@@ -26,6 +26,10 @@
   flex: none;
   align-items: center;
   gap: var(--space-1);
+
+  &:empty {
+    display: none;
+  }
 }
 
 .tool {

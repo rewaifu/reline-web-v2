@@ -356,6 +356,7 @@
   flex: none;
   margin: 0;
   font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
 
   &.ok {
     color: var(--color-success);

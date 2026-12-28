@@ -74,6 +74,7 @@ describe("path field under the node store", () => {
   const mountStack = (
     selectedUid: () => string | null,
     isSelected: (uid: string) => boolean,
+    phone = false,
   ) => {
     const dispatch = createNodesDispatch(nodes);
     return mount(() => {
@@ -86,7 +87,7 @@ describe("path field under the node store", () => {
                 selectedUid={selectedUid}
                 isSelected={isSelected}
                 onSelect={() => {}}
-                phone={false}
+                phone={phone}
               />
             </AnalysisContext>
           </NodesDispatchContext>
@@ -194,6 +195,22 @@ describe("path field under the node store", () => {
     await vi.waitFor(() =>
       expect(byLabel(view.el, t("chrome.nodeName"))).toHaveLength(1),
     );
+  });
+
+  it("leaves the strip to the name on a phone, the swap is in the open card", () => {
+    const view = mountStack(
+      () => null,
+      () => false,
+      true,
+    );
+    const strip = view.el.querySelector("header")!;
+    expect(
+      Array.from(strip.querySelectorAll("button"), (el) =>
+        el.getAttribute("aria-label"),
+      ),
+    ).toEqual([t("chrome.rename"), t("chrome.collapse")]);
+    const name = nodeLabel(NodeType.FOLDER_READER);
+    expect(byLabel(view.el, t("chrome.swapNamed", { name }))).toHaveLength(1);
   });
 
   it("marks a disabled node on its stack card", async () => {
