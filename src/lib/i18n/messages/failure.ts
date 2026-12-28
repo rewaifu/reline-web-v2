@@ -91,6 +91,10 @@ export const ru = {
         title: "Папка или файл не найдены",
         hint: "Путь ищется на машине раннера, а не на вашем компьютере. Проверьте написание, а в Colab — что Google Диск подключён",
       },
+      path_not_found_midway: {
+        title: "Папка пропала во время прогона",
+        hint: "Её удалили, переименовали или отключился диск. Верните папку и запустите снова",
+      },
       path_conflict: {
         title: "Вместо папки по этому пути лежит файл или наоборот",
         hint: "Укажите другой путь или уберите то, что мешает",
@@ -338,6 +342,10 @@ export const en: typeof ru = {
       path_not_found: {
         title: "Folder or file not found",
         hint: "The path is looked up on the runner's machine, not on your computer. Check the spelling, and in Colab check that Google Drive is mounted",
+      },
+      path_not_found_midway: {
+        title: "The folder disappeared during the run",
+        hint: "It was deleted or renamed, or its disk was disconnected. Bring the folder back and run again",
       },
       path_conflict: {
         title:

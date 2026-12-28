@@ -71,11 +71,18 @@ export const readWarnings = (value: unknown): Failure[] =>
 
 export type FailureTextKey = keyof typeof ru.failure.code;
 
-const textKeyOf = ({ code, params }: Failure): FailureTextKey | undefined => {
+const textKeyOf = ({
+  code,
+  params,
+  at,
+}: Failure): FailureTextKey | undefined => {
   if (code === "out_of_memory" && params.device === "cpu")
     return "out_of_memory_cpu";
   if (code === "path_not_set" && params.option === "source_path")
     return "path_not_set_source";
+  // it was there when the run began
+  if (code === "path_not_found" && at.done !== undefined)
+    return "path_not_found_midway";
   // `hasOwn`: a code is a string off the wire, and "constructor" is one too
   return Object.hasOwn(ru.failure.code, code)
     ? (code as FailureTextKey)

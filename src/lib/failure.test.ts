@@ -35,7 +35,11 @@ beforeEach(() => setLocale("en"));
 
 describe("the codes", () => {
   /** Keys that split one code in two, by a value that comes with it. */
-  const VARIANTS = ["out_of_memory_cpu", "path_not_set_source"];
+  const VARIANTS = [
+    "out_of_memory_cpu",
+    "path_not_found_midway",
+    "path_not_set_source",
+  ];
 
   it("each one in WS_API.md has a title and an advice, and none is left over", () => {
     // the chapter that lists the codes, with its groups (####) and without the rest
@@ -241,6 +245,18 @@ describe("failureLine", () => {
     expect(
       line({ code: "path_not_set", params: { option: "source_path" } }),
     ).toBe("No backgrounds folder for the PSD");
+  });
+
+  it("tells a folder that went away from a wrong path", () => {
+    const missing = (at: object) =>
+      read({ code: "path_not_found", params: { path: "/out" }, at });
+    const wrong = missing({ section: "nodes", index: 1 });
+    expect(render(failureLine(wrong))).toBe("Folder or file not found: /out");
+    const gone = missing({ section: "nodes", index: 1, done: 0, total: 9 });
+    expect(render(failureLine(gone))).toBe(
+      "The folder disappeared during the run: /out",
+    );
+    expect(failureHint(gone)).toBe("failure.code.path_not_found_midway.hint");
   });
 
   it("falls back to the runner's words for a code of a newer runner", () => {
