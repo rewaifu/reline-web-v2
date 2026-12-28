@@ -69,6 +69,38 @@ describe("built-in rules", () => {
     ],
     ["upscale", { model: "" }, "model", "Fill in “Model path”"],
     [
+      "folder_reader",
+      { path: " ~/raws" },
+      "path",
+      "“Path to folder”: the path contains an invalid character “~”",
+    ],
+    [
+      "folder_writer",
+      { path: "~" },
+      "path",
+      "“Path to folder”: the path contains an invalid character “~”",
+    ],
+    [
+      "folder_writer",
+      { path: "'/content/out'" },
+      "path",
+      "“Path to folder”: the path contains an invalid character “'”",
+    ],
+    [
+      "folder_writer",
+      {
+        postprocess: { psd: { enabled: true, source_path: '"/content/raws"' } },
+      },
+      "postprocess.psd.source_path",
+      '“Backgrounds folder”: the path contains an invalid character “"”',
+    ],
+    [
+      "upscale",
+      { model: "~/4x.pth" },
+      "model",
+      "“Model path”: the path contains an invalid character “~”",
+    ],
+    [
       "upscale",
       { exact_tiler_size: 64 },
       "exact_tiler_size",
@@ -104,6 +136,19 @@ describe("built-in rules", () => {
       ).toEqual([]);
     },
   );
+
+  it.each([
+    "/content/drive/MyDrive/ch 1 ",
+    '/content/drive/MyDrive/Re:Zero/"What?"',
+    "~draft/ch~1",
+    "'90s",
+  ])("a path the runner takes is no error: %s", (path) => {
+    const reader = createNode("folder_reader")!;
+    reader.options.path = path;
+    expect(
+      validateNodes([reader]).filter((d) => d.severity === "error"),
+    ).toEqual([]);
+  });
 
   it("an option that is not in use is not checked", () => {
     const upscale = createNode("upscale")!;

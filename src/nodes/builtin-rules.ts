@@ -43,6 +43,34 @@ const filled = (
       ]
     : [];
 
+const BAD_CHARACTER = {
+  home: /^(~)(?:\/|$)/u,
+  quotes: /^(["']).*\1$/u,
+};
+
+const goodPath = (
+  path: string,
+  label: MessageKey,
+  value: string | undefined,
+): Finding[] => {
+  const typed = String(value ?? "").trim();
+  const character = Object.values(BAD_CHARACTER)
+    .map((bad) => bad.exec(typed)?.[1])
+    .find((found) => found !== undefined);
+  if (character === undefined) return filled(path, label, value);
+  return [
+    {
+      code: "node.path",
+      severity: "error",
+      path,
+      message: message("diag.badCharacter", {
+        field: message(label),
+        character,
+      }),
+    },
+  ];
+};
+
 const above = (
   min: number,
   path: string,
@@ -62,16 +90,16 @@ const above = (
 
 export const readerRules: Rules = ({ options }) => {
   const { path } = options as FolderReaderNodeOptions;
-  return filled("path", "form.folder_reader.path", path);
+  return goodPath("path", "form.folder_reader.path", path);
 };
 
 export const writerRules: Rules = ({ options }) => {
   const { path, postprocess } = options as FolderWriterNodeOptions;
   const psd = postprocess?.psd;
   return [
-    ...filled("path", "form.folder_writer.path", path),
+    ...goodPath("path", "form.folder_writer.path", path),
     ...(psd?.enabled === true
-      ? filled(
+      ? goodPath(
           "postprocess.psd.source_path",
           "form.folder_writer.psdSource",
           psd.source_path,
@@ -84,7 +112,7 @@ export const upscaleRules: Rules = ({ options }) => {
   const { model, tiler, exact_tiler_size, target_scale } =
     options as UpscaleNodeOptions;
   return [
-    ...filled("model", "form.upscale.model", model),
+    ...goodPath("model", "form.upscale.model", model),
     ...(tiler === TilerType.EXACT
       ? above(
           TILE_OVERLAP,

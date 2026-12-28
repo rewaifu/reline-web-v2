@@ -18,6 +18,7 @@ export const ru = {
     field: "Поле «{field}»: {detail}",
     required: "Заполните «{field}»",
     tooSmall: "«{field}»: нужно значение больше {min}",
+    badCharacter: "«{field}»: путь содержит недопустимый символ «{character}»",
     orphan:
       "Тип «{type}» не определён в этой сборке — раннер может его не знать",
     validateFailed: "Проверка ноды не выполнилась: {detail}",
@@ -44,6 +45,8 @@ export const en: typeof ru = {
     field: "Field “{field}”: {detail}",
     required: "Fill in “{field}”",
     tooSmall: "“{field}” has to be greater than {min}",
+    badCharacter:
+      "“{field}”: the path contains an invalid character “{character}”",
     orphan:
       "Type “{type}” is not defined in this build — the runner may not know it",
     validateFailed: "The node check did not run: {detail}",
