@@ -309,6 +309,27 @@ describe("saving and deleting after a sync", () => {
     expect(p.presetsDisk()).toBe("synced");
   });
 
+  it("an overwritten preset does not come back from a runner that has it", async () => {
+    const p = await fresh();
+    const old = p.saveUserPreset("Same", [node()]);
+    runner.files.set(`${old.id}.json`, fileOf(old.id, "Same"));
+    vi.spyOn(Date, "now").mockReturnValueOnce(Date.now() + 1);
+    const { id } = p.saveUserPreset("Same", []);
+    await p.syncPresets();
+    expect([...runner.files.keys()]).toEqual([`${id}.json`]);
+  });
+
+  it("a save the browser refuses keeps the old preset, runner or not", async () => {
+    const p = await fresh();
+    await p.syncPresets();
+    const old = p.saveUserPreset("Live", [node()]);
+    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    expect(() => p.saveUserPreset("Live", [])).toThrow("refused");
+    expect(names(p.allPresets())).toContain(old.id);
+  });
+
   it("hiding a stock preset is local and never touches the disk", async () => {
     const p = await fresh();
     await p.syncPresets();

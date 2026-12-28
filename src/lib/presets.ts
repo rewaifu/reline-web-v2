@@ -2,14 +2,14 @@ import type { NodeOptions, StackNode } from "~/types/node";
 import { signal } from "reze-js";
 import { NodeType, ReaderNodeMode, DType, FilterType } from "~/types/enums";
 import { createDefaultNodes, createNode } from "~/lib/nodes";
-import type { LocalText } from "~/lib/i18n";
+import { message, type LocalText } from "~/lib/i18n";
 import { storage } from "~/lib/storage";
 import {
   deleteDiskPreset,
   listDiskPresets,
   writeDiskPreset,
 } from "~/lib/presets-disk";
-import { errorText } from "~/lib/local-error";
+import { errorText, LocalError } from "~/lib/local-error";
 
 export interface ConfigPreset {
   id: string;
@@ -174,7 +174,7 @@ const writeDeleted = (ids: string[]) => {
   else storage.setJson(DELETED_KEY, ids);
 };
 
-const isUserId = (id: string): boolean => id.startsWith("user-");
+export const isUserId = (id: string): boolean => id.startsWith("user-");
 
 /**
  * Bring the presets and the runner's folder together: what the disk has is
@@ -247,11 +247,13 @@ export const saveUserPreset = (
     // JSON round-trip: store items are reactive proxies, not plain objects
     nodes: JSON.parse(JSON.stringify([...nodes])),
   };
-  const list = loadUserPresets();
-  list.push(preset);
-  writeUserPresets(list);
+  const replaced = allPresets().filter((old) => old.name === name);
+  const list = [...loadUserPresets(), preset];
+  if (!writeUserPresets(list))
+    throw new LocalError(message("panel.presets.saveFailed"));
   userPresets = list;
   toDisk(() => writeDiskPreset(preset));
+  for (const { id } of replaced) deletePreset(id);
   return preset;
 };
 

@@ -36,8 +36,12 @@ export const ru = {
       aria: "Пресет",
       namePlaceholder: "Название пресета",
       save: "Сохранить",
+      overwriteAsk: "Это название уже занято. Перезаписать пресет?",
+      saveFailed:
+        "Браузер не дал сохранить пресет. Скачайте конфиг файлом на вкладке «Код»",
       remove: "Удалить",
       removeNamed: "Удалить пресет {name}",
+      removeAsk: "Удалить пресет «{name}»? Вернуть его будет нельзя.",
       disk: {
         idle: "Диск раннера: не синхронизировано",
         syncing: "Диск раннера: синхронизация…",
@@ -141,8 +145,12 @@ export const en: typeof ru = {
       aria: "Preset",
       namePlaceholder: "Preset name",
       save: "Save",
+      overwriteAsk: "This name is taken. Overwrite the preset?",
+      saveFailed:
+        "The browser refused to save the preset. Download the config as a file on the Code tab",
       remove: "Delete",
       removeNamed: "Delete preset {name}",
+      removeAsk: "Delete the preset “{name}”? It cannot be brought back.",
       disk: {
         idle: "Runner disk: not synced",
         syncing: "Runner disk: syncing…",
