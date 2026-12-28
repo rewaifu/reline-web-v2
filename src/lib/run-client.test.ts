@@ -8,7 +8,8 @@ import {
   type RunOutcome,
 } from "~/lib/run-client";
 import type { LinkProbe, LinkReport, LinkState } from "~/lib/link-probe";
-import { linkReport } from "~/lib/link-status";
+import { linkReport, setLinkReport } from "~/lib/link-status";
+import { setEndpoint } from "~/lib/ws";
 import type { PureConfig } from "~/types/node";
 
 /** Frames travel as JSON here.
@@ -648,6 +649,21 @@ describe("reconnect", () => {
     expect(asked).toEqual(["ws://runner/run"]);
     // the field has another address
     expect(linkReport()).toBeUndefined();
+  });
+
+  it("shows the link as good again once the runner answers", async () => {
+    setEndpoint("ws://runner/run");
+    setLinkReport({ state: "online", url: "ws://other/run", at: 0 });
+    const socket = startRun(createRunClient(probe));
+    expect(linkReport()?.url).toBe("ws://runner/run");
+    socket.drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    last().drop();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(linkReport()?.state).toBe("offline");
+    last().open();
+    last().server({ m: "status", id: 1, d: { status: "running" } });
+    expect(linkReport()?.state).toBe("online");
   });
 
   it("writes a change of the link's state into the journal once", async () => {

@@ -23,7 +23,7 @@ import {
   type LinkProbe,
   type LinkState,
 } from "~/lib/link-probe";
-import { setLinkReport } from "~/lib/link-status";
+import { linkReport, setLinkReport } from "~/lib/link-status";
 
 export type RunPhase =
   | "idle"
@@ -875,6 +875,11 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
           if (attempt > 0) log("info", "run.reconnected");
           attempt = 0;
           lastLink = undefined;
+          const link = linkReport();
+          const known = link?.state === "online" && link.url === runUrl;
+          // the panel may still say why the runner was out of reach
+          if (!known && runUrl === endpoint().trim())
+            setLinkReport({ state: "online", url: runUrl, at: Date.now() });
           handleFrame(msg);
         },
       });
