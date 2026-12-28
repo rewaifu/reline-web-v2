@@ -18,6 +18,9 @@ const WAITING_MODELS = "Waiting for the model list from the runner…";
 const WAITING_FOLDER = "Waiting for the folder contents from the runner…";
 const REFUSAL = "No suggestions. No link to the runner";
 
+const scrolledTo = vi.fn<(this: Element) => void>();
+Element.prototype.scrollIntoView = scrolledTo;
+
 let reply: PromiseWithResolvers<unknown>;
 const refuse = () => reply.reject(new WsRequestError("closed", "ls"));
 
@@ -169,6 +172,21 @@ describe.each(FIELDS)(
     });
   },
 );
+
+it("what opens under the field is scrolled into view", async () => {
+  const seen = () => scrolledTo.mock.contexts.map((el) => el.textContent);
+  const { press } = focusField("dirs");
+  await after(1000);
+  expect(seen()).toContain(WAITING_FOLDER);
+  reply.resolve(folders("raws"));
+  await after(0);
+  expect(seen()).toContain("raws/");
+  ask.mockResolvedValue(folders("ch1", "ch2"));
+  scrolledTo.mockClear();
+  await press("Enter");
+  await after(250);
+  expect(seen()).toContain("ch1/ch2/");
+});
 
 describe("the line about waiting and the rows of an earlier answer", () => {
   it("takes the place of rows from another folder", async () => {

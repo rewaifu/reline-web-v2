@@ -2,6 +2,7 @@ import {
   For,
   Show,
   createUniqueId,
+  effect,
   onCleanup,
   signal,
   useContext,
@@ -448,6 +449,17 @@ export const PathRow: Component<PathRowProps> = (props) => {
   let listEl: HTMLUListElement | undefined;
 
   onCleanup(() => clearTimeout(timer));
+
+  // At the edge of the panel, what opens under the field would be out of sight.
+  // The field comes last: a low window has no room for both.
+  effect(() => {
+    if (open ? entries.length === 0 : problem === undefined) return;
+    queueMicrotask(() => {
+      const opened = inputEl?.parentElement?.lastElementChild;
+      opened?.scrollIntoView({ block: "nearest" });
+      inputEl?.scrollIntoView({ block: "nearest" });
+    });
+  });
 
   /** The list did not come: say why in place of the menu. The rows of an earlier
    * answer go too — the arrows would pick from a folder that is not on screen. */

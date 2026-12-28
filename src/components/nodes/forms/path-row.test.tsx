@@ -39,6 +39,8 @@ import { PathRow, type PathRowProps } from "~/components/nodes/forms/shared";
 import { setLocale } from "~/lib/i18n";
 import { WsRequestError } from "~/lib/ws";
 
+Element.prototype.scrollIntoView = () => {};
+
 const FOLDER = ["raws", "raws_extra", "other"];
 
 const Harness = (props: {
