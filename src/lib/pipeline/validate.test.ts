@@ -115,6 +115,34 @@ describe("built-in rules", () => {
     ).toEqual([]);
   });
 
+  const negative = (type: string, options: object) => {
+    setLocale("en");
+    const node = createNode(type)!;
+    Object.assign(node.options, options);
+    return validateNodes([node])
+      .filter((d) => d.code === "node.negative")
+      .map((d) => `${d.severity}: ${render(d.message)}`);
+  };
+
+  it.each([
+    ["level", { low_input: 200, high_input: 100 }, "input"],
+    ["sharp", { low_input: 200, high_input: 100 }, "input"],
+    ["level", { low_output: 200, high_output: 100 }, "output"],
+  ])("a negative is a warning: %s %o", (type, options, side) => {
+    expect(negative(type, options)).toEqual([
+      `warn: Low ${side} is above high ${side}: the page will be a negative`,
+    ]);
+  });
+
+  it.each([
+    { low_input: 200, high_input: 100, low_output: 200, high_output: 100 },
+    { low_input: 200, high_input: 100, low_output: 90, high_output: 90 },
+    { low_input: 100, high_input: 100 },
+    { low_output: 90, high_output: 90 },
+  ])("no warning when the page is not a negative: %o", (options) => {
+    expect(negative("level", options)).toEqual([]);
+  });
+
   it("an orphan is a warning, not an error", () => {
     const orphan: StackNode = {
       uid: "o",

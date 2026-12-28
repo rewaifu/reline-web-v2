@@ -54,6 +54,7 @@ import type { ResizeNodeOptions } from "~/types/options";
 import {
   readerRules,
   resizeRules,
+  thresholdRules,
   upscaleRules,
   writerRules,
 } from "./builtin-rules";
@@ -182,6 +183,7 @@ const BUILTINS: NodeDef[] = [
       canny: true,
       canny_type: CannyType.UNSHARP,
     }),
+    validate: thresholdRules,
   },
   {
     type: NodeType.RESIZE,
@@ -225,6 +227,7 @@ const BUILTINS: NodeDef[] = [
       high_output: 255,
       gamma: 1,
     }),
+    validate: thresholdRules,
   },
   {
     type: NodeType.CVT_COLOR,

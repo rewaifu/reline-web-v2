@@ -12,6 +12,9 @@ export const ru = {
     noWriter: "Нет включённой ноды записи — результат никуда не сохранится",
     beforeReader: "Не выполнится, потому что стоит перед чтением",
     afterWriter: "Не выполнится, потому что стоит после записи",
+    turnedInputs: "Нижний порог входа выше верхнего: страница выйдет негативом",
+    turnedOutputs:
+      "Нижний порог выхода выше верхнего: страница выйдет негативом",
     field: "Поле «{field}»: {detail}",
     required: "Заполните «{field}»",
     tooSmall: "«{field}»: нужно значение больше {min}",
@@ -35,6 +38,9 @@ export const en: typeof ru = {
     noWriter: "No enabled writer node — the result will not be saved",
     beforeReader: "Will not run because it comes before the reader",
     afterWriter: "Will not run because it comes after the writer",
+    turnedInputs: "Low input is above high input: the page will be a negative",
+    turnedOutputs:
+      "Low output is above high output: the page will be a negative",
     field: "Field “{field}”: {detail}",
     required: "Fill in “{field}”",
     tooSmall: "“{field}” has to be greater than {min}",

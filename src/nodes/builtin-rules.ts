@@ -5,6 +5,7 @@ import { ResizeType, TilerType } from "~/types/enums";
 import type {
   FolderReaderNodeOptions,
   FolderWriterNodeOptions,
+  LevelNodeOptions,
   ResizeNodeOptions,
   UpscaleNodeOptions,
 } from "~/types/options";
@@ -109,4 +110,30 @@ export const resizeRules: Rules = ({ options }) => {
   return (RESIZE_MODE_PARAMS[resize.resize_type as ResizeType] ?? []).flatMap(
     size,
   );
+};
+
+/** Only a warning: a negative can be wanted. */
+export const thresholdRules: Rules = ({ options }) => {
+  // “sharp” has no output thresholds
+  const {
+    low_input = 0,
+    high_input = 255,
+    low_output = 0,
+    high_output = 255,
+  } = options as Partial<LevelNodeOptions>;
+  const inputTurned = low_input > high_input;
+  // turned twice, the page is as it was
+  const negative = inputTurned
+    ? low_output < high_output
+    : low_output > high_output;
+  return negative
+    ? [
+        {
+          code: "node.negative",
+          severity: "warn",
+          path: inputTurned ? "high_input" : "high_output",
+          message: inputTurned ? "diag.turnedInputs" : "diag.turnedOutputs",
+        },
+      ]
+    : [];
 };
