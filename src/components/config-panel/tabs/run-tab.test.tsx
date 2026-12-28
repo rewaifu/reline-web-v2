@@ -1,5 +1,5 @@
 import { cleanup, fire, mount, settle } from "@rezejs/testing-library";
-import { store } from "reze-js";
+import { signal, store } from "reze-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AnalysisContext,
@@ -10,6 +10,7 @@ import { analyze } from "~/lib/config";
 import { raw, render, setLocale, type LocalText } from "~/lib/i18n";
 import { createNode, nodeRegistry } from "~/lib/nodes";
 import type { NodeDef } from "~/lib/nodes/types";
+import type { RunMessage, RunTrouble } from "~/lib/run-client";
 import type { StackNode } from "~/types/node";
 import { RunTab } from "./run-tab";
 
@@ -18,15 +19,20 @@ const asked = vi.hoisted(() => [] as unknown[][]);
 /** Whether the client takes a run on, or has another one already. */
 const free = vi.hoisted(() => ({ now: true }));
 /** Where the client's run is. */
-const run = vi.hoisted(() => ({ phase: "idle", stopAsked: false }));
+const run = vi.hoisted(() => ({
+  phase: "idle",
+  stopAsked: false,
+  messages: (): RunMessage[] => [],
+  troubles: [] as RunTrouble[],
+}));
 vi.mock("~/lib/run-client", () => ({
   runClient: {
     phase: () => run.phase,
     stopAsked: () => run.stopAsked,
     progress: () => undefined,
     runId: () => undefined,
-    messages: () => [],
-    troubles: () => [],
+    messages: () => run.messages(),
+    troubles: () => run.troubles,
     record: () => undefined,
     clearMessages: () => asked.push(["clear"]),
     start: () => {
@@ -86,6 +92,8 @@ beforeEach(() => {
   free.now = true;
   run.phase = "idle";
   run.stopAsked = false;
+  run.messages = () => [];
+  run.troubles = [];
 });
 afterEach(() => {
   cleanup();
@@ -146,6 +154,39 @@ describe("stopping a run", () => {
     const { button } = show();
     fire(button("■ Stop"), "click");
     expect(asked).toEqual([["stop"]]);
+  });
+});
+
+describe("the journal", () => {
+  it("is not pushed down by the explanations", () => {
+    run.messages = () => [{ at: 1, kind: "warn", text: raw("skipped") }];
+    run.troubles = [{ kind: "warn", text: raw("skipped, explained") }];
+    const text = show().el.textContent;
+    expect(text.indexOf("skipped, explained")).toBeGreaterThan(
+      text.indexOf("skipped"),
+    );
+  });
+
+  it("is scrolled to its last line in every run", async () => {
+    const height = vi
+      .spyOn(Element.prototype, "scrollHeight", "get")
+      .mockImplementation(function (this: Element) {
+        return this.childElementCount;
+      });
+    undo.push(() => height.mockRestore());
+    let messages = signal<RunMessage[]>([]);
+    run.messages = () => messages;
+    const { el } = show();
+    for (const at of [1, 2]) {
+      messages = [];
+      await settle();
+      for (const text of ["accepted", "skipped", "finished"]) {
+        messages = [...messages, { at, kind: "info", text: raw(text) }];
+        await settle();
+      }
+      const log = [...el.querySelectorAll("p")].at(-1)?.parentElement;
+      expect(log?.scrollTop).toBe(3);
+    }
   });
 });
 

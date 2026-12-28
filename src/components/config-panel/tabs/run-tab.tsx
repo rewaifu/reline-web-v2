@@ -75,10 +75,13 @@ export const RunTab: Component = () => {
 
   // The journal is the only record a failed run leaves behind, so it follows
   // its newest line: a line the user has to scroll for is a line they miss.
+  // The effect runs before `<For>` has added it.
   effect(() => {
     const el = logEl;
     if (el === undefined || run.messages().length === 0) return;
-    el.scrollTop = el.scrollHeight;
+    queueMicrotask(() => {
+      el.scrollTop = el.scrollHeight;
+    });
   });
 
   /** “Upscale (node 2)”: two nodes of one type have to be told apart. */
@@ -399,7 +402,6 @@ export const RunTab: Component = () => {
           </div>
         </Show>
       </Show>
-      <RunTroubles />
       <Show when={run.messages().length > 0}>
         <div class={styles.runLogBox}>
           <div class={styles.runLogHead}>
@@ -429,6 +431,7 @@ export const RunTab: Component = () => {
           </div>
         </div>
       </Show>
+      <RunTroubles />
     </div>
   );
 };
