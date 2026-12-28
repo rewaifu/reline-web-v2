@@ -124,7 +124,11 @@ export const formatBytes = (bytes: number | undefined): string | undefined => {
 export const describeStage = (p: RunProgress): string => {
   const detail = stageDetail(p);
   if (p.stage === undefined) return detail ?? t("run.preparing");
-  const stage = t(STAGE_KEYS[p.stage]);
+  const stage = t(
+    p.node === PureNodeType.CLEANDIR
+      ? "run.stage.cleandir"
+      : STAGE_KEYS[p.stage],
+  );
   return detail === undefined ? stage : `${stage} · ${detail}`;
 };
 

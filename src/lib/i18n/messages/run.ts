@@ -10,6 +10,7 @@ export const ru = {
     stage: {
       download: "Скачивание моделей",
       unarchive: "Распаковка архивов",
+      cleandir: "Очистка папки результата",
       read: "Чтение файлов",
       process: "Обработка изображений",
       write: "Запись результатов",
@@ -159,6 +160,7 @@ export const en: typeof ru = {
     stage: {
       download: "Downloading models",
       unarchive: "Unpacking archives",
+      cleandir: "Cleaning the output folder",
       read: "Reading files",
       process: "Processing images",
       write: "Writing results",
