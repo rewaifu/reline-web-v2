@@ -36,8 +36,10 @@ const loadNodes = (): StackNode[] => {
   // truncated by a full quota or hand-edited carries shapes the forms read
   // during render, and a throw there would break the render.
   // Unreadable storage and corrupt JSON both come back as `undefined`.
-  const nodes = sanitizeNodes(storage.getJson(STORAGE_KEY));
-  return nodes.length > 0 ? nodes : createDefaultNodes();
+  const saved = storage.getJson(STORAGE_KEY);
+  const nodes = sanitizeNodes(saved);
+  const emptied = Array.isArray(saved) && saved.length === 0;
+  return nodes.length > 0 || emptied ? nodes : createDefaultNodes();
 };
 
 export const App: Component = () => {

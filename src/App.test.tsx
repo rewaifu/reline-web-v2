@@ -91,6 +91,18 @@ it("an editor that is gone saves nothing", () => {
   expect(savedStack()).not.toContain("/raws/ch05");
 });
 
+it("a stack left empty is empty after a reload", () => {
+  const uids = stackNodes().map(({ uid }) => uid);
+  expect(uids).not.toEqual([]);
+  for (const payload of uids)
+    dispatchAction({ type: NodesActionType.DELETE, payload });
+  tick();
+  close();
+  cleanup();
+  mount(() => <App />);
+  expect(stackNodes()).toHaveLength(0);
+});
+
 it("several changes in a row are written once", () => {
   const write = vi.spyOn(localStorage, "setItem");
   setPath("/raws/ch05");
