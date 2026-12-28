@@ -28,6 +28,30 @@ export const useAddNode = (onSelect: (uid: string) => void) => {
   };
 };
 
+/** By the clock: `detail` is always 1 in Safari on iOS. */
+const DOUBLE_CLICK_MS = 300;
+let clickedAt = -Infinity;
+let doubled = false;
+window.addEventListener(
+  "click",
+  ({ timeStamp }) => {
+    doubled = timeStamp - clickedAt < DOUBLE_CLICK_MS;
+    clickedAt = timeStamp;
+  },
+  true,
+);
+
+/**
+ * Removes a node, but not with the second half of a double click: the first one
+ * has just moved another bin under the pointer.
+ */
+export const useRemoveNode = () => {
+  const dispatch = useContext(NodesDispatchContext);
+  return (uid: string) => {
+    if (!doubled) dispatch({ type: NodesActionType.DELETE, payload: uid });
+  };
+};
+
 /**
  * Enables or disables a node. Reachable from the node list and from the node
  * card — both must refuse to disable the last enabled node, or the pipeline

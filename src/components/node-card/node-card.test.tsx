@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fire, mount } from "@rezejs/testing-library";
+import { cleanup, fire, mount, tick } from "@rezejs/testing-library";
 import { store } from "reze-js";
 import {
   AnalysisContext,
@@ -211,6 +211,34 @@ describe("path field under the node store", () => {
     ).toEqual([t("chrome.rename"), t("chrome.collapse")]);
     const name = nodeLabel(NodeType.FOLDER_READER);
     expect(byLabel(view.el, t("chrome.swapNamed", { name }))).toHaveLength(1);
+  });
+
+  it.each([
+    ["screen", false],
+    ["phone", true],
+  ])("removes no node with a double click on a %s", (_, phone) => {
+    for (const node of nodes) node.collapsed = false;
+    const view = mountStack(
+      () => null,
+      () => false,
+      phone,
+    );
+    const click = (el: HTMLElement, timeStamp: number) => {
+      const event = new MouseEvent("click", { bubbles: true });
+      Object.defineProperty(event, "timeStamp", { value: timeStamp });
+      el.dispatchEvent(event);
+      tick();
+      return nodes.length;
+    };
+    const bin = () => byLabel(view.el, t("chrome.remove"))[0]!;
+    const count = nodes.length;
+
+    click(view.el, 0);
+    expect(click(bin(), 250)).toBe(count);
+    expect(click(bin(), 500)).toBe(count);
+    expect(click(bin(), 1000)).toBe(count - 1);
+    expect(click(bin(), 1250)).toBe(count - 1);
+    expect(click(bin(), 1600)).toBe(count - 2);
   });
 
   it("marks a disabled node on its stack card", async () => {

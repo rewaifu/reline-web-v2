@@ -9,7 +9,7 @@ import { NodesActionType } from "~/types/actions";
 import type { StackNode } from "~/types/node";
 import { createDragReorder, type DragHandlers } from "~/hooks/use-drag-reorder";
 import { flipReorder } from "~/hooks/use-flip-reorder";
-import { useToggleEnabled } from "~/hooks/use-node-actions";
+import { useRemoveNode, useToggleEnabled } from "~/hooks/use-node-actions";
 import { nodeLabel } from "~/lib/nodes";
 import { NodeOptionsForm } from "~/components/nodes/node-options-form";
 import { Slot } from "~/components/slot/slot";
@@ -44,6 +44,7 @@ const NodeBody = overridable("NodeBody", NodeOptionsForm);
 const NodeCardImpl: Component<NodeCardProps> = (props) => {
   const dispatch = useContext(NodesDispatchContext);
   const toggleEnabled = useToggleEnabled();
+  const remove = useRemoveNode();
   const analysis = useContext(AnalysisContext);
   let editing = signal(false);
   let draft = signal("");
@@ -202,10 +203,7 @@ const NodeCardImpl: Component<NodeCardProps> = (props) => {
               title={t("chrome.remove")}
               onClick={(e) => {
                 e.stopPropagation();
-                dispatch({
-                  type: NodesActionType.DELETE,
-                  payload: props.node.uid,
-                });
+                remove(props.node.uid);
               }}
             >
               <Icon name="trash" size={13} />
@@ -245,10 +243,7 @@ const NodeCardImpl: Component<NodeCardProps> = (props) => {
                 aria-label={t("chrome.remove")}
                 onClick={(e) => {
                   e.stopPropagation();
-                  dispatch({
-                    type: NodesActionType.DELETE,
-                    payload: props.node.uid,
-                  });
+                  remove(props.node.uid);
                 }}
               >
                 <Icon name="trash" size={16} />
