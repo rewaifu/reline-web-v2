@@ -212,9 +212,8 @@ CHANNELS[default]` in `screentone.tsx`): an unknown member returns `undefined`
   (`{render(label)}`) freezes. Wrap it in a fragment at the call site (`<>{expr}</>`), e.g. `UiTabs` tab
   labels and panel content. Verify the value updates after a language flip.
 - **Rows must be DOM nodes or arrays of nodes, not functions (F1)**: a `For` row whose value is a function
-  (`Show`, `dynamic`, a ternary, `Errored`, and in dev the `hotComponent` proxies) rebuilds on every list
-  change. `overridable` is therefore split into `resolveOverride(id, Base)` (read where the instance is
-  built) and `overrideKey(id)` (`NodeStack` rebuilds the rows on that key). Regression test:
+  (`Show`, `dynamic`, a ternary, and in dev the `hotComponent` proxies) rebuilds on every list
+  change. `NodeStack` therefore reads `resolveOverride(id, Base)` where it builds the list. Regression test:
   `node-card/reorder-identity.test.tsx`. Verify list identity against the **production build**
   (`pnpm build` + `pnpm serve`), not `pnpm dev` — dev HMR proxies are function rows.
 - **Read props where they are used.** Destructured props and `const x = props.y` copies are compiler

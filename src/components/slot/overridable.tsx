@@ -53,14 +53,9 @@ const identityOf = (entry: object): number => {
   return id;
 };
 
-/** Identifies the override chain of `id`: it changes exactly when the chain
- * does, so a caller that renders the chain once can rebuild when this changes. */
-export const overrideKey = (id: OverridableId): string =>
-  uiRegistry.overridesFor(id).map(identityOf).join(",");
-
 /** The component to render for `id` right now: the host's `Base` with every
- * override stacked on top of it. Not reactive — read it where the instance is
- * built, and rebuild the instance when `overrideKey(id)` changes. */
+ * override stacked on top of it. The binding that reads it runs again when the
+ * overrides change. */
 export const resolveOverride = <I extends OverridableId>(
   id: I,
   Base: Component<OverrideProps[I]>,
@@ -89,8 +84,8 @@ export const resolveOverride = <I extends OverridableId>(
  * rendered the original; with no override it is the original, with some it is
  * the chain they build. It follows the override list live, which makes its
  * output a binding — fine inside an element, but a list row must not be one
- * (every change of the list would rebuild all rows): rows use `resolveOverride`
- * and rebuild on `overrideKey`.
+ * (every change of the list would rebuild all rows): `resolveOverride` is read
+ * where the list is built.
  */
 export const overridable = <I extends OverridableId>(
   id: I,

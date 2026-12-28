@@ -26,7 +26,7 @@ interface Failure {
 export const Errored: Component<ErroredProps> = (props) => {
   // A failure of a body that was already on the page. One that happens while
   // the body is being built must not be written here: the closure below is run
-  // by an effect of the parent's, and a signal written from inside the effect
+  // by the effect that shows it, and a signal written from inside the effect
   // that reads it leaves that effect stale — the first update in the fallback,
   // say a click on its button, would build the fallback anew and lose the click.
   let late = signal<Failure | undefined>(undefined);
@@ -51,7 +51,7 @@ export const Errored: Component<ErroredProps> = (props) => {
   const fallback = ({ error }: Failure): JSX.Element =>
     untrack(() => props.fallback(() => error));
 
-  return () => {
+  const view = () => {
     if (late !== undefined) return fallback(late);
     const build: { done: boolean; failure?: Failure } = { done: false };
     let body: JSX.Element;
@@ -75,4 +75,8 @@ export const Errored: Component<ErroredProps> = (props) => {
     dispose();
     return fallback(build.failure);
   };
+
+  // An element, not `view` itself: read by the binding that builds the boundary,
+  // a late failure would build a new boundary, which fails again, without end.
+  return <div style={{ display: "contents" }}>{view()}</div>;
 };

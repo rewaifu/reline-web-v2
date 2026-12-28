@@ -27,7 +27,8 @@
   align-items: center;
   gap: var(--space-1);
 
-  &:empty {
+  // a contribution that shows nothing still leaves its element here
+  &:not(:has(> :not(:empty))) {
     display: none;
   }
 }

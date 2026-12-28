@@ -1,7 +1,21 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fire, mount, settle, tick } from "@rezejs/testing-library";
-import { dynamic, effect, Show, signal, type JSX } from "reze-js";
+import { dynamic, effect, Show, signal, store, type JSX } from "reze-js";
+import { ConfigPanel } from "~/components/config-panel/config-panel";
 import { Errored } from "~/components/errored/errored";
+import { NodeStack } from "~/components/node-card/node-card";
+import {
+  AnalysisContext,
+  NodesContext,
+  NodesDispatchContext,
+} from "~/context/contexts";
+import { createNodesDispatch } from "~/context/reducer";
+import { analyze } from "~/lib/config";
+import { raw, t } from "~/lib/i18n";
+import { nodeRegistry } from "~/lib/nodes";
+import { uiRegistry } from "~/lib/ui/registry";
+import { NodesActionType } from "~/types/actions";
+import type { StackNode } from "~/types/node";
 
 afterEach(cleanup);
 
@@ -114,7 +128,6 @@ describe("Errored", () => {
       );
     };
     const built = { early: 0, late: 0 };
-    // each in an element of its own: function siblings are re-read together
     const view = mount(() => (
       <>
         <div>
@@ -232,6 +245,99 @@ describe("Errored", () => {
         <Dyn />
       </Errored>
     ));
-    expect(view.el.textContent).toBe("fine");
+    expect(view.el.innerHTML).toBe(
+      '<div style="display:contents"><b>fine</b></div>',
+    );
+  });
+});
+
+describe("a part that fails after it was built", () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+
+  let level = signal(0);
+  let built = 0;
+  const Late = () => {
+    built += 1;
+    let node = signal<HTMLElement | undefined>(undefined);
+    effect(() => {
+      // the limit ends the rebuilding that used to hang the page
+      if (node !== undefined && level > 0 && built < 9) throw new Error("late");
+    });
+    return <p ref={(el) => (node = el)}>works</p>;
+  };
+
+  const mountPart = (nodes: StackNode[], part: () => JSX.Element) => {
+    level = 0;
+    built = 0;
+    return mount(() => (
+      <NodesContext value={nodes}>
+        <NodesDispatchContext value={createNodesDispatch(nodes)}>
+          <AnalysisContext value={() => analyze(nodes)}>
+            {part()}
+          </AnalysisContext>
+        </NodesDispatchContext>
+      </NodesContext>
+    )).el;
+  };
+
+  it("a tab says so, and is built anew when it is opened again", async () => {
+    uiRegistry.panelTab({ id: "late", label: raw("Late"), Component: Late });
+    const el = mountPart(store([]), () => (
+      <ConfigPanel selectedUid={() => null} />
+    ));
+    const open = async (label: string) => {
+      const tab = [...el.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+        ({ textContent }) => textContent === label,
+      );
+      fire(tab!, "click");
+      await settle();
+      return el.querySelector('[role="tabpanel"]')?.textContent;
+    };
+    expect(await open("Late")).toBe("works");
+    level = 1;
+    await settle();
+    expect(await open("Late")).toContain(t("panel.tabBroken"));
+    expect(built).toBe(1);
+    expect(await open(t("panel.tabs.code"))).toContain("[");
+    level = 0;
+    expect(await open("Late")).toBe("works");
+  });
+
+  it("a node form says so, and gives way to the form of another type", async () => {
+    nodeRegistry.define({
+      type: "late",
+      label: raw("Late"),
+      defaults: () => ({}),
+      Form: Late,
+    });
+    const nodes = store<StackNode[]>([
+      { uid: "a", type: "late", options: {}, collapsed: false },
+    ]);
+    const el = mountPart(nodes, () => (
+      <NodeStack
+        selectedUid={() => null}
+        isSelected={() => false}
+        onSelect={() => {}}
+        phone={false}
+      />
+    ));
+    expect(el.textContent).toContain("works");
+    level = 1;
+    await settle();
+    expect(el.textContent).toContain(t("form.broken"));
+    expect(built).toBe(1);
+    createNodesDispatch(nodes)({
+      type: NodesActionType.SWAP,
+      payload: { uid: "a", nodeType: "level" },
+    });
+    await settle();
+    expect(el.textContent).not.toContain(t("form.broken"));
+    expect(el.textContent).toContain(t("form.level.lowInput"));
   });
 });

@@ -70,7 +70,7 @@ Never `pkill -f`. Never start a second dev server without checking the first one
   once; never destructure props.
 - `effect` runs its first pass at creation, before the JSX below it exists: keep elements in a signal via a
   `ref` callback. There is no `onMount`.
-- A `<For>` row whose value is a function (`Show`, `dynamic`, ternary, `Errored`) makes every row rebuild
+- A `<For>` row whose value is a function (`Show`, `dynamic`, ternary) makes every row rebuild
   on any list change; rows are elements/fragments of elements. Check list identity on the production
   build, not `pnpm dev` (HMR wraps components).
 - `@rebase-ui/reze` reads `props.children` once: wrap a reactive child in a fragment.
