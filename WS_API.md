@@ -573,12 +573,12 @@ echo — только клиент; сервер не шлёт свои echo б�
 | `images_skipped`     | часть изображений не открылась                                        | `path`, `count`, `names`                        |
 | `clean_incomplete`   | `cleandir` не смог удалить часть файлов                               | `path`, `count`                                 |
 | `files_deleted`      | `cleandir` удалил не только изображения и PSD                         | `path`, `count`, `names`                        |
-| `psd_skipped`        | часть PSD не собралась                                                | `path`, `count`, `total`, `names`               |
+| `psd_skipped`        | страницы остались без PSD: фона нет или он не подошёл                 | `path`, `count`, `total`, `names`               |
 | `psd_none`           | PSD собирать не из чего: в папке результата или фонов нет изображений | `path`, `source` — папка фонов                  |
 
-Исключения — `images_skipped` и `files_deleted`: в `names` все эти файлы, но не больше тысячи.
-Имена даны относительно `path`. Служебные файлы macOS (`._001.png`) изображениями не
-считаются, и в `images_unreadable` тоже.
+Исключения — `images_skipped`, `files_deleted` и `psd_skipped`: в `names` все эти файлы, но
+не больше тысячи. Имена даны относительно `path`, у `psd_skipped` без расширения. Служебные
+файлы macOS (`._001.png`) изображениями не считаются, и в `images_unreadable` тоже.
 
 ## Чеклист реализатора (бэкенд) — статус
 

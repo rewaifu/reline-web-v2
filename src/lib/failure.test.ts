@@ -232,6 +232,24 @@ describe("failureLine", () => {
     ]);
   });
 
+  it("names the pages that are left without a PSD the same way", () => {
+    const names = ["ch2/1", "ch2/2", "ch2/3", "ch2/4", "ch2/5", "ch2/6"];
+    const failure = read({
+      code: "psd_skipped",
+      params: { path: "/out", count: 6, total: 9, names },
+    });
+    expect(render(failureLine(failure))).toBe(
+      "Some PSD files were not assembled: ch2/1, ch2/2, ch2/3 and 3 more",
+    );
+    expect(render(failureTitle(failure))).toBe(
+      "Some PSD files were not assembled",
+    );
+    expect(failureFacts(failure)).toEqual([
+      "Path: /out",
+      "Files: ch2/1, ch2/2, ch2/3, ch2/4, ch2/5, ch2/6",
+    ]);
+  });
+
   it("speaks of the memory and the path that are really meant", () => {
     const memory = (device: string) =>
       read({ code: "out_of_memory", params: { device } });
@@ -330,10 +348,6 @@ describe("failureFacts", () => {
     expect(facts("images_unreadable", { count: 9, names })).toEqual([
       "Files: 9",
       "For example: a.png, b.png",
-    ]);
-    expect(facts("psd_skipped", { count: 2, total: 9, names })).toEqual([
-      "Files: 2 of 9",
-      "Files: a.png, b.png",
     ]);
   });
 

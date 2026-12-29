@@ -99,7 +99,7 @@ const ABOUT_NAMES: ReadonlySet<string> = new Set([
   "archive_folder_exists",
 ]);
 /** Codes about files: the line names the first few, the card lists them all. */
-const fileList = v.picklist(["images_skipped", "files_deleted"]);
+const fileList = v.picklist(["images_skipped", "files_deleted", "psd_skipped"]);
 
 const readValue = (value: unknown): string | undefined => {
   if (typeof value === "string") return value.trim() || undefined;
@@ -196,13 +196,10 @@ const PLAIN_FACTS = [
 ] as const;
 
 const fileFacts = (params: Failure["params"]): string[] => {
-  const total = readValue(params.total);
   const amount = readValue(params.count);
   const { names, complete } = listOf(params);
   const facts: string[] = [];
-  if (amount !== undefined && total !== undefined)
-    facts.push(t("failure.fact.countOf", { count: amount, total }));
-  else if (amount !== undefined && !complete)
+  if (amount !== undefined && !complete)
     facts.push(t("failure.fact.count", { count: amount }));
   if (names !== "")
     facts.push(
