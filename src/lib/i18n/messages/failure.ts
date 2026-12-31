@@ -234,6 +234,11 @@ export const ru = {
         title: "Архивы с одинаковыми именами будут распакованы в разные папки",
         hint: "Если страницы в них одни и те же, удалите лишнюю папку, чтобы не обрабатывать их дважды",
       },
+      pages_same_name: {
+        title:
+          "Страницы с одинаковыми именами сохранятся с двойным расширением",
+        hint: "Например, 001.jpg при записи в PNG станет 001.jpg.png. Если это одна и та же страница, оставьте в папке чтения один файл, чтобы не обрабатывать её дважды",
+      },
       images_skipped: {
         title: "Пропущены изображения",
         hint: "Они не открылись, в результате этих страниц нет. Файлы повреждены или в формате, который раннер не читает",
@@ -487,6 +492,10 @@ export const en: typeof ru = {
         title:
           "Archives with the same name will be unpacked into separate folders",
         hint: "If they hold the same pages, delete the extra folder so that they are not processed twice",
+      },
+      pages_same_name: {
+        title: "Pages with the same name will be saved with a double extension",
+        hint: "For example, 001.jpg written as PNG becomes 001.jpg.png. If it is the same page, leave one file in the folder so that it is not processed twice",
       },
       images_skipped: {
         title: "Skipped images",

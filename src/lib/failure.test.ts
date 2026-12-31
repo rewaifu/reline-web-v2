@@ -250,6 +250,24 @@ describe("failureLine", () => {
     ]);
   });
 
+  it("names the pages that share a name the same way", () => {
+    const names = ["1.jpg", "1.png", "ch1/2.jpg", "ch1/2.psd"];
+    const failure = read({
+      code: "pages_same_name",
+      params: { path: "/raws", count: 4, names },
+    });
+    expect(render(failureLine(failure))).toBe(
+      "Pages with the same name will be saved with a double extension: 1.jpg, 1.png, ch1/2.jpg and 1 more",
+    );
+    expect(render(failureTitle(failure))).toBe(
+      "Pages with the same name will be saved with a double extension",
+    );
+    expect(failureFacts(failure)).toEqual([
+      "Path: /raws",
+      "Files: 1.jpg, 1.png, ch1/2.jpg, ch1/2.psd",
+    ]);
+  });
+
   it("speaks of the memory and the path that are really meant", () => {
     const memory = (device: string) =>
       read({ code: "out_of_memory", params: { device } });

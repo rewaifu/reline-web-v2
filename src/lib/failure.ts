@@ -99,7 +99,12 @@ const ABOUT_NAMES: ReadonlySet<string> = new Set([
   "archive_folder_exists",
 ]);
 /** Codes about files: the line names the first few, the card lists them all. */
-const fileList = v.picklist(["images_skipped", "files_deleted", "psd_skipped"]);
+const fileList = v.picklist([
+  "pages_same_name",
+  "images_skipped",
+  "files_deleted",
+  "psd_skipped",
+]);
 
 const readValue = (value: unknown): string | undefined => {
   if (typeof value === "string") return value.trim() || undefined;

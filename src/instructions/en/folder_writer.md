@@ -36,10 +36,12 @@ otherwise the config is not valid.
 
 ## Notes
 
-- File names are kept as they were. Of two pages with one name (`01.jpg` and
-  `01.png`) only one stays in the folder.
+- File names are kept as they were. Pages with one name get a double extension:
+  in the `png` format `01.jpg` and `01.png` are saved as `01.jpg.png` and
+  `01.png.png`.
 - Nested folders repeat the input structure.
 - PSD writes `.psd` into the `psd` subfolder next to the output and pairs
   processed files with backgrounds by file name: matching names first, then
   leftovers from both sides in name order (`img2` before `img10`) — until one
-  side runs out. No pair — the file is skipped, the run continues.
+  side runs out. Pages with one name need only one background for all of them. No
+  pair — the file is skipped, the run continues.
