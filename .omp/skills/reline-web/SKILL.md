@@ -112,7 +112,7 @@ The runner works from a reader to the first writer below it and skips the rest w
 marks the skipped nodes and gives "+" the place where a new node runs (an `ADD` without `index` appends). The marks
 are judged on the finished config, not on the stack: only there is a plugin's reader a `folder_reader`. `owners` of
 `exportConfig` lead from an entry back to its node; an entry that a hook put in place of another has no owner and
-gets no mark.
+gets no mark. A skipped node is a warning; a reader or a writer without a pair is an error, the runner refuses such a run.
 
 ## Plugins (`src/lib/plugins`, `sdk/`; author-facing docs: `docs/PLUGINS.en.md` / `docs/PLUGINS.ru.md`; the AI skill for writing plugins is `reline-plugin-author`)
 

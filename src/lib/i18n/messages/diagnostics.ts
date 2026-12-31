@@ -12,6 +12,10 @@ export const ru = {
     noWriter: "Нет включённой ноды записи — результат никуда не сохранится",
     beforeReader: "Не выполнится, потому что стоит перед чтением",
     afterWriter: "Не выполнится, потому что стоит после записи",
+    secondReader:
+      "Не выполнится, потому что это второе чтение подряд без записи",
+    secondWriter:
+      "Не выполнится, потому что это вторая запись подряд без чтения",
     turnedInputs: "Нижний порог входа выше верхнего: страница выйдет негативом",
     turnedOutputs:
       "Нижний порог выхода выше верхнего: страница выйдет негативом",
@@ -42,6 +46,10 @@ export const en: typeof ru = {
     noWriter: "No enabled writer node — the result will not be saved",
     beforeReader: "Will not run because it comes before the reader",
     afterWriter: "Will not run because it comes after the writer",
+    secondReader:
+      "Will not run because it is the second reader in a row without a writer",
+    secondWriter:
+      "Will not run because it is the second writer in a row without a reader",
     turnedInputs: "Low input is above high input: the page will be a negative",
     turnedOutputs:
       "Low output is above high output: the page will be a negative",

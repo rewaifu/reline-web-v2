@@ -62,6 +62,14 @@ export const ru = {
         title: "Результат некуда сохранять",
         hint: "После каждого чтения папки нужна своя «Запись папки»: добавьте её или включите",
       },
+      extra_reader: {
+        title: "Второе чтение подряд без записи",
+        hint: "После каждого чтения папки нужна своя «Запись папки»: добавьте её или включите. Либо уберите лишнее чтение",
+      },
+      extra_writer: {
+        title: "Записи нечего сохранять",
+        hint: "Перед каждой записью папки нужно своё «Чтение папки»: добавьте его или включите. Либо уберите лишнюю запись",
+      },
       unknown_node: {
         title: "Раннер не знает такую ноду",
         hint: "Обновите раннер или уберите ноду из стека. Ноду плагина должен поддерживать и раннер",
@@ -317,6 +325,14 @@ export const en: typeof ru = {
       no_writer: {
         title: "The result has nowhere to go",
         hint: "Every folder reader needs a “Folder Writer” after it: add one or enable it",
+      },
+      extra_reader: {
+        title: "A second reader in a row without a writer",
+        hint: "Every folder reader needs a “Folder Writer” after it: add or enable one, or remove the extra reader",
+      },
+      extra_writer: {
+        title: "The writer has nothing to save",
+        hint: "Every folder writer needs a “Folder Reader” before it: add or enable one, or remove the extra writer",
       },
       unknown_node: {
         title: "The runner does not know this node",

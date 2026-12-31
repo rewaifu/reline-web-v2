@@ -44,20 +44,26 @@ describe("a node that the runner skips is marked", () => {
   const marked = (order: string): string => {
     const nodes = stack(order);
     const { byUid } = analyze(nodes);
-    const isSkipped = ({ uid }: StackNode) =>
-      byUid.get(uid)?.some(({ code }) => code === "node.skipped");
-    return nodes.map((n, at) => (isSkipped(n) ? "-" : order[at])).join("");
+    const mark = ({ uid }: StackNode) => {
+      const found = byUid.get(uid)?.find(({ code }) => code === "node.skipped");
+      return found && (found.severity === "error" ? "!" : "-");
+    };
+    return nodes.map((node, at) => mark(node) ?? order[at]).join("");
   };
 
   it.each([
     ["RPW", "RPW"],
     ["RPWP", "RPW-"],
     ["PRPW", "-RPW"],
-    ["WRP", "-RP"],
-    ["RPWW", "RPW-"],
+    ["WRP", "!RP"],
+    ["RPWW", "RPW!"],
+    ["RPWPW", "RPW-!"],
+    ["RRPW", "R!PW"],
+    ["RPRPW", "RP!PW"],
+    ["RPwRPW", "RPw!PW"],
     ["RPWPRPW", "RPW-RPW"],
     ["RPwPW", "RPwPW"],
-    ["RPWrPW", "RPWr--"],
+    ["RPWrPW", "RPWr-!"],
     ["RPWp", "RPWp"],
     // the whole stack is told that it has no reader
     ["PW", "PW"],
@@ -75,10 +81,13 @@ describe("a node that the runner skips is marked", () => {
     expect(why("PRPW", 0)).toEqual(["diag.beforeReader"]);
     expect(why("RPWP", 3)).toEqual(["diag.afterWriter"]);
     expect(why("RPWPRPW", 3)).toEqual(["diag.afterWriter"]);
+    expect(why("RPRPW", 2)).toEqual(["diag.secondReader"]);
+    expect(why("RPWPW", 4)).toEqual(["diag.secondWriter"]);
   });
 
-  it("the mark does not stop the run", () => {
+  it("a second reader or writer in a row stops the run, other marks do not", () => {
     expect(analyze(stack("RPWP"))).toMatchObject({ errors: 0, warnings: 1 });
+    expect(analyze(stack("RRPWPW"))).toMatchObject({ errors: 2, warnings: 1 });
   });
 
   it("a plugin's node goes by what it is written as", () => {
@@ -99,7 +108,7 @@ describe("a node that the runner skips is marked", () => {
         nodes.splice(1, 0, writer);
       }),
     );
-    expect(marked("RPW")).toBe("R--");
+    expect(marked("RPW")).toBe("R-!");
   });
 
   it("an empty place left by a hook does not stop the run", () => {
