@@ -11,12 +11,7 @@ import { allPresets, presetById } from "~/lib/presets";
 import { copyText } from "~/lib/clipboard";
 import { parseConfig } from "~/lib/config";
 import { errorText, LocalError } from "~/lib/local-error";
-import {
-  modelsStale,
-  modelUrl,
-  preloadModelNames,
-  resolveModelName,
-} from "~/lib/model-db";
+import { modelsStale, modelUrl, preloadModelNames } from "~/lib/model-db";
 import {
   convertToStack,
   isLegacyConfig,
@@ -24,7 +19,7 @@ import {
 } from "~/lib/convert";
 import { unlinkedModels } from "~/lib/convert/upscale";
 import { sanitizeNodes } from "~/lib/node-shape";
-import type { PureConfig, PureNode, StackNode } from "~/types/node";
+import type { PureConfig, PureNode } from "~/types/node";
 import { message, render as localText, t, type LocalText } from "~/lib/i18n";
 import { Icon, UiSelect } from "~/components/ui";
 import styles from "../config-panel.module.scss";
@@ -140,17 +135,6 @@ const closeEditor = () => {
   draft = undefined;
 };
 
-/** A `stackKey` with the model names the editor settles on: once the list is
- * there it replaces a typed name by the nearest one, which is no edit. */
-const settledKey = async (key: string): Promise<string> => {
-  if (modelsStale()) return key;
-  const stack = JSON.parse(key) as Pick<StackNode, "options">[];
-  for (const { options } of stack)
-    if (options.is_own_model === false && typeof options.model === "string")
-      options.model = (await resolveModelName(options.model))?.name;
-  return JSON.stringify(stack);
-};
-
 export const CodeTab: Component = () => {
   const nodes = useContext(NodesContext);
   const dispatch = useContext(NodesDispatchContext);
@@ -224,13 +208,9 @@ export const CodeTab: Component = () => {
         status = undefined;
         waiting = true;
         await preloadModelNames();
-        const [was, is] = [
-          await settledKey(before),
-          await settledKey(stackKey()),
-        ];
         if (mine !== attempt) return;
         waiting = false;
-        if (is !== was)
+        if (stackKey() !== before)
           throw new LocalError(message("panel.legacy.stackChanged"));
         imported = readNodes(config);
       }

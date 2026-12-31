@@ -21,6 +21,7 @@ export const ru = {
     badCharacter: "«{field}»: путь содержит недопустимый символ «{character}»",
     sameFolder: "Чтение и запись идут в одну папку",
     writeInside: "Писать в output внутри неё",
+    modelNotListed: "Модели «{model}» нет в списке",
     orphan:
       "Тип «{type}» не определён в этой сборке — раннер может его не знать",
     validateFailed: "Проверка ноды не выполнилась: {detail}",
@@ -51,6 +52,7 @@ export const en: typeof ru = {
       "“{field}”: the path contains an invalid character “{character}”",
     sameFolder: "Reading and writing use the same folder",
     writeInside: "Write to an output folder inside it",
+    modelNotListed: "The model “{model}” is not in the list",
     orphan:
       "Type “{type}” is not defined in this build — the runner may not know it",
     validateFailed: "The node check did not run: {detail}",

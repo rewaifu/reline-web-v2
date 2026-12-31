@@ -1,4 +1,5 @@
 import { message, type MessageKey } from "~/lib/i18n";
+import { isUnlisted } from "~/lib/model-db";
 import type { NodeDef } from "~/lib/nodes/types";
 import type { Diagnostic } from "~/lib/pipeline/types";
 import { NodeType, ResizeType, TilerType } from "~/types/enums";
@@ -161,10 +162,23 @@ export const writerRules: Rules = (node, nodes = []) => {
 };
 
 export const upscaleRules: Rules = ({ options }) => {
-  const { model, tiler, exact_tiler_size, target_scale } =
-    options as UpscaleNodeOptions;
+  const upscale = options as UpscaleNodeOptions;
+  const { model, tiler, exact_tiler_size, target_scale } = upscale;
+  // only a warning: the file may lie on the runner already
+  const notListed: Finding[] =
+    !upscale.is_own_model && !upscale.model_url && isUnlisted(model)
+      ? [
+          {
+            code: "node.modelNotListed",
+            severity: "warn",
+            path: "model",
+            message: message("diag.modelNotListed", { model }),
+          },
+        ]
+      : [];
   return [
     ...goodPath("model", "form.upscale.model", model),
+    ...notListed,
     ...(tiler === TilerType.EXACT
       ? above(
           TILE_OVERLAP,

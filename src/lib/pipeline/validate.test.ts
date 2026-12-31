@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { analyze, stringToNodes } from "~/lib/config";
 import { raw, render, setLocale } from "~/lib/i18n";
 import { createDefaultNodes, createNode, nodeRegistry } from "~/lib/nodes";
 import { CONFIG_PRESETS } from "~/lib/presets";
 import { pipeline, validateNodes } from "~/lib/pipeline";
 import type { StackNode } from "~/types/node";
+
+vi.mock("~/lib/model-db", () => ({ isUnlisted: () => true }));
 
 const undo: (() => void)[] = [];
 afterEach(() => {
@@ -220,6 +222,24 @@ describe("built-in rules", () => {
         [1, required, undefined],
       ]);
     });
+  });
+
+  it("a model that is not in the list is a warning, unless it is an own one or has a link", () => {
+    setLocale("en");
+    const [picked, own, linked] = [
+      { model_url: undefined },
+      { model_url: undefined, is_own_model: true },
+      { model_url: "https://own.link/4x_c.pth" },
+    ].map((change) => {
+      const node = createNode("upscale")!;
+      Object.assign(node.options, { model: "4x_c", ...change });
+      return node;
+    });
+    const found = validateNodes([picked, own, linked]).filter((d) => d.path);
+    expect(found).toMatchObject([{ uid: picked.uid, severity: "warn" }]);
+    expect(render(found[0].message)).toBe(
+      "The model “4x_c” is not in the list",
+    );
   });
 
   it("an option that is not in use is not checked", () => {

@@ -25,9 +25,9 @@ import { render as localText, t, type LocalText } from "~/lib/i18n";
 import { errorText } from "~/lib/local-error";
 import { lsClient } from "~/lib/ls-client";
 import {
+  findModel,
   modelNames,
   modelsLoaded,
-  resolveModelName,
   type MdbModel,
 } from "~/lib/model-db";
 import styles from "./forms.module.scss";
@@ -676,9 +676,7 @@ export const PathRow: Component<PathRowProps> = (props) => {
             if (props.source !== "mdb") return;
             const typed = props.value;
             const { onInput, onPick } = props;
-            // leaving the field with a not-exact model name snaps it to the
-            // closest mdb entry — an invalid model must never survive
-            void resolveModelName(typed)
+            void findModel(typed)
               .then((hit) => {
                 if (hit === undefined) return;
                 // refocused meanwhile: the user is typing again, don't fight it

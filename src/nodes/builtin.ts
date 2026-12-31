@@ -21,7 +21,7 @@ import {
   convertUpscaleToPure,
   convertUpscaleToStack,
 } from "~/lib/convert/upscale";
-import { resolveModelName } from "~/lib/model-db";
+import { findModel } from "~/lib/model-db";
 import {
   CannyType,
   CvtType,
@@ -102,15 +102,15 @@ const prepareWriter: PrepareRun = async ({ options }, log) => {
   return { ...folder, postprocess: { psd: { ...psd, ...source } } };
 };
 
-/** The model picked from the database is forced onto a real entry (exact or
- * the closest match) so a run can never see an invalid model. */
+/** The list may have come after the name was typed: the link is put in now. */
 const prepareUpscale: PrepareRun = async (node, log) => {
   const { model, is_own_model, model_url } = node.options;
   if (typeof model !== "string") return undefined;
   if (is_own_model !== false)
     return cutSpaces("model", "form.upscale.model", model, log);
-  const hit = await resolveModelName(model);
-  if (hit === undefined) return undefined;
+  const hit = await findModel(model);
+  if (hit === undefined)
+    return cutSpaces("model", "form.upscale.model", model, log);
   if (hit.name === model && hit.url === model_url) return undefined;
   return { model: hit.name, model_url: hit.url };
 };

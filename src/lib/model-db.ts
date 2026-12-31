@@ -1,6 +1,7 @@
+import { signal } from "reze-js";
 import * as v from "valibot";
 import { storage } from "~/lib/storage";
-import { endpoint, wsHub } from "~/lib/ws";
+import { endpoint, WsRequestError, wsHub } from "~/lib/ws";
 import { ModelsReply } from "~/lib/ws/core";
 
 /** The model database: the non-own-model picker completes against these
@@ -16,6 +17,7 @@ import { ModelsReply } from "~/lib/ws/core";
 // of the old one must not be served for the next six hours
 const CACHE_KEY = "reline-web:mdb:v2";
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const LIST_WAIT_MS = 5000;
 
 export interface MdbModel {
   name: string;
@@ -64,12 +66,12 @@ const writeCache = (all: MdbModel[]): void => {
 /** Asks the runner for the list. Concurrent callers share one request; a
  * failure (no runner, an old runner without `models`, a broken reply) rejects
  * and leaves the index as it was, so the next call tries again. */
-const fetchModels = (): Promise<MdbModel[]> => {
+const fetchModels = (refresh = false): Promise<MdbModel[]> => {
   const address = endpoint();
   if (inflight?.address === address) return inflight.list;
-  const list = Promise.allSettled([wsHub.call("models", {})]).then(
+  const list = Promise.allSettled([wsHub.call("models", { refresh })]).then(
     ([reply]) => {
-      if (endpoint() !== address) return fetchModels();
+      if (endpoint() !== address) return fetchModels(refresh);
       inflight = undefined;
       if (reply.status === "rejected") throw reply.reason;
       // a changed or broken payload is an error, not an empty list
@@ -134,46 +136,28 @@ export const preloadModelNames = async (): Promise<void> => {
   }
 };
 
-/** Levenshtein distance — model names are short, O(n*m) is fine. */
-const levenshtein = (a: string, b: string): number => {
-  let prev: number[] = Array.from({ length: b.length + 1 }, () => 0);
-  let curr: number[] = Array.from({ length: b.length + 1 }, () => 0);
-  for (let j = 0; j <= b.length; j++) prev[j] = j;
-  for (let i = 1; i <= a.length; i++) {
-    curr[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const substitute = prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1);
-      curr[j] = Math.min(substitute, prev[j] + 1, curr[j - 1] + 1);
-    }
-    const swap = prev;
-    prev = curr;
-    curr = swap;
-  }
-  return prev[b.length];
-};
+let unlisted = signal<readonly string[]>([]);
 
-/** The mdb entry for a typed model name: exact (case-insensitive) hit, or
- * the closest match, so a typed-but-invalid name can never reach a run. */
-export const resolveModelName = async (
+/** The runner was asked for this name and does not have it either. */
+export const isUnlisted = (name: string): boolean =>
+  unlisted.includes(name.trim()) && modelUrl(name) === undefined;
+
+/** The entry of a typed model name, letter case aside. When the list at hand lacks
+ * it, the runner is asked for a fresh one: the model may be newer than the list.
+ * Rejects when no answer comes in time. */
+export const findModel = async (
   input: string,
 ): Promise<MdbModel | undefined> => {
   const query = input.trim().toLowerCase();
   if (query === "") return undefined;
-  const all = await modelNames();
-  const exact = all.find((m) => m.name.toLowerCase() === query);
-  if (exact !== undefined) return exact;
-  let best: MdbModel | undefined;
-  let bestScore = Number.POSITIVE_INFINITY;
-  for (const m of all) {
-    const name = m.name.toLowerCase();
-    let score = levenshtein(query, name);
-    // a typed prefix/substring of the real name ranks closer than raw edits
-    if (name.startsWith(query)) score -= query.length;
-    else if (name.includes(query)) score -= query.length / 2;
-    if (score < bestScore) {
-      bestScore = score;
-      best = m;
-    }
+  if (!modelsLoaded()) await fetchModels();
+  if (modelUrl(input) === undefined) {
+    const late = new Promise((_, reject) =>
+      setTimeout(reject, LIST_WAIT_MS, new WsRequestError("timeout", "models")),
+    );
+    await Promise.race([fetchModels(true), late]);
   }
-  return best;
+  const hit = (await modelNames()).find((m) => m.name.toLowerCase() === query);
+  if (hit === undefined) unlisted = [...unlisted, input.trim()];
+  return hit;
 };

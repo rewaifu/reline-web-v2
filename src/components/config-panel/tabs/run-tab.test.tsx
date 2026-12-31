@@ -71,8 +71,9 @@ const define = (prepare: NonNullable<NodeDef["prepare"]>): StackNode => {
 
 const show = (...nodes: StackNode[]) => {
   const analysis = analyze(nodes);
+  const stack = store(nodes);
   const { el } = mount(() => (
-    <NodesContext value={store(nodes)}>
+    <NodesContext value={stack}>
       <NodesDispatchContext
         value={({ payload }) => asked.push(["change", payload])}
       >
@@ -89,7 +90,7 @@ const show = (...nodes: StackNode[]) => {
     if (found === undefined) throw new Error(`no button “${label}”`);
     return found;
   };
-  return { el, button };
+  return { el, button, stack };
 };
 
 beforeEach(() => {
@@ -309,6 +310,34 @@ describe("starting a run", () => {
         "Prepared (node 1): the settings were not checked and stay as they are. no answer",
       ],
     ]);
+  });
+
+  it("what the preparation found is put in", async () => {
+    const node = define(async () => ({ model: "4x_b" }));
+    const { button } = show(node);
+    fire(button("▶ Start"), "click");
+    await settle();
+    expect(asked).toEqual([
+      ["clear"],
+      ["change", { uid: node.uid, options: { model: "4x_b" } }],
+      ["start"],
+    ]);
+  });
+
+  it("what was typed during the preparation stays, and the run goes without it", async () => {
+    const { promise, resolve } = Promise.withResolvers<{ model: string }>();
+    const node = define(() => promise);
+    node.options.model = "asked";
+    const { button, stack } = show(node, createNode("level")!);
+    fire(button("▶ Start"), "click");
+    stack[0].options.model = "typed";
+    stack[1].options.gamma = 2;
+    resolve({ model: "found" });
+    await settle();
+    expect(asked).toEqual([["clear"], ["start"]]);
+    expect(sent.config).toMatchObject({
+      nodes: [{ options: { model: "found" } }, { options: { gamma: 1 } }],
+    });
   });
 
   it("a refusal has the last word after what could not be checked", async () => {

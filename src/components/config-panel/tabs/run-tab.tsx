@@ -105,15 +105,19 @@ export const RunTab: Component = () => {
     }
   };
 
-  /** Each node type may adjust its node before the run (the upscale forces a
-   * non-own model onto a real mdb entry, so a run can never see an invalid
-   * model); the store is updated too, so the corrected value stays visible.
+  /** Each node type may adjust its node before the run (the upscale looks up the
+   * link of its model); the store is updated too, so the corrected value stays
+   * visible.
    * A failed preparation (mdb unreachable) must not block the run: the node goes
    * out with what is typed, and `notes` tells the journal so. */
   const prepareNodes = async (cancelled: AbortSignal) => {
-    const list = [...nodes];
+    // what is typed during the preparation is for the next run
+    const list = nodes.map((node) => ({
+      ...node,
+      options: { ...node.options },
+    }));
     const notes: { kind: "info" | "warn"; text: MessageDescriptor }[] = [];
-    for (const [index, node] of list.entries()) {
+    for (const node of list) {
       const prepare = nodeRegistry.get(node.type)?.prepare;
       if (prepare === undefined || node.enabled === false) continue;
       const name = nameOf(node.uid) ?? nodeLabel(node.type);
@@ -128,11 +132,16 @@ export const RunTab: Component = () => {
         // taken back meanwhile: the stack is left as it is
         if (cancelled.aborted) break;
         if (patch === undefined) continue;
-        dispatch({
-          type: NodesActionType.CHANGE,
-          payload: { uid: node.uid, options: patch },
-        });
-        list[index] = { ...node, options: { ...node.options, ...patch } };
+        const now = nodes.find(({ uid }) => uid === node.uid)?.options;
+        const untouched = Object.entries(node.options).every(
+          ([key, value]) => now?.[key] === value,
+        );
+        if (untouched)
+          dispatch({
+            type: NodesActionType.CHANGE,
+            payload: { uid: node.uid, options: patch },
+          });
+        Object.assign(node.options, patch);
       } catch (error) {
         const detail = errorText(error);
         const text = message("run.prepareFailed", { node: name, detail });
@@ -164,7 +173,6 @@ export const RunTab: Component = () => {
   const launch = async (url: string, cancelled: AbortSignal) => {
     const { list, notes } = await prepareNodes(cancelled);
     if (cancelled.aborted) return;
-    // the stack as it stands *now*: the preparation may have changed it
     const checked = analyze(list);
     const refused = checked.errors > 0;
     if (!refused) {

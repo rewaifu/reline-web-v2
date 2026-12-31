@@ -7,7 +7,7 @@ vi.mock("~/lib/ls-client", () => ({ lsClient: { ls: ask } }));
 vi.mock("~/lib/model-db", () => ({
   modelNames: ask,
   modelsLoaded: () => false,
-  resolveModelName: async () => undefined,
+  findModel: async () => undefined,
 }));
 
 import { PathRow, type PathRowProps } from "~/components/nodes/forms/shared";

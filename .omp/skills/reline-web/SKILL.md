@@ -577,8 +577,8 @@ property, not the visitor's. `src/lib/model-db.ts` keeps it in memory for the wh
 - Model completion must never wait on the network: `PathRow` skips its 250 ms debounce when
   `source === "mdb" && modelsLoaded()` (measured focus → populated list: ~5 ms vs a fetch plus
   250 ms before). Keep the debounce for `ls` sources — it exists to spare the runner.
-- `modelUrl` is an exact name match on purpose (legacy configs carry the database's own names);
-  `resolveModelName` is the fuzzy one used for typed input.
+- `modelUrl` looks into the loaded list, `findModel` asks the runner when the name is not there. A name
+  that is not listed stays as typed: the card warns, and the runner has the last word.
 
 ## Legacy configs (pre-preprocess format)
 

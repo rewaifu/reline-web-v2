@@ -32,11 +32,6 @@ const db = vi.hoisted(() => {
     module: {
       modelUrl: (name: string) => links?.[name],
       modelsStale: () => links === undefined,
-      /** The nearest name: here, the one that begins like it. */
-      resolveModelName: async (typed: string) => {
-        const name = Object.keys(links ?? {}).find((n) => n.startsWith(typed));
-        return name === undefined ? undefined : { name, url: links?.[name] };
-      },
       preloadModelNames: vi.fn(
         () => new Promise<void>((resolve) => waiting.push(resolve)),
       ),
@@ -371,15 +366,6 @@ describe("an import while the runner is silent", () => {
 
   it("a link the editor fills in meanwhile is no edit", async () => {
     const { applied, changeStack, choose } = show(using("used"));
-    await choose(legacy("m"));
-    changeStack(using("used", URL));
-    db.answer({ m: URL, used: URL });
-    await settle();
-    expect(applied()).toEqual([["m", URL]]);
-  });
-
-  it("neither is the name the editor corrects", async () => {
-    const { applied, changeStack, choose } = show(using("use"));
     await choose(legacy("m"));
     changeStack(using("used", URL));
     db.answer({ m: URL, used: URL });

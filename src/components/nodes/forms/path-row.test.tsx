@@ -29,10 +29,8 @@ const modelsLoaded = vi.hoisted(() => vi.fn<() => boolean>());
 vi.mock("~/lib/model-db", () => ({
   modelNames: models,
   modelsLoaded,
-  resolveModelName: async (typed: string) =>
-    typed === ""
-      ? undefined
-      : (await models()).find((m) => m.name.startsWith(typed)),
+  findModel: async (typed: string) =>
+    (await models()).find((m) => m.name === typed.toLowerCase()),
 }));
 
 import { PathRow, type PathRowProps } from "~/components/nodes/forms/shared";
@@ -312,9 +310,9 @@ describe("path completion", () => {
       expect(rows()).toEqual(["out/", "raws/", "raws_old/"]);
     });
 
-    it("does not open for a model after the field is left, and corrects the name", async () => {
+    it("does not open for a model after the field is left, and corrects the case", async () => {
       const { input, onPick, type, rows } = enter("mdb");
-      await type("2x_");
+      await type("2X_b");
       input.blur();
       await after(1000);
       expect(rows()).toEqual([]);
@@ -327,20 +325,20 @@ describe("path completion", () => {
       const late = Promise.withResolvers<{ name: string; url: string }[]>();
       models.mockReturnValue(late.promise);
       const emptied = enter("mdb");
-      await emptied.type("2x_");
+      await emptied.type("2X_b");
       emptied.input.blur();
       emptied.input.focus();
       await emptied.type("");
       emptied.input.blur();
       const own = enter("mdb");
-      await own.type("2x_");
+      await own.type("2X_b");
       own.input.blur();
       await own.click("Own model");
 
       late.resolve([{ name: "2x_b", url: "" }]);
       await after(0);
       expect(emptied.input.value).toBe("");
-      expect(own.input.value).toBe("2x_");
+      expect(own.input.value).toBe("2X_b");
       expect(own.onPick).not.toHaveBeenCalled();
     });
 
