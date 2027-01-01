@@ -27,6 +27,8 @@ export interface UiTabsProps {
   value: string;
   onChange: (value: string) => void;
   tabs: readonly UiTabDef[];
+  /** Tabs that leave a narrow row last, the first the very last. */
+  keep?: readonly string[];
   content: (value: string) => JSX.Element;
   /** A button after the tabs and their menu, there whatever tab is open. */
   rowEnd?: JSX.Element;
@@ -49,15 +51,16 @@ export const UiTabs: Component<UiTabsProps> = (props) => {
     "value",
     "onChange",
     "tabs",
+    "keep",
     "content",
     "rowEnd",
     "class",
   ]);
   // indexes kept on the row; undefined until measured (everything shows)
   let kept = signal<ReadonlySet<number> | undefined>(undefined);
-  let strip = signal<HTMLDivElement | undefined>(undefined);
-  let list = signal<HTMLDivElement | undefined>(undefined);
-  let burger = signal<HTMLButtonElement | undefined>(undefined);
+  let strip: HTMLDivElement | undefined;
+  let list: HTMLDivElement | undefined;
+  let burger: HTMLButtonElement | undefined;
 
   const onRow = (index: number) => kept?.has(index) ?? true;
   const overflow = computed(
@@ -68,7 +71,10 @@ export const UiTabs: Component<UiTabsProps> = (props) => {
     return tab === undefined ? value : render(tab.label);
   };
 
-  const measure = (selected: string, tabs: readonly UiTabDef[]) => {
+  const indexOf = (value: string) =>
+    props.tabs.findIndex((tab) => tab.value === value);
+
+  const measure = () => {
     if (strip === undefined || list === undefined || burger === undefined)
       return;
     const triggers = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
@@ -76,7 +82,8 @@ export const UiTabs: Component<UiTabsProps> = (props) => {
     const end = burger.nextElementSibling?.getBoundingClientRect().width;
     const next = fitTabs({
       widths: triggers.map((trigger) => trigger.offsetWidth),
-      active: tabs.findIndex((tab) => tab.value === selected),
+      active: indexOf(props.value),
+      keep: (props.keep ?? []).map(indexOf).filter((index) => index !== -1),
       available: strip.clientWidth - (end === undefined ? 0 : end + gap),
       gap,
       menu: burger.offsetWidth,
@@ -84,25 +91,16 @@ export const UiTabs: Component<UiTabsProps> = (props) => {
     if (!sameSet(kept, next)) kept = next;
   };
 
-  // re-fit when the selection or the tab set changes (the refs arrive after
-  // mount, so the strip, the row and the burger are read to subscribe to them);
-  // label width changes reach the observer through the tabs' own sizes
+  // the strip or a tab changes size (window, fonts, wording), a tab comes or goes
+  const observer = new ResizeObserver(measure);
+  onCleanup(() => observer.disconnect());
+
+  // a tab chosen from the menu comes to the row; a click on one that is there
+  // must not move the tabs under the pointer
   effect(() => {
-    const selected = props.value;
-    const tabs = props.tabs;
-    const bar = strip;
-    const row = list;
-    if (bar === undefined || row === undefined || burger === undefined) return;
+    const selected = indexOf(props.value);
     untrack(() => {
-      measure(selected, tabs);
-      // whenever the strip or any tab changes size (window, fonts, wording)
-      const observer = new ResizeObserver(() =>
-        measure(props.value, props.tabs),
-      );
-      observer.observe(bar);
-      for (const trigger of row.querySelectorAll('[role="tab"]'))
-        observer.observe(trigger);
-      onCleanup(() => observer.disconnect());
+      if (!onRow(selected)) measure();
     });
   });
 
@@ -113,11 +111,18 @@ export const UiTabs: Component<UiTabsProps> = (props) => {
       value={props.value}
       onValueChange={(value) => props.onChange(value)}
     >
-      <div ref={(el) => (strip = el)} class={styles.strip}>
+      <div
+        ref={(el) => {
+          strip = el;
+          observer.observe(el);
+        }}
+        class={styles.strip}
+      >
         <Tabs.List ref={(el) => (list = el)} class={styles.list}>
           <For each={props.tabs}>
             {(tab, index) => (
               <Tabs.Tab
+                ref={(el) => observer.observe(el, { box: "border-box" })}
                 value={tab.value}
                 class={styles.trigger}
                 // out of the flow, unfocusable and skipped by the arrow keys

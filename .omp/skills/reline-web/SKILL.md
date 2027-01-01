@@ -505,12 +505,12 @@ drag because the pointer is captured. Visible at rest (`--color-border-strong`),
 
 `UiTabs` is one row, never wrapped or scrolled sideways. Tabs that do not fit go into a burger `UiSelect`
 (`variant="icon"`, `itemLabel`) after them; the button in `rowEnd` stands last and takes its room first; the
-selected tab always stays on the row (`fitTabs` in
+selected tab always stays on the row, and those of `keep` leave it last (`fitTabs` in
 `components/ui/tabs/fit.ts`, pure + tested). Every tab stays mounted: the overflowed ones get `data-overflow` +
 `disabled` (out of flow, `visibility:hidden`, skipped by arrow keys) so their natural widths stay measurable;
 the idle burger is `position:absolute` for the same reason. Re-fit runs from a `ResizeObserver` (strip + tabs)
-and an effect on selection/labels (language). Tabs have natural width — never give them `flex-grow`, the
-measurement would include the growth.
+and when a tab is chosen that is not on the row: a click on one that is there must not move the others under the
+pointer. Tabs have natural width — never give them `flex-grow`, the measurement would include the growth.
 
 ## Phones & touch
 

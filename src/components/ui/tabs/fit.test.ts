@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fitTabs } from "./fit";
 
-const base = { gap: 4, menu: 32 };
+const base = { gap: 4, menu: 32, keep: [] };
 const sorted = (set: Set<number>) => [...set].sort((a, b) => a - b);
 
 describe("fitTabs", () => {
@@ -34,6 +34,14 @@ describe("fitTabs", () => {
       available: 150,
     });
     expect(sorted(kept)).toEqual([0, 3]);
+  });
+
+  it.each([
+    [231, [1, 2, 3]],
+    [210, [1, 3]],
+  ])("fills %i px with the tabs to keep first", (available, kept) => {
+    const input = { widths: [50, 40, 70, 60], active: 1, keep: [3, 1, 2] };
+    expect(sorted(fitTabs({ ...base, ...input, available }))).toEqual(kept);
   });
 
   it("keeps the selected tab even when it alone is too wide", () => {

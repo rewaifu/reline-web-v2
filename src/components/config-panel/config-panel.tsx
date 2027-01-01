@@ -15,6 +15,8 @@ export interface ConfigPanelProps {
 }
 
 const FALLBACK_TAB = "code";
+/** On a phone not every tab fits: these leave the row last. */
+const KEPT_TABS = ["run", "code", "presets"];
 const LOCALES = Object.keys(LOCALE_NAMES) as Locale[];
 
 /** The settings panel: a tab strip over whatever the panel registry holds — the
@@ -42,6 +44,7 @@ export const ConfigPanel: Component<ConfigPanelProps> = (props) => {
       value={active}
       onChange={(value) => (chosen = value)}
       tabs={tabs().map((tab) => ({ value: tab.id, label: tab.label }))}
+      keep={KEPT_TABS}
       rowEnd={
         <UiSelect
           variant="icon"
