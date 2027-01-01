@@ -23,6 +23,22 @@ export const setLinkReport = (report: LinkReport): void => {
   current = report;
 };
 
+/** Ask again in passing. A failure does not push out a good answer: a device that
+ * has just woken up may have no network yet. But what the runner is doing is then
+ * not known any more. */
+export const refreshLink = async (
+  url: string,
+  probe: LinkProbe = probeLink,
+): Promise<void> => {
+  const mine = latest;
+  const report = await probe(url);
+  if (mine !== latest) return;
+  const known = current;
+  const keep =
+    known?.url === url && known.state === "online" && report.state !== "online";
+  setLinkReport(keep ? { ...known, busy: undefined } : report);
+};
+
 /** Ask the link now. The newest question wins; an older answer is dropped. */
 export const checkLink = async (
   url: string,

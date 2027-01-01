@@ -619,6 +619,17 @@ describe("reconnect", () => {
     expect(linkReport()?.state).toBe("online");
   });
 
+  it.each([
+    ["ws://runner/run", false],
+    ["ws://other/run", true],
+  ])("once the run has ended, %s is known as busy: %s", (url, busy) => {
+    setEndpoint(url);
+    const socket = startRun(createRunClient(probe));
+    setLinkReport({ state: "online", url, busy: true, at: 0 });
+    socket.server({ m: "done", d: { ok: true, run_id: RUN_ID } });
+    expect(linkReport()?.busy).toBe(busy);
+  });
+
   it("writes a change of the link's state into the journal once", async () => {
     const client = createRunClient(probe);
     startRun(client).drop();
@@ -918,6 +929,24 @@ describe("reconnect", () => {
       expect(journal(client).at(-1)).toBe(t("failure.code.unknown_run.title"));
     },
   );
+
+  it("leaves a run behind until it learns how the run ended", async () => {
+    const client = createRunClient(probe);
+    startRun(client);
+    expect(client.leftBehind()).toBe(false);
+    await loseLink(client);
+    expect(client.leftBehind()).toBe(true);
+    client.recover("ws://runner/run");
+    tick();
+    last().open();
+    last().server({
+      m: "status",
+      d: { run_id: RUN_ID, status: "done", result: { ok: true } },
+    });
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(client.leftBehind()).toBe(false);
+  });
 
   it("asks about any run when it knows of none", () => {
     const client = createRunClient(probe);
@@ -1861,6 +1890,12 @@ describe("what went wrong", () => {
   it("leaves somebody else's run alone", () => {
     const client = createRunClient(probe);
     const socket = dial(client);
+    setLinkReport({
+      state: "online",
+      url: "ws://runner/run",
+      busy: false,
+      at: 0,
+    });
     const failure = { code: "busy" };
     socket.server({ m: "error", id: 1, d: { failure, run_id: "theirs" } });
     tick();
@@ -1870,6 +1905,7 @@ describe("what went wrong", () => {
     expect(journal(client).at(-1)).toBe(t("failure.code.busy.title"));
     // the report must not call it ours either
     expect(client.record()?.runId).toBeUndefined();
+    expect(linkReport()).toMatchObject({ busy: true, runId: "theirs" });
   });
 
   it.each([

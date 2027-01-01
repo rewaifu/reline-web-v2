@@ -25,6 +25,7 @@ import {
   isFinalLinkState,
   probeLink,
   type LinkProbe,
+  type LinkReport,
   type LinkState,
 } from "~/lib/link-probe";
 import { linkReport, setLinkReport } from "~/lib/link-status";
@@ -147,6 +148,8 @@ export interface RunClient {
   /** “Stop” was pressed and the run has not ended yet. Unlike the `stopping`
    * phase it lasts through a reconnect and a reload. */
   readonly stopAsked: () => boolean;
+  /** We stopped watching a run without learning how it ended. */
+  readonly leftBehind: () => boolean;
   /** Begin a run. `false` when one is already going or there is no address. */
   start(url: string, pipeline: PureConfig): boolean;
   /** Asking again changes nothing. */
@@ -406,7 +409,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
   /** The run we stopped watching without learning how it ended. It may still be
    * going, so `recover` asks about it — until the page is reloaded: a runner
    * that is gone for good must not be dialled on every load. */
-  let leftBehind: { id: string; url: string } | undefined;
+  let leftBehind = signal<{ id: string; url: string } | undefined>(undefined);
   /** We are asking about that run at a new address. A tunnel that moved leads to
    * the same runner; any other runner has never heard of it, and an older one
    * (no `own`) is then asked what it is doing. */
@@ -506,9 +509,16 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
 
   /** The run is over, live or as a snapshot tells it: the warnings first, then
    * how it ended — the last journal line is the outcome. */
+  /** The runner itself has just said what it is doing. */
+  const noteRunner = (doing: Pick<LinkReport, "busy" | "runId">) => {
+    const link = linkReport();
+    if (link?.url === runUrl) setLinkReport({ ...link, ...doing });
+  };
+
   const conclude = (d: Record<string, unknown>) => {
     const warnings = readWarnings(d.warnings);
     warn(warnings.slice(told.length));
+    noteRunner({ busy: false });
     finish(endingOf(d, warnings.length), true);
   };
 
@@ -788,6 +798,8 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
           log("error", trouble.text);
           return;
         }
+        if (failure?.code === "busy")
+          noteRunner({ busy: true, runId: readText(d.run_id) });
         finish(
           {
             // a run the runner has forgotten is not known to have failed
@@ -1039,6 +1051,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     record: () => record,
     runId: () => runId,
     stopAsked: () => stopState !== undefined,
+    leftBehind: () => leftBehind !== undefined,
     start,
     stop,
     giveUp,

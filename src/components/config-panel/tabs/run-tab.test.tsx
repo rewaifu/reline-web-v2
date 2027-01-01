@@ -9,8 +9,10 @@ import {
 import { analyze } from "~/lib/config";
 import { raw, render, setLocale, type LocalText } from "~/lib/i18n";
 import { createNode, nodeRegistry } from "~/lib/nodes";
+import type { LinkReport } from "~/lib/link-probe";
 import type { NodeDef } from "~/lib/nodes/types";
 import type { RunMessage, RunTrouble } from "~/lib/run-client";
+import { endpoint } from "~/lib/ws";
 import type { StackNode } from "~/types/node";
 import { RunTab } from "./run-tab";
 
@@ -23,6 +25,7 @@ const free = vi.hoisted(() => ({ now: true }));
 const run = vi.hoisted(() => ({
   phase: "idle",
   stopAsked: false,
+  leftBehind: false,
   messages: (): RunMessage[] => [],
   troubles: [] as RunTrouble[],
 }));
@@ -30,6 +33,7 @@ vi.mock("~/lib/run-client", () => ({
   runClient: {
     phase: () => run.phase,
     stopAsked: () => run.stopAsked,
+    leftBehind: () => run.leftBehind,
     progress: () => undefined,
     runId: () => undefined,
     messages: () => run.messages(),
@@ -47,12 +51,16 @@ vi.mock("~/lib/run-client", () => ({
       asked.push(["report", kind, render(text)]),
   },
 }));
+const link = vi.hoisted(() => ({
+  report: undefined as LinkReport | undefined,
+}));
 const code = vi.hoisted(() => ({ edited: false }));
 vi.mock("./code-tab", () => ({ codeEdited: () => code.edited }));
 vi.mock("~/lib/link-status", () => ({
   checkLink: async (url: string) => void asked.push(["checkLink", url]),
+  refreshLink: async (url: string) => void asked.push(["refreshLink", url]),
   linkChecking: () => false,
-  linkReport: () => undefined,
+  linkReport: () => link.report,
 }));
 
 const undo: (() => void)[] = [];
@@ -99,6 +107,8 @@ beforeEach(() => {
   free.now = true;
   run.phase = "idle";
   run.stopAsked = false;
+  run.leftBehind = false;
+  link.report = undefined;
   run.messages = () => [];
   run.troubles = [];
   code.edited = false;
@@ -393,6 +403,7 @@ describe("resuming a run", () => {
   ])("while %s, with %s in the field: %s", (phase, address, possible) => {
     vi.useFakeTimers();
     run.phase = phase;
+    run.leftBehind = true;
     const { el, button } = show();
     const field = el.querySelector("input")!;
     field.value = address;
@@ -402,4 +413,47 @@ describe("resuming a run", () => {
     vi.advanceTimersByTime(700);
     expect(asked).toEqual(possible ? [["checkLink", address]] : []);
   });
+
+  it.each<[string, Partial<LinkReport> | undefined, boolean, boolean]>([
+    ["off: the runner has not been asked", undefined, false, false],
+    ["off: another one was", { url: "ws://other/run" }, false, false],
+    ["off: the runner is free", { busy: false }, false, false],
+    ["on: the runner is busy", { busy: true }, false, true],
+    ["on: the runner does not say", {}, false, true],
+    ["on: the runner is out of reach", { state: "noNetwork" }, false, true],
+    ["on: a run was left behind", { busy: false }, true, true],
+  ])("%s", (_name, report, leftBehind, possible) => {
+    if (report !== undefined)
+      link.report = { state: "online", url: endpoint(), at: 0, ...report };
+    run.leftBehind = leftBehind;
+    expect(show().button("⟳ Resume").disabled).toBe(!possible);
+  });
+
+  it.each(["visibilitychange", "focus", "online"])(
+    "the runner is asked again on %s",
+    (event) => {
+      vi.useFakeTimers();
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      const back = () => {
+        window.dispatchEvent(new Event(event));
+        window.dispatchEvent(new Event(event));
+        vi.advanceTimersByTime(700);
+      };
+      show();
+      vi.advanceTimersByTime(700);
+      asked.length = 0;
+      back();
+      expect(asked).toEqual([]);
+      hidden.mockReturnValue(false);
+      back();
+      expect(asked).toEqual([["refreshLink", endpoint()]]);
+      run.phase = "running";
+      back();
+      run.phase = "idle";
+      cleanup();
+      back();
+      expect(asked).toHaveLength(1);
+      hidden.mockRestore();
+    },
+  );
 });

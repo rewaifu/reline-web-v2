@@ -21,7 +21,12 @@ import { errorText } from "~/lib/local-error";
 import { Icon } from "~/components/ui";
 import { runClient, type RunMessage } from "~/lib/run-client";
 import { isFinalLinkState, type LinkState } from "~/lib/link-probe";
-import { checkLink, linkChecking, linkReport } from "~/lib/link-status";
+import {
+  checkLink,
+  linkChecking,
+  linkReport,
+  refreshLink,
+} from "~/lib/link-status";
 import { endpoint, setEndpoint } from "~/lib/ws";
 import {
   describeStage,
@@ -57,6 +62,9 @@ const CODE_EDITED: Diagnostic[] = [
 
 /** Two presses closer than this are one: nobody has read the new label yet. */
 const SAME_PRESS_MS = 700;
+
+/** Somebody is back at the page, or the network is. */
+const RETURNS = ["visibilitychange", "focus", "online"];
 
 /** How a link state is drawn: the dot's colour says whether to wait, to act or
  * that all is well. */
@@ -228,12 +236,35 @@ export const RunTab: Component = () => {
     const timer = window.setTimeout(() => void checkLink(url), 700);
     onCleanup(() => window.clearTimeout(timer));
   });
+  // meanwhile a run may have been started or stopped from another device
+  let returned = 0;
+  const onReturn = () => {
+    window.clearTimeout(returned);
+    returned = window.setTimeout(() => {
+      const url = endpoint().trim();
+      if (url && !taken() && !document.hidden) void refreshLink(url);
+    }, 700);
+  };
+  for (const event of RETURNS) window.addEventListener(event, onReturn);
+  onCleanup(() => {
+    window.clearTimeout(returned);
+    for (const event of RETURNS) window.removeEventListener(event, onReturn);
+  });
   /** The newest report, if it is about the address in the field. */
   const link = () => {
     const report = linkReport();
     return report !== undefined && report.url === endpoint().trim()
       ? report
       : undefined;
+  };
+  /** Off while there is nothing to go back to. Only the runner can tell that: one
+   * that is out of reach may have a run. */
+  const canResume = () => {
+    const report = link();
+    const free =
+      report === undefined ||
+      (report.state === "online" && report.busy === false);
+    return canMoveToNewAddress() || (!taken() && (run.leftBehind() || !free));
   };
 
   const stageText = () => {
@@ -294,7 +325,7 @@ export const RunTab: Component = () => {
         <button
           type="button"
           class={styles.runBtn}
-          disabled={(taken() && !canMoveToNewAddress()) || !endpoint().trim()}
+          disabled={!canResume() || !endpoint().trim()}
           onClick={() => run.recover()}
         >
           {t("panel.run.resume")}
