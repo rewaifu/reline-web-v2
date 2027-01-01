@@ -8,6 +8,7 @@ import { endpoint } from "~/lib/ws/endpoint";
 import {
   deleteDiskPreset,
   diskFiles,
+  inBatches,
   listDiskPresets,
   writeDiskPreset,
 } from "~/lib/presets-disk";
@@ -278,15 +279,18 @@ export const syncPresets = async (): Promise<void> => {
     writeUserPresets(merged);
     userPresets = merged;
 
-    await Promise.all([
+    await inBatches([
+      ...[...deleted].map((id) => () => deleteDiskPreset(id)),
       ...(draft ? [...merged, draft] : merged)
         .filter(
           (preset) =>
             (!onDisk.has(preset.id) || remote.legacy.has(preset.id)) &&
             !occupied.has(`${preset.id}.json`),
         )
-        .map((preset) => writeDiskPreset(preset, remote.legacy.get(preset.id))),
-      ...[...deleted].map((id) => deleteDiskPreset(id)),
+        .map(
+          (preset) => () =>
+            writeDiskPreset(preset, remote.legacy.get(preset.id)),
+        ),
     ]);
     writeDeleted(readDeleted().filter((id) => !deleted.has(id)));
     knownFiles = new Set([

@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { NodeType } from "~/types/enums";
 import type { StackNode } from "~/types/node";
 
@@ -29,12 +37,17 @@ const runner = vi.hoisted(() => ({
   /** The code a delete is refused with. */
   refusal: undefined as string | undefined,
   beforeReply: undefined as ((call: string) => void) | undefined,
+  /** How long one file takes. The next request waits for the one before. */
+  msPerFile: 0,
+  previous: Promise.resolve(),
   files: new Map<string, string>(),
   pipelines: new Map<string, unknown>(),
   calls: [] as string[],
 }));
 
-vi.mock("~/lib/ws", () => {
+vi.mock("~/lib/ws", async () => {
+  await import("~/lib/ws/core");
+  const { wsMethods } = await import("~/lib/ws/methods");
   class WsRequestError extends Error {
     constructor(
       readonly kind: string,
@@ -53,6 +66,15 @@ vi.mock("~/lib/ws", () => {
         runner.calls.push(call);
         runner.beforeReply?.(call);
         if (runner.down) throw new WsRequestError("closed", name);
+        if (runner.msPerFile) {
+          const sent = Date.now();
+          runner.previous = runner.previous.then(
+            () => new Promise((done) => setTimeout(done, runner.msPerFile)),
+          );
+          await runner.previous;
+          if (Date.now() - sent > (wsMethods.get(name)?.timeoutMs ?? 17_000))
+            throw new WsRequestError("timeout", name);
+        }
         const file = String(data.name);
         switch (name) {
           case "config_list":
@@ -98,6 +120,13 @@ const node = (type: string = NodeType.LEVEL): StackNode =>
 const fileOf = (id: string, name = id, nodes: unknown[] = [node()]) =>
   JSON.stringify({ id, name, description: "", nodes });
 
+/** This many presets that only the browser has. */
+const inBrowser = (count: number) => {
+  const ids = Array.from({ length: count }, (_, i) => `user-${i + 101}`);
+  const list = ids.map((id) => fileOf(id)).join();
+  localStorage.setItem("reline-web:presets", `[${list}]`);
+};
+
 const fresh = async () => {
   vi.resetModules();
   return import("~/lib/presets");
@@ -110,6 +139,7 @@ beforeEach(() => {
   runner.down = false;
   runner.refusal = undefined;
   runner.beforeReply = undefined;
+  runner.msPerFile = 0;
   runner.files = new Map();
   runner.pipelines.clear();
   runner.calls = [];
@@ -176,6 +206,46 @@ describe("presets on the runner's disk", () => {
     await p.syncPresets();
     expect(p.presetsDisk()).toBe("synced");
     expect(names(p.allPresets())).toContain("user-32");
+  });
+
+  it("reads and rewrites a full folder on a slow disk", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const ids = Array.from({ length: 50 }, (_, i) => `user-${i + 101}`);
+    for (const id of ["draft", ...ids])
+      runner.files.set(`${id}.json`, fileOf(id));
+    runner.msPerFile = 4000;
+    const p = await fresh();
+    void p.syncPresets();
+    await vi.advanceTimersByTimeAsync(450_000);
+    expect(p.presetsDisk()).toBe("synced");
+    expect(names(p.allPresets())).toEqual(expect.arrayContaining(ids));
+  });
+
+  it("a deleted preset leaves the disk though the others cannot be written", async () => {
+    runner.files.set("user-31.json", fileOf("user-31"));
+    localStorage.setItem("reline-web:presets:deleted", '["user-31"]');
+    inBrowser(5);
+    const p = await fresh();
+    runner.beforeReply = (call) => {
+      if (call.startsWith("config_write")) throw new Error("disk full");
+    };
+    await p.syncPresets();
+    expect(p.presetsDisk()).toBe("failed");
+    expect(runner.files.size).toBe(0);
+  });
+
+  it("sends no more presets once the address is another one", async () => {
+    inBrowser(12);
+    const p = await fresh();
+    const { setEndpoint } = await import("~/lib/ws/endpoint");
+    runner.beforeReply = (call) => {
+      if (call.startsWith("config_write"))
+        setEndpoint("ws://127.0.0.1:9000/run");
+    };
+    await p.syncPresets();
+    expect(runner.files.size).toBe(5);
+    expect(p.presetsDisk()).toBe("idle");
   });
 
   it("adds a runnable pipeline to older presets and keeps drafts separate", async () => {

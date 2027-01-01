@@ -3,6 +3,7 @@ import { analyze } from "~/lib/config";
 import { raw, type LocalText } from "~/lib/i18n";
 import { sanitizeNodes } from "~/lib/node-shape";
 import { WsRequestError, wsHub } from "~/lib/ws";
+import { endpoint } from "~/lib/ws/endpoint";
 import type { ConfigPreset } from "~/lib/presets";
 
 /**
@@ -58,6 +59,19 @@ export const diskFiles = async () =>
     await wsHub.call("config_list", {}),
   );
 
+/** The runner answers one by one: the last of many requests would wait too long.
+ * Nothing more is sent once the address is another one. */
+export const inBatches = async (
+  requests: Array<() => Promise<void>>,
+): Promise<void> => {
+  const address = endpoint();
+  for (let at = 0; at < requests.length; at += 5) {
+    if (address !== endpoint())
+      throw new WsRequestError("addressChanged", "config_list");
+    await Promise.all(requests.slice(at, at + 5).map((send) => send()));
+  }
+};
+
 /** Read every preset file, the draft before the others: `onDraft` gets it at
  * once. Rejects when the runner cannot be reached or does not know the method;
  * a single bad file only lands in `skipped`. */
@@ -70,11 +84,11 @@ export const listDiskPresets = async (
     return { enabled: false, presets: [], skipped: [], legacy };
   const presets: ConfigPreset[] = [];
   const skipped: string[] = [];
-  await Promise.all(
+  await inBatches(
     list.entries
       .filter((name) => name.endsWith(".json"))
       .sort((a, b) => Number(b === DRAFT_FILE) - Number(a === DRAFT_FILE))
-      .map(async (name) => {
+      .map((name) => async () => {
         try {
           const reply = v.parse(
             v.object({ content: v.string() }),

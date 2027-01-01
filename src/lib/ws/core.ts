@@ -55,6 +55,8 @@ export const ConfigReadReply = v.object({
 });
 
 const fileName = v.pipe(v.string(), v.minLength(1));
+/** A cloud drive may be slow, and a file waits for the ones asked before it. */
+const DISK_TIMEOUT_MS = 60_000;
 
 wsMethods.define({
   name: "config_list",
@@ -66,12 +68,14 @@ wsMethods.define({
   name: "config_read",
   request: v.object({ name: fileName }),
   response: ConfigReadReply,
+  timeoutMs: DISK_TIMEOUT_MS,
 });
 
 wsMethods.define({
   name: "config_write",
   request: v.object({ name: fileName, content: v.string() }),
   response: v.object({ name: v.string() }),
+  timeoutMs: DISK_TIMEOUT_MS,
 });
 
 wsMethods.define({
@@ -79,4 +83,5 @@ wsMethods.define({
   request: v.object({ name: fileName }),
   // the runner answers a bare `ok`: its payload is empty
   reply: "ok",
+  timeoutMs: DISK_TIMEOUT_MS,
 });
