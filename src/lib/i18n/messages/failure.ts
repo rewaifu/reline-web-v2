@@ -96,7 +96,7 @@ export const ru = {
       },
       path_not_found: {
         title: "Папка или файл не найдены",
-        hint: "Путь ищется на машине раннера, а не на вашем компьютере. Проверьте написание, а в Colab — что Google Диск подключён",
+        hint: "Путь ищется на машине раннера, а не на вашем компьютере. Проверьте, что он написан верно, а диск с этой папкой подключён",
       },
       path_not_found_midway: {
         title: "Папка пропала во время прогона",
@@ -117,6 +117,10 @@ export const ru = {
       storage_lost: {
         title: "Диск перестал отвечать",
         hint: "Так бывает, когда отключается Google Диск, сетевая папка или внешний диск. Подключите его и запустите снова",
+      },
+      drive_not_mounted: {
+        title: "Диск не подключён",
+        hint: "Подключите его на машине раннера и запустите снова. Если он подключён, проверьте, что эта папка существует",
       },
       no_images: {
         title: "В папке нет изображений",
@@ -172,7 +176,7 @@ export const ru = {
       },
       cuda_unavailable: {
         title: "Раннер не видит видеокарту NVIDIA",
-        hint: "Включите «Разрешить апскейл на CPU» в апскейле (это намного медленнее) или запустите раннер на машине с видеокартой. В Colab: «Среда выполнения» → «Сменить среду выполнения» → GPU",
+        hint: "Включите «Разрешить апскейл на CPU» в апскейле (это намного медленнее) или запустите раннер на машине с видеокартой. В облаке видеокарту обычно включают в настройках машины",
       },
       cuda_error: {
         title: "Видеокарта вернула ошибку",
@@ -360,7 +364,7 @@ export const en: typeof ru = {
       },
       path_not_found: {
         title: "Folder or file not found",
-        hint: "The path is looked up on the runner's machine, not on your computer. Check the spelling, and in Colab check that Google Drive is mounted",
+        hint: "The path is looked up on the runner's machine, not on your computer. Check that it is spelled right and that the disk with this folder is mounted",
       },
       path_not_found_midway: {
         title: "The folder disappeared during the run",
@@ -382,6 +386,10 @@ export const en: typeof ru = {
       storage_lost: {
         title: "The disk stopped answering",
         hint: "This happens when Google Drive, a network folder or an external disk disconnects. Connect it and run again",
+      },
+      drive_not_mounted: {
+        title: "The disk is not mounted",
+        hint: "Mount it on the runner's machine and run again. If it is mounted, check that this folder exists",
       },
       no_images: {
         title: "The folder has no images",
@@ -437,7 +445,7 @@ export const en: typeof ru = {
       },
       cuda_unavailable: {
         title: "The runner sees no NVIDIA GPU",
-        hint: "Turn on “Allow CPU upscale” in the upscale node (much slower) or start the runner on a machine with a GPU. In Colab: Runtime → Change runtime type → GPU",
+        hint: "Turn on “Allow CPU upscale” in the upscale node (much slower) or start the runner on a machine with a GPU. In the cloud the GPU is usually turned on in the settings of the machine",
       },
       cuda_error: {
         title: "The GPU returned an error",

@@ -65,10 +65,9 @@ describe("the codes", () => {
 });
 
 describe("the advice", () => {
-  // a name with an arrow after it is a step in Colab's own menu, not ours to check
   it.each([
-    ["ru", ru, /«([^»]+)»(?! →)/gu],
-    ["en", en, /“([^”]+)”(?! →)/gu],
+    ["ru", ru, /«([^»]+)»/gu],
+    ["en", en, /“([^”]+)”/gu],
   ] as const)(
     "names controls as they are called on screen: %s",
     (_, dict, quoted) => {
