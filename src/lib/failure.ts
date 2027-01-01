@@ -101,6 +101,7 @@ const ABOUT_NAMES: ReadonlySet<string> = new Set([
 /** Codes about files: the line names the first few, the card lists them all. */
 const fileList = v.picklist([
   "pages_same_name",
+  "files_skipped",
   "images_skipped",
   "files_deleted",
   "psd_skipped",

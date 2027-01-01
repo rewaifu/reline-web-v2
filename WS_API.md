@@ -602,16 +602,21 @@ echo — только клиент; сервер не шлёт свои echo б�
 | `archive_beside`     | рядом с папкой для `unarchive` лежит архив с её именем, `raws.zip`    | `path` — архив                                  |
 | `archives_same_name` | у нескольких архивов одно имя, к их папкам добавлено расширение       | `path` — папка чтения, `count`, `names` — папки |
 | `pages_same_name`    | у страниц одно имя, при записи к нему добавлено расширение исходника  | `path`, `count`, `names`                        |
+| `files_skipped`      | в папке лежат не только изображения, остальные файлы не читаются      | `path`, `count`, `names`                        |
 | `images_skipped`     | часть изображений не открылась                                        | `path`, `count`, `names`                        |
 | `clean_incomplete`   | `cleandir` не смог удалить часть файлов                               | `path`, `count`                                 |
 | `files_deleted`      | `cleandir` удалил не только изображения и PSD                         | `path`, `count`, `names`                        |
 | `psd_skipped`        | страницы остались без PSD: исходника нет или он не подошёл            | `path`, `count`, `total`, `names`               |
 | `psd_none`           | PSD собирать не из чего: не найдены исходники или страницы результата | `path`, `source` — папка исходников             |
 
-Исключения — `pages_same_name`, `images_skipped`, `files_deleted` и `psd_skipped`: в `names`
-все эти файлы, но не больше тысячи. Имена даны относительно `path`, у `psd_skipped` без
-расширения. Служебные файлы macOS (`._001.png`) изображениями не считаются, и в
-`images_unreadable` тоже.
+Исключения — `pages_same_name`, `files_skipped`, `images_skipped`, `files_deleted` и
+`psd_skipped`: в `names` все эти файлы, но не больше тысячи. Имена даны относительно `path`, у
+`psd_skipped` без расширения.
+
+Изображения раннер узнаёт по расширению: `.png`, `.jpg`, `.webp`, `.bmp`, `.tiff`, `.gif`, `.psd` и
+другие, весь список в `PICTURE_EXTENSIONS` раннера. `.heic`, `.avif`, `.jxl`, `.jp2` и `.tga` в нём
+тоже есть, но открыть их раннер не может, поэтому они попадают в `images_skipped` или
+`images_unreadable`. Служебные файлы вроде `.DS_Store`, `Thumbs.db` и `._001.png` пропускаются молча.
 
 ## Чеклист реализатора (бэкенд) — статус
 

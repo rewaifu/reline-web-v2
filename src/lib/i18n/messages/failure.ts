@@ -130,7 +130,7 @@ export const ru = {
       },
       no_images: {
         title: "В папке нет изображений",
-        hint: "Проверьте путь. Если изображения лежат во вложенных папках, включите «Рекурсивно», а если в архивах — «Распаковка архивов»",
+        hint: "Проверьте путь. Раннер узнаёт изображения по расширению, например .png или .jpg. Если они лежат во вложенных папках, включите «Рекурсивно», а если в архивах — «Распаковка архивов»",
       },
       images_unreadable: {
         title: "Ни одно изображение не открылось",
@@ -260,6 +260,10 @@ export const ru = {
         title:
           "Страницы с одинаковыми именами сохранятся с двойным расширением",
         hint: "Например, 001.jpg при записи в PNG станет 001.jpg.png. Если это одна и та же страница, оставьте в папке чтения один файл, чтобы не обрабатывать её дважды",
+      },
+      files_skipped: {
+        title: "Эти файлы не изображения и будут пропущены",
+        hint: "Раннер узнаёт изображения по расширению. Если среди этих файлов есть страница, допишите к её имени .png или .jpg, а если нужны страницы из архива, включите «Распаковка архивов»",
       },
       images_skipped: {
         title: "Пропущены изображения",
@@ -408,7 +412,7 @@ export const en: typeof ru = {
       },
       no_images: {
         title: "The folder has no images",
-        hint: "Check the path. Turn on “Recursive” if the images are in subfolders, and “Unarchive” if they are in archives",
+        hint: "Check the path. The runner tells images by their extension, such as .png or .jpg. Turn on “Recursive” if they are in subfolders, and “Unarchive” if they are in archives",
       },
       images_unreadable: {
         title: "Not a single image could be opened",
@@ -539,6 +543,10 @@ export const en: typeof ru = {
       pages_same_name: {
         title: "Pages with the same name will be saved with a double extension",
         hint: "For example, 001.jpg written as PNG becomes 001.jpg.png. If it is the same page, leave one file in the folder so that it is not processed twice",
+      },
+      files_skipped: {
+        title: "These files are not images and will be skipped",
+        hint: "The runner tells images by their extension. If one of these files is a page, add .png or .jpg to its name, and if you need the pages in an archive, turn on “Unarchive”",
       },
       images_skipped: {
         title: "Skipped images",

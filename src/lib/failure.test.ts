@@ -213,6 +213,20 @@ describe("failureLine", () => {
     expect(render(failureTitle(many))).toBe("Пропущены изображения");
   });
 
+  it("names the files that are not images the same way", () => {
+    const names = ["ch1.zip", "credits.txt", "notes.txt", "todo.txt"];
+    const failure = read({
+      code: "files_skipped",
+      params: { path: "/raws", count: 4, names },
+    });
+    expect(render(failureLine(failure))).toBe(
+      "These files are not images and will be skipped: ch1.zip, credits.txt, notes.txt and 1 more",
+    );
+    expect(render(failureTitle(failure))).toBe(
+      "These files are not images and will be skipped",
+    );
+  });
+
   it("names the files that the cleaning deleted the same way", () => {
     const names = ["ch/raws.zip", "notes.txt", "run.py", "todo.txt"];
     const failure = read({

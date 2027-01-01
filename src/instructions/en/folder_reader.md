@@ -1,7 +1,8 @@
 ## What it does
 
-Reads images from a folder and feeds them into the pipeline. Can walk nested
-folders and unpack archives.
+Reads images from a folder and feeds them into the pipeline. Tells them by their
+extension: `.png`, `.jpg`, `.webp`, `.bmp`, `.tiff`, `.gif`, `.psd`. Skips the other files
+and names them in the journal. Can walk nested folders and unpack archives.
 
 ## Parameters
 
