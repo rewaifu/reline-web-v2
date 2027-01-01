@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { en, ru } from "~/lib/i18n/messages";
 import { CONFIG_PRESETS } from "~/lib/presets";
 import { NodeType } from "~/types/enums";
 import type { UpscaleNodeOptions } from "~/types/options";
@@ -36,8 +37,20 @@ describe("stock presets", () => {
     }
   });
 
-  it("points the default color preset at the published .safetensors", () => {
-    const color = CONFIG_PRESETS.find((preset) => preset.id === "color-mosrl");
+  it.each([
+    ["color-mosrl", "4x", "umzi_digital_art_mosr_l"],
+    ["color-smosr", "2x", "enhancr_da_smosr_v1"],
+  ] as const)("names the scale and the model of %s", (id, scale, model) => {
+    const color = CONFIG_PRESETS.find((preset) => preset.id === id);
+    const upscale = color?.nodes.find((node) => node.type === NodeType.UPSCALE);
+    expect(upscale?.options).toMatchObject({ model: `${scale}_${model}` });
+    expect(color?.name).toBe(`Default color ${scale}`);
+    for (const { panel } of [ru, en])
+      expect(panel.presets.description[id]).toContain(model);
+  });
+
+  it("points the 2x color preset at the published .safetensors", () => {
+    const color = CONFIG_PRESETS.find((preset) => preset.id === "color-smosr");
     const upscale = color?.nodes.find((node) => node.type === NodeType.UPSCALE);
     expect(upscale).toBeDefined();
     const options = upscale?.options as UpscaleNodeOptions | undefined;

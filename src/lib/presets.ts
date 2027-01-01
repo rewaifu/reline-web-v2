@@ -83,8 +83,20 @@ export const CONFIG_PRESETS: ConfigPreset[] = [
   },
   {
     id: "color-mosrl",
-    name: "Default color",
+    name: "Default color 4x",
     description: "panel.presets.description.color-mosrl",
+    nodes: [
+      reader(ReaderNodeMode.RGB),
+      upscale("4x_umzi_digital_art_mosr_l"),
+      level(),
+      resize(FilterType.ICATMULLROM),
+      writer(),
+    ],
+  },
+  {
+    id: "color-smosr",
+    name: "Default color 2x",
+    description: "panel.presets.description.color-smosr",
     nodes: [
       reader(ReaderNodeMode.RGB),
       // published as a bare .safetensors, not as the usual .tar.xz
