@@ -3,7 +3,7 @@ import type { Component } from "~/types/component";
 import { sanitizeNodes } from "~/lib/node-shape";
 import { storage } from "~/lib/storage";
 import { seedModelNames } from "~/lib/model-db";
-import { STORAGE_KEY } from "~/constants";
+import { CHANGED_AT_KEY, SAVED_AT_KEY, STORAGE_KEY } from "~/constants";
 import { createDefaultNodes } from "~/lib/nodes";
 import { locale } from "~/lib/i18n";
 import { RUN_ID_KEY, runClient } from "~/lib/run-client";
@@ -50,6 +50,12 @@ const loadNodes = (): StackNode[] => {
   const emptied = Array.isArray(saved) && saved.length === 0;
   return nodes.length > 0 || emptied ? nodes : createDefaultNodes();
 };
+
+/** What a change is judged by: folding a card is not one. */
+const contentOf = (nodes: readonly StackNode[]): string =>
+  JSON.stringify(
+    nodes.map((node) => ({ ...node, uid: undefined, collapsed: undefined })),
+  );
 
 export const App: Component = () => {
   const nodes = store(loadNodes());
@@ -138,10 +144,27 @@ export const App: Component = () => {
   }, 5000);
   onCleanup(() => clearInterval(refresh));
 
+  // The stack on the runner's disk is opened, unless this browser has a later
+  // change that no disk has yet.
+  const initial = contentOf(nodes);
+  const stack = computed(contentOf(nodes));
+  let dated = initial;
+  let changedAt = signal(Number(storage.get(CHANGED_AT_KEY)) || -1);
+  let savedAt = signal(Number(storage.get(SAVED_AT_KEY)) || -1);
+  persist(CHANGED_AT_KEY, () => changedAt);
+  persist(SAVED_AT_KEY, () => savedAt);
+  effect(() => {
+    if (stack === dated) return;
+    dated = stack;
+    // the draft may come from a computer whose clock is ahead
+    const draftAt = diskDraft()?.changedAt ?? 0;
+    changedAt = Math.max(Date.now(), changedAt + 1, draftAt + 1);
+  });
+
   // Never send the browser's saved presets to an arbitrary ?api= URL.
-  const initial = JSON.stringify(nodes);
-  let saved = initial;
-  let restored = false;
+  const current = () => ({ at: changedAt, stack });
+  let asked = untrack(current);
+  let opened = false;
   effect(() => {
     const url = endpoint();
     const disk = presetsDisk();
@@ -150,6 +173,11 @@ export const App: Component = () => {
       /^(wss:\/\/[a-f0-9]{16}\.kuma\.pics|wss?:\/\/(127\.0\.0\.1|localhost)(:\d+)?)\/run$/.test(
         url,
       );
+    const draft = diskDraft();
+    // the draft is opened as soon as it is there: the presets may take long
+    const waiting = disk !== "synced" && (opened || !draft);
+    // what is typed while it is being read gives way to a later one
+    if (waiting && draft !== null) asked = untrack(current);
     if (auto && (disk === "idle" || disk === "failed")) {
       const retry = window.setTimeout(
         () => void syncPresets(),
@@ -158,26 +186,32 @@ export const App: Component = () => {
       onCleanup(() => clearTimeout(retry));
       return;
     }
-    if (disk !== "synced") return;
-    const json = JSON.stringify(nodes);
-    if (!restored) {
-      restored = true;
-      const draft = diskDraft();
-      // The first remote read can finish after the user has started typing.
-      if (draft && json === initial && draft.nodes.length) {
-        untrack(() => {
-          dispatch({ type: NodesActionType.IMPORT, payload: draft.nodes });
-          saved = JSON.stringify(nodes);
-        });
-        return;
+    if (waiting) return;
+    let draftAt = draft ? (draft.changedAt ?? 0) : -1;
+    // one that cannot be read is replaced only by a change made after that
+    if (draft === null) draftAt = asked.at;
+    const isNew = (at: number) => at > draftAt && (!draft || at > savedAt);
+    if (!opened) {
+      opened = true;
+      if (
+        draft?.nodes.length &&
+        !isNew(asked.at) &&
+        contentOf(draft.nodes) !== asked.stack
+      ) {
+        untrack(() =>
+          dispatch({ type: NodesActionType.IMPORT, payload: draft.nodes }),
+        );
+        dated = stack;
+        changedAt = draftAt;
       }
     }
-    if (saved === json) return;
+    // opened just now, or saved by a page that did not get the answer
+    if (draft && draftAt === changedAt) savedAt = draftAt;
+    const at = changedAt;
+    if (!isNew(at)) return;
     const timer = window.setTimeout(() => {
-      const previous = saved;
-      saved = json;
-      void saveDraft(JSON.parse(json)).then((ok) => {
-        if (!ok && saved === json) saved = previous;
+      void saveDraft(JSON.parse(JSON.stringify(nodes)), at).then((ok) => {
+        if (ok) savedAt = at;
       });
     }, 750);
     onCleanup(() => clearTimeout(timer));

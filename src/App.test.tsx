@@ -113,7 +113,8 @@ it("several changes in a row are written once", () => {
   vi.advanceTimersByTime(100);
   expect(savedStack()).toContain("/raws/ch06");
   close();
-  expect(write).toHaveBeenCalledTimes(1);
+  const writes = write.mock.calls.filter(([key]) => key === STORAGE_KEY);
+  expect(writes).toHaveLength(1);
 });
 
 it("the language is changed with the button after the tabs", () => {

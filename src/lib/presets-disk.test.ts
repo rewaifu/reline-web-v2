@@ -156,13 +156,35 @@ describe("presets on the runner's disk", () => {
     expect(names(p.allPresets())).toContain("user-31");
   });
 
+  it("asks for the draft before the other files", async () => {
+    for (const id of ["chapter", "draft", "user-31"])
+      runner.files.set(`${id}.json`, fileOf(id));
+    const p = await fresh();
+    await p.syncPresets();
+    expect(runner.calls[1]).toBe("config_read draft.json");
+  });
+
+  it("one file that never comes does not keep the others away", async () => {
+    const p = await fresh();
+    const { WsRequestError } = await import("~/lib/ws");
+    for (const id of ["user-31", "user-32"])
+      runner.files.set(`${id}.json`, fileOf(id));
+    runner.beforeReply = (call) => {
+      if (call === "config_read user-31.json")
+        throw new WsRequestError("timeout", "config_read");
+    };
+    await p.syncPresets();
+    expect(p.presetsDisk()).toBe("synced");
+    expect(names(p.allPresets())).toContain("user-32");
+  });
+
   it("adds a runnable pipeline to older presets and keeps drafts separate", async () => {
     const p = await fresh();
     const { createDefaultNodes } = await import("~/lib/nodes");
     const nodes = createDefaultNodes();
     runner.files.set("user-1.json", fileOf("user-1", "Test", nodes));
     await p.syncPresets();
-    expect(await p.saveDraft(nodes)).toBe(true);
+    expect(await p.saveDraft(nodes, 1)).toBe(true);
     for (const file of ["user-1.json", "draft.json"])
       expect(runner.pipelines.get(file)).toMatchObject({
         nodes: expect.any(Array),

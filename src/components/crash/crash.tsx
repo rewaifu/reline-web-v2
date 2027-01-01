@@ -1,5 +1,5 @@
 import { CopyReport } from "~/components/copy-report/copy-report";
-import { STORAGE_KEY } from "~/constants";
+import { CHANGED_AT_KEY, STORAGE_KEY } from "~/constants";
 import type { Component } from "~/types/component";
 import { crashReport, errorDetail } from "~/lib/error-report";
 import { t } from "~/lib/i18n";
@@ -39,6 +39,9 @@ export const BrokenPart: Component<BrokenPartProps> = (props) => (
 export const clearStoredNodes = (): void => {
   // storage unavailable (private mode): the reload still gets a fresh tree
   storage.remove(STORAGE_KEY);
+  // or the same tree would come back from the runner's disk
+  const changedAt = Number(storage.get(CHANGED_AT_KEY)) || 0;
+  storage.set(CHANGED_AT_KEY, String(Math.max(Date.now(), changedAt + 1)));
 };
 
 export const Crash: Component<CrashProps> = (props) => {

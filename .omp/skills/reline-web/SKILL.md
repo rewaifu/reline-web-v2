@@ -627,3 +627,14 @@ uploaded, unreadable files are never overwritten, only `user-*` ids are taken), 
 while the state is `synced`; a delete that could not reach the runner is remembered (`reline-web:presets:deleted`) so
 the next sync does not resurrect it. The Presets tab syncs on open **only when the user chose a runner**
 (`endpointConfigured()`) — never dial the default address uninvited. localStorage stays the cache.
+
+For a trusted address (`wss://<16 hex digits>.kuma.pics/run`, localhost) `App.tsx` syncs on its own when the page
+opens, tries again 10 s after a failure and asks for the file names every 5 s (`refreshPresets`): a preset whose file is
+gone is deleted here too, unless the whole folder is suddenly empty. Each file is sent with its runnable `pipeline`,
+which the runner keeps in `pipelines/`.
+
+`draft.json` is the stack on the screen, written 750 ms after a change with the time of the change (`changed_at`; in
+the browser `reline-web:changedAt`, and `reline-web:savedAt` for the last change a disk has). At the first sync of a
+page the draft is read before the presets and opened at once, unless this browser has a later change that no disk has
+yet. Folding a card is not a change.
+A later draft, or one that cannot be read, is never overwritten until something is changed here.

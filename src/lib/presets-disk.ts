@@ -18,11 +18,13 @@ const PresetFile = v.looseObject({
   name: v.pipe(v.string(), v.minLength(1)),
   description: v.optional(v.string(), ""),
   nodes: v.array(v.unknown()),
+  changed_at: v.optional(v.number()),
   pipeline: v.optional(v.unknown()),
   pipeline_sha256: v.optional(v.nullable(v.string())),
 });
 
 const fileOf = (id: string): string => `${id}.json`;
+const DRAFT_FILE = fileOf("draft");
 
 /** The description a user preset is saved with — a dictionary key, so it reads
  * in the language of whoever looks. Anything else in a file is plain text. */
@@ -56,9 +58,12 @@ export const diskFiles = async () =>
     await wsHub.call("config_list", {}),
   );
 
-/** Read every preset file. Rejects when the runner cannot be reached or does not
- * know the method; a single bad file only lands in `skipped`. */
-export const listDiskPresets = async (): Promise<DiskList> => {
+/** Read every preset file, the draft before the others: `onDraft` gets it at
+ * once. Rejects when the runner cannot be reached or does not know the method;
+ * a single bad file only lands in `skipped`. */
+export const listDiskPresets = async (
+  onDraft: (draft: ConfigPreset) => void,
+): Promise<DiskList> => {
   const list = await diskFiles();
   const legacy: DiskList["legacy"] = new Map();
   if (!list.enabled)
@@ -68,6 +73,7 @@ export const listDiskPresets = async (): Promise<DiskList> => {
   await Promise.all(
     list.entries
       .filter((name) => name.endsWith(".json"))
+      .sort((a, b) => Number(b === DRAFT_FILE) - Number(a === DRAFT_FILE))
       .map(async (name) => {
         try {
           const reply = v.parse(
@@ -78,17 +84,25 @@ export const listDiskPresets = async (): Promise<DiskList> => {
           // the name on disk is the id's: a file renamed by hand is not trusted
           if (fileOf(file.id) !== name) throw new Error("id does not match");
           if (file.pipeline_sha256 === undefined) legacy.set(file.id, file);
-          presets.push({
+          const preset = {
             id: file.id,
             name: file.name,
             description: readDescription(file.description),
             nodes: sanitizeNodes(file.nodes),
-          });
+            changedAt: file.changed_at,
+          };
+          presets.push(preset);
+          if (name === DRAFT_FILE) onDraft(preset);
         } catch (error) {
-          const linkLost =
-            error instanceof WsRequestError &&
-            (error.kind === "closed" || error.kind === "addressChanged");
-          if (linkLost) throw error;
+          if (error instanceof WsRequestError) {
+            const reason = error.failure?.code ?? error.kind;
+            const noLink = ["closed", "addressChanged"].includes(reason);
+            // until the draft is read nobody knows which stack is later
+            const noDraft =
+              name === DRAFT_FILE &&
+              ["timeout", "storage_lost", "drive_not_mounted"].includes(reason);
+            if (noLink || noDraft) throw error;
+          }
           skipped.push(name);
         }
       }),
@@ -109,6 +123,7 @@ export const writeDiskPreset = async (
       name: preset.name,
       description: writeDescription(preset.description),
       nodes: preset.nodes,
+      changed_at: preset.changedAt,
       // Migration adds the pipeline without rewriting hand-edited node data.
       ...original,
       pipeline: checked.errors ? null : checked.config,

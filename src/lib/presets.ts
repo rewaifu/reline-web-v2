@@ -22,6 +22,8 @@ export interface ConfigPreset {
    * with `render` from `~/lib/i18n`, which leaves an unknown string alone. */
   description: LocalText;
   nodes: StackNode[];
+  /** When the stack was changed last. Only the draft has it. */
+  changedAt?: number;
 }
 /** A stock node: the type's own defaults with only what the preset changes.
  * No option lists of its own — a copy of the defaults here once drifted from
@@ -171,7 +173,8 @@ let disk = signal<PresetsDisk>("idle");
 let diskAddress = signal("");
 export const presetsDisk = (): PresetsDisk =>
   disk === "syncing" || diskAddress === endpoint() ? disk : "idle";
-let draft: ConfigPreset | undefined;
+/** `null`: the file is there, but it cannot be read. */
+let draft = signal<ConfigPreset | null | undefined>(undefined);
 export const diskDraft = () => draft;
 
 /** Why the disk is `failed`. */
@@ -240,7 +243,9 @@ export const syncPresets = async (): Promise<void> => {
   disk = "syncing";
   diskProblem = undefined;
   try {
-    const remote = await listDiskPresets();
+    const remote = await listDiskPresets((found) => {
+      if (address === endpoint()) draft = found;
+    });
     if (address !== endpoint()) {
       disk = "idle";
       return;
@@ -253,6 +258,7 @@ export const syncPresets = async (): Promise<void> => {
     const onDisk = new Set(remote.presets.map((preset) => preset.id));
     const occupied = new Set(remote.skipped);
     draft = remote.presets.find((preset) => preset.id === "draft");
+    if (occupied.has("draft.json")) draft = null;
 
     // An empty folder is most often one that is away: nothing was deleted there.
     if (remote.presets.length + remote.skipped.length === 0) knownFiles.clear();
@@ -302,7 +308,10 @@ const toDisk = (task: () => Promise<void>) => {
   task().catch(diskFailed);
 };
 
-export const saveDraft = async (nodes: StackNode[]): Promise<boolean> => {
+export const saveDraft = async (
+  nodes: StackNode[],
+  changedAt: number,
+): Promise<boolean> => {
   if (presetsDisk() !== "synced") return false;
   try {
     const preset: ConfigPreset = {
@@ -310,6 +319,7 @@ export const saveDraft = async (nodes: StackNode[]): Promise<boolean> => {
       name: "draft",
       description: "panel.presets.description.user",
       nodes,
+      changedAt,
     };
     await writeDiskPreset(preset);
     draft = preset;
