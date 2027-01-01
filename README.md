@@ -15,9 +15,9 @@ browser: the page is a static site that edits a JSON config and talks to the run
   in Russian and English.
 - **Live diagnostics.** The config is validated as you edit; a node with a problem is marked and
   a run with an error is blocked.
-- **Presets and JSON.** Stock presets (Default, Mangascale, Default color, Heavy color), your own
-  presets, and a Code tab to read, edit, copy, import and export the config. Older flat configs
-  import and are migrated.
+- **Presets and JSON.** Stock presets (Default, Mangascale, Default color 4x, Default color 2x, Heavy
+  color), your own presets, and a Code tab to read, edit, copy, import and export the config. Older
+  flat configs import and are migrated.
 - **Runs.** Start, watch phases, speed and ETA, stop, reconnect and resume a run that is still going
   on the runner. A dropped connection is redialled for up to ten minutes, and the Run tab says what
   state the link is in — online, a link that was never published, expired or closed, a runner that is
@@ -89,7 +89,7 @@ A config is a JSON object with a node list; each node has a `type` and `options`
     {
       "type": "upscale",
       "options": {
-        "model": "4x_dwtp_ds_moesr_v2",
+        "model": "/data/models/4x_model.pth",
         "dtype": "F32",
         "tiler": "exact"
       }
@@ -102,10 +102,9 @@ A config is a JSON object with a node list; each node has a `type` and `options`
 }
 ```
 
-Built-in node types: `folder_reader`, `upscale`, `sharp`, `resize`, `screentone`, `level`,
-`cvt_color`, `hyst_norm`, `noise`, `folder_writer`. The editor keeps extra UI state (the "use a model
-from the database" flag, node names, plugin data) out of what the runner receives: the **Code** tab
-shows exactly what will be sent.
+Built-in node types: `folder_reader`, `upscale`, `sharp`, `resize`, `halftone`, `level`,
+`cvt_color`, `hyst_norm`, `noise`, `folder_writer`. Node names and plugin data are kept in `meta`; the
+runner does not use them. The **Code** tab shows the config that will be sent.
 
 ### Models
 

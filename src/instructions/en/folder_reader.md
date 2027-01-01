@@ -1,8 +1,7 @@
 ## What it does
 
-Reads images from a folder and feeds them into the pipeline. Always the first node
-of a pipeline, otherwise the config is not valid. Can walk nested folders and
-unpack archives.
+Reads images from a folder and feeds them into the pipeline. Can walk nested
+folders and unpack archives.
 
 ## Parameters
 
@@ -30,6 +29,7 @@ unpack archives.
 
 ## Notes
 
-- A pipeline branch starts with this node: without it the config is not valid.
+- The run does not start without this node. Nodes above the first reader do not run,
+  and two readers in a row are an error: each one needs its own writer.
 - The modes change the data itself: `rgb` turns greyscale into three channels,
   `gray` drops the colour of colour images, only `dynamic` keeps the original.

@@ -12,18 +12,18 @@ Resizes an image to a given width, height or proportionally.
   - `percent` — opens the percent: the size in percent of the source, 50 halves
     both sides. In the config it is a share: `0.5`.
 - **Filter** (typed input, combobox). A name is a base filter plus an optional
-  prefix; the number in it is the window size — bigger means softer and slower.
+  prefix.
   - `i*` (`ilinear`, `ilanczos`, …) — interpolation: very rough, strongly prone to
     moiré, but the sharpest.
   - without a prefix (`box`, `linear`, `hamming`, `catmullrom`, `mitchell`,
     `lanczos`, `gauss`) — convolution: resizes softly, less moiré than `i*`, but
     blurrier.
-  - `s*` (`slinear4`, `slanczos8`, …) — super-sampling: first enlarges the image
-    with nearest neighbour, then downsizes it with convolution; less moiré on
-    paper.
+  - `s*` (`slinear4`, `slanczos8`, …) — super-sampling: the same as the filter
+    without a prefix, but leaves more moiré when the image gets much smaller: with `4`
+    from 5 times, with `8` from 10.
   - `dpid_*` — a resize of its own kind: the value in the name is alpha, the
     smaller it is the softer the result, the bigger the sharper. Works very well
-    on manga, but adds a little noise on flat fills; mathematically it is the most
+    on manhwa, but adds a little noise on flat fills; mathematically it is the most
     accurate way to downscale.
 - **Spreads** (flag) — opens a separate width for spreads; active in `width` mode:
   an image wider than it is tall is resized by the value below instead of the

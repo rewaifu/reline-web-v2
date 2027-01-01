@@ -29,4 +29,5 @@ the edges.
 ## Notes
 
 - The node is meant to run right after a descreentone model.
-- `White point` and `Black point` are off by default (`-1`).
+- `Black point` is off by default (`-1`), `White point` is `2`.
+- A colour page turns grey.

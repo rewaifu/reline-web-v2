@@ -585,8 +585,8 @@ echo — только клиент; сервер не шлёт свои echo б�
 | `images_skipped`     | часть изображений не открылась                                        | `path`, `count`, `names`                        |
 | `clean_incomplete`   | `cleandir` не смог удалить часть файлов                               | `path`, `count`                                 |
 | `files_deleted`      | `cleandir` удалил не только изображения и PSD                         | `path`, `count`, `names`                        |
-| `psd_skipped`        | страницы остались без PSD: фона нет или он не подошёл                 | `path`, `count`, `total`, `names`               |
-| `psd_none`           | PSD собирать не из чего: в папке результата или фонов нет изображений | `path`, `source` — папка фонов                  |
+| `psd_skipped`        | страницы остались без PSD: исходника нет или он не подошёл            | `path`, `count`, `total`, `names`               |
+| `psd_none`           | PSD собирать не из чего: не найдены исходники или страницы результата | `path`, `source` — папка исходников             |
 
 Исключения — `pages_same_name`, `images_skipped`, `files_deleted` и `psd_skipped`: в `names`
 все эти файлы, но не больше тысячи. Имена даны относительно `path`, у `psd_skipped` без
