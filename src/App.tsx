@@ -9,6 +9,7 @@ import { locale } from "~/lib/i18n";
 import { RUN_ID_KEY, runClient } from "~/lib/run-client";
 import { faviconStatusFor, syncFavicon } from "~/lib/favicon-status";
 import type { StackNode } from "~/types/node";
+import { NodesActionType } from "~/types/actions";
 import { createNodesDispatch } from "~/context/reducer";
 import { pluginRuntime } from "~/lib/plugins/runtime";
 import { bindStore } from "~/context/store-bridge";
@@ -19,6 +20,14 @@ import {
   NodesDispatchContext,
 } from "~/context/contexts";
 import { analyze } from "~/lib/config";
+import { endpoint, endpointConfigured } from "~/lib/ws";
+import {
+  diskDraft,
+  presetsDisk,
+  refreshPresets,
+  saveDraft,
+  syncPresets,
+} from "~/lib/presets";
 import { Errored } from "~/components/errored/errored";
 import { Crash } from "~/components/crash/crash";
 import {
@@ -123,6 +132,56 @@ export const App: Component = () => {
   // to every option leaf, so typing in a number field would otherwise block the
   // main thread once per keystroke.
   persist(STORAGE_KEY, () => nodes);
+
+  const refresh = window.setInterval(() => {
+    if (!document.hidden) void refreshPresets();
+  }, 5000);
+  onCleanup(() => clearInterval(refresh));
+
+  // Never send the browser's saved presets to an arbitrary ?api= URL.
+  const initial = JSON.stringify(nodes);
+  let saved = initial;
+  let restored = false;
+  effect(() => {
+    const url = endpoint();
+    const disk = presetsDisk();
+    const auto =
+      endpointConfigured() &&
+      /^(wss:\/\/[a-f0-9]{16}\.kuma\.pics|wss?:\/\/(127\.0\.0\.1|localhost)(:\d+)?)\/run$/.test(
+        url,
+      );
+    if (auto && (disk === "idle" || disk === "failed")) {
+      const retry = window.setTimeout(
+        () => void syncPresets(),
+        disk === "idle" ? 0 : 10000,
+      );
+      onCleanup(() => clearTimeout(retry));
+      return;
+    }
+    if (disk !== "synced") return;
+    const json = JSON.stringify(nodes);
+    if (!restored) {
+      restored = true;
+      const draft = diskDraft();
+      // The first remote read can finish after the user has started typing.
+      if (draft && json === initial && draft.nodes.length) {
+        untrack(() => {
+          dispatch({ type: NodesActionType.IMPORT, payload: draft.nodes });
+          saved = JSON.stringify(nodes);
+        });
+        return;
+      }
+    }
+    if (saved === json) return;
+    const timer = window.setTimeout(() => {
+      const previous = saved;
+      saved = json;
+      void saveDraft(JSON.parse(json)).then((ok) => {
+        if (!ok && saved === json) saved = previous;
+      });
+    }, 750);
+    onCleanup(() => clearTimeout(timer));
+  });
 
   return (
     <NodesContext value={nodes}>

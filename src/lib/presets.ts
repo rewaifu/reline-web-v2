@@ -4,8 +4,10 @@ import { NodeType, ReaderNodeMode, DType, FilterType } from "~/types/enums";
 import { createDefaultNodes, createNode } from "~/lib/nodes";
 import { message, type LocalText } from "~/lib/i18n";
 import { storage } from "~/lib/storage";
+import { endpoint } from "~/lib/ws/endpoint";
 import {
   deleteDiskPreset,
+  diskFiles,
   listDiskPresets,
   writeDiskPreset,
 } from "~/lib/presets-disk";
@@ -166,11 +168,16 @@ const writeUserPresets = (list: ConfigPreset[]) =>
 export type PresetsDisk = "idle" | "syncing" | "synced" | "off" | "failed";
 
 let disk = signal<PresetsDisk>("idle");
-export const presetsDisk = (): PresetsDisk => disk;
+let diskAddress = signal("");
+export const presetsDisk = (): PresetsDisk =>
+  disk === "syncing" || diskAddress === endpoint() ? disk : "idle";
+let draft: ConfigPreset | undefined;
+export const diskDraft = () => draft;
 
 /** Why the disk is `failed`. */
 let diskProblem = signal<LocalText | undefined>(undefined);
-export const presetsDiskProblem = (): LocalText | undefined => diskProblem;
+export const presetsDiskProblem = (): LocalText | undefined =>
+  presetsDisk() === "failed" ? diskProblem : undefined;
 
 const diskFailed = (error: unknown) => {
   disk = "failed";
@@ -187,22 +194,57 @@ const writeDeleted = (ids: string[]) => {
 };
 
 export const isUserId = (id: string): boolean => id.startsWith("user-");
+let knownFiles = new Set<string>();
+let checking = false;
+
+/** User saves always mint a new id. Poll names only, not the entire Drive. */
+export const refreshPresets = async (): Promise<void> => {
+  if (checking || presetsDisk() !== "synced") return;
+  checking = true;
+  const address = endpoint();
+  try {
+    const { entries, enabled } = await diskFiles();
+    if (address !== endpoint() || presetsDisk() !== "synced") return;
+    const names = entries.filter(
+      (name) => isUserId(name) && name.endsWith(".json"),
+    );
+    if (
+      !enabled ||
+      names.length !== knownFiles.size ||
+      names.some((name) => !knownFiles.has(name))
+    )
+      await syncPresets();
+  } catch (error) {
+    if (address === endpoint()) diskFailed(error);
+  } finally {
+    checking = false;
+  }
+};
 
 /**
  * Bring the presets and the runner's folder together: what the disk has is
  * added here (its copy wins for the same id), what only this browser has is
- * written to the disk, and what was deleted here is removed from it. Presets
- * the runner cannot read are left alone — never overwritten.
+ * written to the disk, and what was deleted here is removed from it. A file
+ * that was there a moment ago and is gone was deleted by another browser: so is
+ * the preset here. Presets the runner cannot read are left alone — never
+ * overwritten.
  *
  * Idempotent and safe to repeat; saves and deletes made afterwards go to the
  * disk as they happen (`synced`) until a request fails (`failed`).
  */
 export const syncPresets = async (): Promise<void> => {
   if (disk === "syncing") return;
+  const address = endpoint();
+  if (address !== diskAddress) knownFiles.clear();
+  diskAddress = address;
   disk = "syncing";
   diskProblem = undefined;
   try {
     const remote = await listDiskPresets();
+    if (address !== endpoint()) {
+      disk = "idle";
+      return;
+    }
     if (!remote.enabled) {
       disk = "off";
       return;
@@ -210,9 +252,16 @@ export const syncPresets = async (): Promise<void> => {
     const deleted = new Set(readDeleted());
     const onDisk = new Set(remote.presets.map((preset) => preset.id));
     const occupied = new Set(remote.skipped);
+    draft = remote.presets.find((preset) => preset.id === "draft");
 
+    // An empty folder is most often one that is away: nothing was deleted there.
+    if (remote.presets.length + remote.skipped.length === 0) knownFiles.clear();
     const merged = loadUserPresets().filter(
-      (preset) => !deleted.has(preset.id),
+      ({ id }) =>
+        !deleted.has(id) &&
+        (!knownFiles.has(`${id}.json`) ||
+          onDisk.has(id) ||
+          occupied.has(`${id}.json`)),
     );
     for (const preset of remote.presets) {
       if (!isUserId(preset.id) || deleted.has(preset.id)) continue;
@@ -224,15 +273,20 @@ export const syncPresets = async (): Promise<void> => {
     userPresets = merged;
 
     await Promise.all([
-      ...merged
+      ...(draft ? [...merged, draft] : merged)
         .filter(
           (preset) =>
-            !onDisk.has(preset.id) && !occupied.has(`${preset.id}.json`),
+            (!onDisk.has(preset.id) || remote.legacy.has(preset.id)) &&
+            !occupied.has(`${preset.id}.json`),
         )
-        .map(writeDiskPreset),
+        .map((preset) => writeDiskPreset(preset, remote.legacy.get(preset.id))),
       ...[...deleted].map((id) => deleteDiskPreset(id)),
     ]);
     writeDeleted(readDeleted().filter((id) => !deleted.has(id)));
+    knownFiles = new Set([
+      ...merged.map(({ id }) => `${id}.json`),
+      ...remote.skipped.filter(isUserId),
+    ]);
     disk = "synced";
     const changedMeanwhile = userPresets !== merged;
     if (changedMeanwhile) await syncPresets();
@@ -244,8 +298,26 @@ export const syncPresets = async (): Promise<void> => {
 /** A change made after a sync goes to the disk right away; before one (no
  * runner known) or after a failure there is nothing to send it to. */
 const toDisk = (task: () => Promise<void>) => {
-  if (disk !== "synced") return;
+  if (presetsDisk() !== "synced") return;
   task().catch(diskFailed);
+};
+
+export const saveDraft = async (nodes: StackNode[]): Promise<boolean> => {
+  if (presetsDisk() !== "synced") return false;
+  try {
+    const preset: ConfigPreset = {
+      id: "draft",
+      name: "draft",
+      description: "panel.presets.description.user",
+      nodes,
+    };
+    await writeDiskPreset(preset);
+    draft = preset;
+    return true;
+  } catch (error) {
+    diskFailed(error);
+    return false;
+  }
 };
 
 export const saveUserPreset = (
@@ -264,7 +336,10 @@ export const saveUserPreset = (
   if (!writeUserPresets(list))
     throw new LocalError(message("panel.presets.saveFailed"));
   userPresets = list;
-  toDisk(() => writeDiskPreset(preset));
+  toDisk(async () => {
+    await writeDiskPreset(preset);
+    knownFiles.add(`${preset.id}.json`);
+  });
   for (const { id } of replaced) deletePreset(id);
   return preset;
 };
@@ -280,6 +355,7 @@ export const deletePreset = (id: string) => {
     writeDeleted([...new Set([...readDeleted(), id])]);
     toDisk(async () => {
       await deleteDiskPreset(id);
+      knownFiles.delete(`${id}.json`);
       writeDeleted(readDeleted().filter((item) => item !== id));
     });
     return;

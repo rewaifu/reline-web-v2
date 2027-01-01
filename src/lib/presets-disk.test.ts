@@ -30,6 +30,7 @@ const runner = vi.hoisted(() => ({
   refusal: undefined as string | undefined,
   beforeReply: undefined as ((call: string) => void) | undefined,
   files: new Map<string, string>(),
+  pipelines: new Map<string, unknown>(),
   calls: [] as string[],
 }));
 
@@ -63,9 +64,18 @@ vi.mock("~/lib/ws", () => {
             if (!runner.files.has(file))
               throw new WsRequestError("remote", name);
             return { name: file, content: runner.files.get(file) };
-          case "config_write":
-            runner.files.set(file, String(data.content));
+          case "config_write": {
+            const { pipeline, ...editor } = JSON.parse(String(data.content));
+            runner.pipelines.set(file, pipeline);
+            runner.files.set(
+              file,
+              JSON.stringify({
+                ...editor,
+                pipeline_sha256: pipeline ? "digest" : null,
+              }),
+            );
             return { name: file };
+          }
           case "config_delete":
             if (runner.refusal !== undefined)
               throw new WsRequestError("remote", name, {
@@ -101,12 +111,70 @@ beforeEach(() => {
   runner.refusal = undefined;
   runner.beforeReply = undefined;
   runner.files = new Map();
+  runner.pipelines.clear();
   runner.calls = [];
   vi.stubGlobal("localStorage", new MemoryStorage());
 });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("presets on the runner's disk", () => {
+  it("tracks another editor's saves and deletes without resurrecting a deleted file", async () => {
+    const p = await fresh();
+    runner.files.set("draft.json", fileOf("draft"));
+    await p.syncPresets();
+    runner.files.set("user-31.json", fileOf("user-31", "Shared"));
+    await p.refreshPresets();
+    expect(names(p.allPresets())).toContain("user-31");
+    runner.files.delete("user-31.json");
+    await p.refreshPresets();
+    expect(names(p.allPresets())).not.toContain("user-31");
+    expect([...runner.files.keys()]).toEqual(["draft.json"]);
+  });
+
+  it("keeps the presets when the runner's folder is suddenly empty", async () => {
+    const p = await fresh();
+    runner.files.set("user-31.json", fileOf("user-31", "Shared"));
+    await p.syncPresets();
+    runner.files.clear();
+    await p.refreshPresets();
+    expect(names(p.allPresets())).toContain("user-31");
+    expect([...runner.files.keys()]).toEqual(["user-31.json"]);
+
+    runner.files.set("user-31.json", "{ not json");
+    await p.syncPresets();
+    expect(names(p.allPresets())).toContain("user-31");
+  });
+
+  it("another runner's folder deletes nothing here", async () => {
+    const p = await fresh();
+    const { setEndpoint } = await import("~/lib/ws/endpoint");
+    runner.files.set("user-31.json", fileOf("user-31", "Shared"));
+    await p.syncPresets();
+    runner.files = new Map([["user-32.json", fileOf("user-32", "Other")]]);
+    setEndpoint("ws://127.0.0.1:9000/run");
+    await p.syncPresets();
+    expect(names(p.allPresets())).toContain("user-31");
+  });
+
+  it("adds a runnable pipeline to older presets and keeps drafts separate", async () => {
+    const p = await fresh();
+    const { createDefaultNodes } = await import("~/lib/nodes");
+    const nodes = createDefaultNodes();
+    runner.files.set("user-1.json", fileOf("user-1", "Test", nodes));
+    await p.syncPresets();
+    expect(await p.saveDraft(nodes)).toBe(true);
+    for (const file of ["user-1.json", "draft.json"])
+      expect(runner.pipelines.get(file)).toMatchObject({
+        nodes: expect.any(Array),
+        preprocess: expect.any(Array),
+      });
+    await p.syncPresets();
+    expect(p.diskDraft()?.nodes.map((node) => node.type)).toEqual(
+      nodes.map((node) => node.type),
+    );
+    expect(names(p.allPresets())).not.toContain("draft");
+  });
+
   it("does nothing, and says so, when the runner has no folder", async () => {
     runner.enabled = false;
     const p = await fresh();
