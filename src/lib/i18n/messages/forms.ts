@@ -20,8 +20,8 @@ export const ru = {
       format: "Формат",
       psd: "PSD",
       psdFit: "Метод фита",
-      psdSource: "Папка фонов",
-      psdDelete: "Удалять исходники после PSD",
+      psdSource: "Папка исходников",
+      psdDelete: "Удалять обработанные файлы после PSD",
       cleanBefore: "Очищать папку перед запуском",
     },
     upscale: {
@@ -108,8 +108,8 @@ export const en: typeof ru = {
       format: "Format",
       psd: "PSD",
       psdFit: "Fit method",
-      psdSource: "Backgrounds folder",
-      psdDelete: "Delete originals after PSD",
+      psdSource: "Source folder",
+      psdDelete: "Delete processed files after PSD",
       cleanBefore: "Clean folder before run",
     },
     upscale: {

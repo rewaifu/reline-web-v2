@@ -292,7 +292,7 @@ describe("starting a run", () => {
       said("Folder Reader (node 1)", "Path to folder"),
       said("Upscale (node 2)", "Model path"),
       said("Folder Writer (node 3)", "Path to folder"),
-      said("Folder Writer (node 3)", "Backgrounds folder"),
+      said("Folder Writer (node 3)", "Source folder"),
     ]);
   });
 

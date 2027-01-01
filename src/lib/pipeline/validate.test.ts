@@ -67,7 +67,7 @@ describe("built-in rules", () => {
       "folder_writer",
       { postprocess: { psd: { enabled: true, source_path: "" } } },
       "postprocess.psd.source_path",
-      "Fill in “Backgrounds folder”",
+      "Fill in “Source folder”",
     ],
     ["upscale", { model: "" }, "model", "Fill in “Model path”"],
     [
@@ -94,7 +94,7 @@ describe("built-in rules", () => {
         postprocess: { psd: { enabled: true, source_path: '"/content/raws"' } },
       },
       "postprocess.psd.source_path",
-      '“Backgrounds folder”: the path contains an invalid character “"”',
+      '“Source folder”: the path contains an invalid character “"”',
     ],
     [
       "upscale",

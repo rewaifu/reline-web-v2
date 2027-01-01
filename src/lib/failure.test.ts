@@ -279,7 +279,7 @@ describe("failureLine", () => {
     );
     expect(
       line({ code: "path_not_set", params: { option: "source_path" } }),
-    ).toBe("No backgrounds folder for the PSD");
+    ).toBe("No source folder for the PSD");
   });
 
   it("tells a folder that went away from a wrong path", () => {

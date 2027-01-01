@@ -36,7 +36,7 @@ export const ru = {
     fact: {
       result: "Новая папка: {value}",
       holds: "Внутри лежит: {value}",
-      source: "Папка фонов: {value}",
+      source: "Папка исходников: {value}",
       folder: "Папка моделей: {value}",
       url: "Ссылка: {value}",
       status: "Ответ сервера: {value}",
@@ -97,8 +97,8 @@ export const ru = {
         hint: "Заполните «Путь к папке» в этой ноде",
       },
       path_not_set_source: {
-        title: "Не указана папка фонов для PSD",
-        hint: "Заполните «Папка фонов» в ноде записи или выключите PSD",
+        title: "Не указана папка исходников для PSD",
+        hint: "Заполните «Папка исходников» в ноде записи или выключите PSD",
       },
       path_not_found: {
         title: "Папка или файл не найдены",
@@ -271,11 +271,11 @@ export const ru = {
       },
       psd_skipped: {
         title: "Часть PSD не собрана",
-        hint: "Обработанные изображения остались на месте. Проверьте фоны этих страниц, а если с ними всё в порядке, отправьте отчёт разработчику",
+        hint: "Обработанные изображения этих страниц остались на месте. Проверьте их исходники, а если с ними всё в порядке, отправьте отчёт разработчику",
       },
       psd_none: {
         title: "PSD не собраны",
-        hint: "В папке фонов нет изображений, которые раннер может прочитать. Укажите папку с исходниками",
+        hint: "Раннер не нашёл исходников ни для одной страницы. Проверьте, что в этой папке лежат целые png, jpg, webp, bmp или tiff, а для страниц из подпапки — в подпапке с тем же именем",
       },
     },
   },
@@ -310,7 +310,7 @@ export const en: typeof ru = {
     fact: {
       result: "New folder: {value}",
       holds: "It holds: {value}",
-      source: "Backgrounds folder: {value}",
+      source: "Source folder: {value}",
       folder: "Models folder: {value}",
       url: "Link: {value}",
       status: "The server answered: {value}",
@@ -371,8 +371,8 @@ export const en: typeof ru = {
         hint: "Fill in “Path to folder” in this node",
       },
       path_not_set_source: {
-        title: "No backgrounds folder for the PSD",
-        hint: "Fill in “Backgrounds folder” in the writer node or turn PSD off",
+        title: "No source folder for the PSD",
+        hint: "Fill in “Source folder” in the writer node or turn PSD off",
       },
       path_not_found: {
         title: "Folder or file not found",
@@ -546,11 +546,11 @@ export const en: typeof ru = {
       },
       psd_skipped: {
         title: "Some PSD files were not assembled",
-        hint: "The processed images are still in place. Check the backgrounds of these pages, and if they are fine, send the report to the developer",
+        hint: "The processed images of these pages are still in place. Check their source files, and if they are fine, send the report to the developer",
       },
       psd_none: {
         title: "No PSD was assembled",
-        hint: "The backgrounds folder has no images the runner can read. Pick the folder with the originals",
+        hint: "The runner found no source files for any page. Check that this folder has intact png, jpg, webp, bmp or tiff files, and for pages in a subfolder, in a subfolder of the same name",
       },
     },
   },

@@ -9,7 +9,7 @@ export const ru = {
     noneEnabled: "Все ноды выключены — запускать нечего",
     at: "{node}: {finding}",
     noReader: "Нет включённой ноды чтения папки",
-    noWriter: "Нет включённой ноды записи — результат никуда не сохранится",
+    noWriter: "Нет включённой ноды записи — результат некуда сохранить",
     beforeReader: "Не выполнится, потому что стоит перед чтением",
     afterWriter: "Не выполнится, потому что стоит после записи",
     secondReader:
@@ -43,7 +43,7 @@ export const en: typeof ru = {
     noneEnabled: "Every node is switched off — nothing to run",
     at: "{node}: {finding}",
     noReader: "No enabled folder reader node",
-    noWriter: "No enabled writer node — the result will not be saved",
+    noWriter: "No enabled writer node — there is nowhere to save the result",
     beforeReader: "Will not run because it comes before the reader",
     afterWriter: "Will not run because it comes after the writer",
     secondReader:

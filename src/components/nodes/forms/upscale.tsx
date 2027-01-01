@@ -36,7 +36,7 @@ export const UpscaleForm: Component<FormProps> = (props) => {
         option="model"
         placeholder={
           options().is_own_model
-            ? "/content/models/4x_wtp_MangaScale_UltraSharp"
+            ? "/content/models/4x_model.pth"
             : t("form.upscale.modelPlaceholder")
         }
         value={options().model}

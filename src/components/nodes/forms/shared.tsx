@@ -421,7 +421,7 @@ export interface PathRowProps {
   source?: "dirs" | "weights" | "mdb";
 }
 
-const WEIGHT_EXTS = ["pth", "pt", "safetensors", "safetensor"];
+const WEIGHT_EXTS = ["pth", "pt", "ckpt", "safetensors"];
 
 /** Sooner, the line about waiting would flash under quick answers. */
 const SLOW_ANSWER_MS = 750;
