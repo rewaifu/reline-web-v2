@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { analyze } from "~/lib/config";
 import { raw, type LocalText } from "~/lib/i18n";
 import { sanitizeNodes } from "~/lib/node-shape";
 import { WsRequestError, wsHub } from "~/lib/ws";
@@ -7,18 +8,18 @@ import type { ConfigPreset } from "~/lib/presets";
 /**
  * Presets on the runner's disk. The runner owns a folder (`RELINE_PRESETS_DIR`)
  * and the page reads and writes files in it by name, so a preset follows the
- * machine the work happens on, not the browser it was made in. One file per
- * preset, `<id>.json`, so two browsers saving different presets never write the
- * same file.
+ * machine the work happens on. The runner separates the pipeline on write.
  */
 
 /** What a preset file holds. `nodes` is checked node by node afterwards: a
  * file edited by hand may carry anything. */
-const PresetFile = v.object({
+const PresetFile = v.looseObject({
   id: v.pipe(v.string(), v.minLength(1)),
   name: v.pipe(v.string(), v.minLength(1)),
   description: v.optional(v.string(), ""),
   nodes: v.array(v.unknown()),
+  pipeline: v.optional(v.unknown()),
+  pipeline_sha256: v.optional(v.nullable(v.string())),
 });
 
 const fileOf = (id: string): string => `${id}.json`;
@@ -43,19 +44,25 @@ export interface DiskList {
   presets: ConfigPreset[];
   /** Files that are not presets (unreadable, wrong shape): left alone. */
   skipped: string[];
+  legacy: Map<string, v.InferOutput<typeof PresetFile>>;
 }
 
 /** Read every preset file. Rejects when the runner cannot be reached or does not
  * know the method; a single bad file only lands in `skipped`. */
-export const listDiskPresets = async (): Promise<DiskList> => {
-  const list = v.parse(
+export const diskFiles = async () =>
+  v.parse(
     v.object({
       entries: v.array(v.string()),
       enabled: v.boolean(),
     }),
     await wsHub.call("config_list", {}),
   );
-  if (!list.enabled) return { enabled: false, presets: [], skipped: [] };
+
+export const listDiskPresets = async (): Promise<DiskList> => {
+  const list = await diskFiles();
+  const legacy: DiskList["legacy"] = new Map();
+  if (!list.enabled)
+    return { enabled: false, presets: [], skipped: [], legacy };
   const presets: ConfigPreset[] = [];
   const skipped: string[] = [];
   await Promise.all(
@@ -70,6 +77,7 @@ export const listDiskPresets = async (): Promise<DiskList> => {
           const file = v.parse(PresetFile, JSON.parse(reply.content));
           // the name on disk is the id's: a file renamed by hand is not trusted
           if (fileOf(file.id) !== name) throw new Error("id does not match");
+          if (file.pipeline_sha256 === undefined) legacy.set(file.id, file);
           presets.push({
             id: file.id,
             name: file.name,
@@ -82,10 +90,14 @@ export const listDiskPresets = async (): Promise<DiskList> => {
       }),
   );
   presets.sort((a, b) => a.id.localeCompare(b.id));
-  return { enabled: true, presets, skipped: skipped.sort() };
+  return { enabled: true, presets, skipped: skipped.sort(), legacy };
 };
 
-export const writeDiskPreset = async (preset: ConfigPreset): Promise<void> => {
+export const writeDiskPreset = async (
+  preset: ConfigPreset,
+  original?: v.InferOutput<typeof PresetFile>,
+): Promise<void> => {
+  const checked = analyze(preset.nodes);
   await wsHub.call("config_write", {
     name: fileOf(preset.id),
     content: JSON.stringify({
@@ -93,6 +105,9 @@ export const writeDiskPreset = async (preset: ConfigPreset): Promise<void> => {
       name: preset.name,
       description: writeDescription(preset.description),
       nodes: preset.nodes,
+      // Migration adds the pipeline without rewriting hand-edited node data.
+      ...original,
+      pipeline: checked.errors ? null : checked.config,
     }),
   });
 };
