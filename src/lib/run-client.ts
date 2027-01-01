@@ -10,7 +10,11 @@ import { message, raw, type LocalText } from "~/lib/i18n";
 import { storage } from "~/lib/storage";
 import { newUid } from "~/lib/uid";
 import type { PureConfig } from "~/types/node";
-import { STOP_HOLD_MS, STOP_WATCHDOG_MS } from "~/lib/ws/protocol";
+import {
+  PROTOCOL_VERSION,
+  STOP_HOLD_MS,
+  STOP_WATCHDOG_MS,
+} from "~/lib/ws/protocol";
 import {
   endpoint,
   openConnection,
@@ -300,9 +304,15 @@ const STOP_HEARD: Ending = {
   hint: "run.stopHeardHint",
 };
 
+const OLD_RUNNER: Ending = {
+  kind: "error",
+  text: "run.oldRunner",
+  hint: "run.oldRunnerHint",
+};
+
 /** The refusals the client acts on, as runners older than the codes word them. */
 const SPOKEN_CODES: readonly (readonly [text: string, code: string])[] = [
-  ["worker busy", "busy"],
+  ["unknown method", "unknown_method"],
   ["unknown run_id", "unknown_run"],
 ];
 
@@ -349,7 +359,8 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
   /** Bumped by every dial and every `finish`: callbacks of a socket (or a
    * retry) that we have moved on from compare their own ticket and go quiet. */
   let ticket = 0;
-  /** Retries spent on the current drop; reset by the runner's first answer. */
+  /** Retries spent on the current drop; reset by the runner's first answer,
+   * `version` aside. */
   let attempt = 0;
   /** When the current drop began, or the computer woke up during it; the retry
    * window is measured from here. */
@@ -366,7 +377,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
   let startsSent = 0;
   /** The number this run was asked for with. A repeated `start` carries the same
    * one, and a runner that has seen it answers for that run instead of doing the
-   * work twice. An older runner gives a number of its own in `accepted`. */
+   * work twice. */
   let startId = "";
   /** The runner has confirmed, on this socket, that it follows a run for us.
    * Until then an `error` is a refusal: no `done` will come after it. */
@@ -658,13 +669,12 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     );
   };
 
-  /** What the fresh socket asks for once it opens: a new run starts it, a
-   * known run checks its status first (the server may have finished it while
-   * we were away — then there is nothing to attach to). */
+  /** What the fresh socket asks for once it opens: a new run asks whether the
+   * runner is up to it, a known run checks its status first (the server may have
+   * finished it while we were away — then there is nothing to attach to). */
   const hello = () => {
     if (watchMode === "start") {
-      startsSent += 1;
-      send("start", { pipeline: runPipeline, run_id: startId });
+      send("version");
       return;
     }
     const id = runId;
@@ -676,6 +686,15 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
   const handleFrame = (msg: Frame) => {
     const d = (msg.d ?? {}) as Record<string, unknown>;
     switch (msg.m) {
+      case "version":
+        if ((readNumber(d.protocol) ?? 0) < PROTOCOL_VERSION) {
+          finish(OLD_RUNNER);
+          return;
+        }
+        phase = "running";
+        startsSent += 1;
+        send("start", { pipeline: runPipeline, run_id: startId });
+        break;
       case "accepted": {
         const id = readText(d.run_id);
         rememberRun(id);
@@ -737,37 +756,9 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         break;
       case "error": {
         const failure = refusalOf(d);
-        const busyWith = readText(d.run_id);
-        // An older runner cannot know the number our `start` went out with, and is
-        // asked about any run, as one at a new address is. A newer one answers for
-        // the number itself (`own`): what it is doing is not our run.
-        if (
-          failure?.code === "unknown_run" &&
-          runId === startId &&
-          d.own !== false
-        )
-          moved = true;
-        // The gate is busy with a run. After a `start` that got no answer (the
-        // socket dropped first) that run is ours: attach instead of arguing.
-        // On the first `start` it is somebody else's, and taking it for our own
-        // would show a stranger's progress — and put it under our Stop button.
-        // A runner that knows our run by its number says so itself (`own`).
-        if (
-          failure?.code === "busy" &&
-          busyWith !== undefined &&
-          startsSent > 1 &&
-          d.own !== false
-        ) {
-          // ours most likely, which is not enough to stop it
-          if (stopState !== undefined) {
-            finish(NO_STOP_ACK);
-            return;
-          }
-          rememberRun(busyWith);
-          runPipeline = undefined;
-          phase = "recovering";
-          send("attach", { run_id: busyWith });
-          log("info", "run.recovered");
+        // `version` is the one request here that an older runner does not know
+        if (failure?.code === "unknown_method") {
+          finish(OLD_RUNNER);
           return;
         }
         // a stop is about that very run, never about the one found in its place
@@ -838,7 +829,6 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         open: () => {
           if (!current()) return;
           if (watchMode === "recover") phase = "recovering";
-          else phase = "running";
           hello();
           if (stopState !== undefined) sendStop();
         },
@@ -871,10 +861,14 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         },
         frame: (msg) => {
           if (!current()) return;
-          // not in `open`: a tunnel opens sockets for a runner that is gone, too
-          if (attempt > 0) log("info", "run.reconnected");
-          attempt = 0;
-          lastLink = undefined;
+          // not in `open`: a tunnel opens sockets for a runner that is gone, too;
+          // nor on `version`: a link that dies on every `start` has to run out of
+          // retries
+          if (msg.m !== "version") {
+            if (attempt > 0) log("info", "run.reconnected");
+            attempt = 0;
+            lastLink = undefined;
+          }
           const link = linkReport();
           const known = link?.state === "online" && link.url === runUrl;
           // the panel may still say why the runner was out of reach

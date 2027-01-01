@@ -331,11 +331,12 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
   MessagePack envelope (`codec.ts`), the heartbeat (`protocol.ts`: echo 5 s / silence 45 s, handshake limit 12 s → `closed("timeout")`) and
   the `ws.send` / `ws.receive` plugin stages; no reconnect, no request matching. Policies sit on
   top: `run-client.ts` owns a connection per run and its own resume FSM (`status` → `attach`;
+  every `start` comes after `version`: a runner whose number is lower than `PROTOCOL_VERSION` in `protocol.ts`, or that
+  does not know the question, gets no run; raise the number here and in the runner together, see `WS_API.md`;
   only a drop before `accepted` repeats `start`, with the same `run_id`, which the client makes up: a runner that
-  knows the number answers for that run instead of doing the work twice, and the number in `accepted` wins, since an
-  older runner gives its own; a `busy` with `own: false` is somebody else's run and is never attached to; “Resume”
-  asks about an unanswered `start` by that number too, and only an older runner, whose `unknown_run` has no `own`, is
-  then asked about any run; retries are bounded by _time_ — 10 min for a followed run, 30 s for a dial that never
+  knows the number answers for that run instead of doing the work twice; a `busy` is about somebody else's run and is
+  never attached to; “Resume” asks about an unanswered `start` by that number too; at a new address an older runner,
+  whose `unknown_run` has no `own`, is then asked about any run; retries are bounded by _time_ — 10 min for a followed run, 30 s for a dial that never
   reached the runner — with backoff 1/2/4/8 s then 10 s, and from the second failure `lib/link-probe.ts` asks
   `GET /health` what the link is (online / notStarted / unknown / expired / closed / offline / unreachable / localDown / noNetwork …,
   `X-Krot-Link` verdicts): a _final_ state ends the run at once, the rest is waited for; the Run tab shows the same

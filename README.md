@@ -47,7 +47,8 @@ http://localhost:3000/?api=ws://127.0.0.1:8000/run
 ```
 
 (`http(s)://` is rewritten to `ws(s)://`; without the parameter the address from the Run tab, then
-`ws://127.0.0.1:8000/run`, is used.) Editing, presets and import/export work without a runner.
+`ws://127.0.0.1:8000/run`, is used.) Editing, presets and import/export work without a runner. A
+runner that is too old for the editor gets no runs: the editor asks to update it.
 
 ### Scripts
 

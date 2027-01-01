@@ -1,6 +1,17 @@
-import { decode } from "notepack.io";
+import { Buffer } from "node:buffer";
+import { decode, encode } from "notepack.io";
 import { tick } from "@rezejs/testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PROTOCOL_VERSION } from "~/lib/ws/protocol";
+
+// the Node build that vitest loads reads strings out of a Buffer only
+vi.mock("notepack.io", async (original) => {
+  const real = await original<typeof import("notepack.io")>();
+  return {
+    ...real,
+    decode: (bytes: Uint8Array): unknown => real.decode(Buffer.from(bytes)),
+  };
+});
 
 /** The runner address is one setting, not a field only `start()` reads: the
  * reported bug was the app behaving as if the address came from the URL alone —
@@ -151,10 +162,16 @@ describe("the run frame", () => {
     const run = await loadRun();
     const client = run.createRunClient();
     client.start("ws://runner/run", { nodes: [], preprocess: [] });
-    // a real socket opens asynchronously; `start` sends its frame from `onopen`
-    sockets[0].onopen?.();
+    // a real socket opens asynchronously; `start` goes out once the runner has
+    // named its version
+    const [socket] = sockets;
+    socket.onopen?.();
+    const d = { protocol: PROTOCOL_VERSION };
+    socket.onmessage?.({
+      data: new Uint8Array(encode({ m: "version", id: 1, d })).buffer,
+    });
 
-    const frame = decode(sockets[0].sent[0]) as {
+    const frame = decode(socket.sent[1] as Uint8Array) as {
       m: string;
       d: Record<string, unknown>;
     };

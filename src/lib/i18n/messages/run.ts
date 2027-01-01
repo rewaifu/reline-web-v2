@@ -66,6 +66,9 @@ export const ru = {
       "Прогон мог продолжиться. Нажмите «Продолжить», чтобы проверить, идёт ли он",
     refused: "Запуск отменён: ошибок в конфиге — {count}",
     overtaken: "Запуск отменён: пока шла подготовка, начался другой прогон",
+    oldRunner: "Запуск отменён: раннер устарел",
+    oldRunnerHint:
+      "Обновите раннер. Если он запущен в блокноте, перезапустите среду выполнения и запустите ячейку ещё раз",
     prepareFailed:
       "{node}: настройки не проверены и оставлены как есть. {detail}",
     spacesCut: "в поле «{field}» убраны лишние пробелы в начале или в конце",
@@ -216,6 +219,9 @@ export const en: typeof ru = {
     noStopAckHint: "The run may still be going. Press “Resume” to check",
     refused: "Run cancelled: errors in the config — {count}",
     overtaken: "Run cancelled: another run began during the preparation",
+    oldRunner: "Run cancelled: the runner is out of date",
+    oldRunnerHint:
+      "Update the runner. If it runs in a notebook, restart the runtime and run the cell again",
     prepareFailed:
       "{node}: the settings were not checked and stay as they are. {detail}",
     spacesCut: "removed extra spaces at the start or the end of “{field}”",

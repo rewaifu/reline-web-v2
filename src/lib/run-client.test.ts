@@ -10,6 +10,7 @@ import {
 import type { LinkProbe, LinkReport, LinkState } from "~/lib/link-probe";
 import { linkReport, setLinkReport } from "~/lib/link-status";
 import { setEndpoint } from "~/lib/ws";
+import { PROTOCOL_VERSION } from "~/lib/ws/protocol";
 import type { PureConfig } from "~/types/node";
 
 /** Frames travel as JSON here.
@@ -44,6 +45,9 @@ class FakeSocket {
   static readonly CLOSED = 3;
   /** Every socket ever dialled, oldest first — the reconnect count. */
   static readonly all: FakeSocket[] = [];
+  /** Answer `version` by itself, like a runner of today, and leave it out of
+   * `sent`. */
+  static upToDate = true;
 
   readyState = FakeSocket.CONNECTING;
   binaryType = "";
@@ -58,7 +62,10 @@ class FakeSocket {
   }
 
   send(payload: Uint8Array): void {
-    this.sent.push(decode(payload) as Frame);
+    const frame = decode(payload) as Frame;
+    if (frame.m === "version" && FakeSocket.upToDate)
+      this.server({ m: "version", d: { protocol: PROTOCOL_VERSION } });
+    else this.sent.push(frame);
   }
 
   close(): void {
@@ -96,6 +103,7 @@ class FakeSocket {
 
   static reset(): void {
     FakeSocket.all.length = 0;
+    FakeSocket.upToDate = true;
   }
 }
 
@@ -263,36 +271,6 @@ describe("reconnect", () => {
     expect(journal(client).at(-1)).toBe("Переподключение, попытка 1…");
   });
 
-  it.each([
-    ["with a code", { message: "busy", failure: { code: "busy" } }],
-    ["of an older runner", { message: "worker busy" }],
-  ])(
-    "adopts its own run from a busy answer %s instead of arguing",
-    (_name, refusal) => {
-      const client = createRunClient(probe);
-      client.start("ws://runner/run", PIPELINE);
-      tick();
-      const first = last();
-      first.open();
-      // the server took the run, and our drop raced its `accepted`
-      first.drop();
-      tick();
-      vi.advanceTimersByTime(1000);
-      const second = last();
-      second.open();
-      tick();
-      expect(second.methods()).toEqual(["start"]);
-
-      second.server({ m: "error", id: 1, d: { ...refusal, run_id: RUN_ID } });
-      tick();
-      expect(client.phase()).toBe("recovering");
-      expect(client.runId()).toBe(RUN_ID);
-      expect(second.methods()).toEqual(["start", "attach"]);
-      expect(second.sent[1]?.d).toEqual({ run_id: RUN_ID });
-      expect(client.troubles()).toEqual([]);
-    },
-  );
-
   /** The link dropped after `start` went out and before `accepted`: what the
    * first socket sent, and the second one with the repeat on its way. */
   const repeatStart = (client: RunClient): [Frame, FakeSocket] => {
@@ -332,7 +310,7 @@ describe("reconnect", () => {
     expect(last().sent[0]?.d?.run_id).not.toBe(runId);
   });
 
-  it("does not take over a run the runner says is not ours", () => {
+  it("does not take over somebody else's run for its own", () => {
     const client = createRunClient(probe);
     const [, second] = repeatStart(client);
     second.server({
@@ -342,7 +320,6 @@ describe("reconnect", () => {
         message: "worker busy",
         failure: { code: "busy" },
         run_id: "theirs",
-        own: false,
       },
     });
     tick();
@@ -407,30 +384,6 @@ describe("reconnect", () => {
       tick();
       expect(last().sent[0]?.d).toEqual({});
     });
-
-    it.each([
-      ["with a code", UNKNOWN],
-      ["without codes", { message: "unknown run_id" }],
-    ])(
-      "asks an older runner, which cannot know the number, about any run: %s",
-      (_name, refusal) => {
-        const client = createRunClient(probe);
-        const [, socket] = resume(client);
-        socket.server({ m: "error", id: 1, d: refusal });
-        tick();
-        expect(socket.methods()).toEqual(["status", "status"]);
-        expect(socket.sent[1]?.d).toEqual({});
-        socket.server({
-          m: "status",
-          id: 2,
-          d: { run_id: RUN_ID, status: "running" },
-        });
-        tick();
-        expect(client.phase()).toBe("running");
-        expect(client.runId()).toBe(RUN_ID);
-        expect(client.troubles()).toEqual([]);
-      },
-    );
 
     it("has nothing to ask about when `start` never went out", () => {
       const client = createRunClient(probe);
@@ -1005,9 +958,148 @@ describe("reconnect", () => {
   });
 });
 
-describe("a stop the runner has not confirmed", () => {
-  const BUSY = { message: "busy", failure: { code: "busy" } };
+describe("a runner that may be out of date", () => {
+  beforeEach(() => {
+    FakeSocket.upToDate = false;
+  });
 
+  const answer = (socket: FakeSocket, protocol: number) => {
+    socket.server({ m: "version", d: { protocol } });
+    tick();
+  };
+
+  const dial = (client: RunClient): FakeSocket => {
+    client.start("ws://runner/run", PIPELINE);
+    last().open();
+    tick();
+    return last();
+  };
+
+  const redial = async (socket: FakeSocket): Promise<FakeSocket> => {
+    socket.drop();
+    await vi.advanceTimersByTimeAsync(2000);
+    last().open();
+    tick();
+    return last();
+  };
+
+  it.each([PROTOCOL_VERSION, PROTOCOL_VERSION + 1])(
+    "is asked for its version before the run starts: %i is enough",
+    (protocol) => {
+      const client = createRunClient(probe);
+      const socket = dial(client);
+      expect(socket.methods()).toEqual(["version"]);
+      expect(client.phase()).toBe("connecting");
+      answer(socket, protocol);
+      expect(socket.methods()).toEqual(["version", "start"]);
+      expect(client.phase()).toBe("running");
+    },
+  );
+
+  it.each([
+    [
+      "does not know the question",
+      { m: "error", d: { message: "unknown method 'version'" } },
+    ],
+    [
+      "refuses it with a code",
+      { m: "error", d: { failure: { code: "unknown_method" } } },
+    ],
+    [
+      "has a lower number",
+      { m: "version", d: { protocol: PROTOCOL_VERSION - 1 } },
+    ],
+    ["names no number", { m: "version", d: {} }],
+  ])("gets no run when it %s", (_name, frame) => {
+    const client = createRunClient(probe);
+    const outcomes: RunOutcome[] = [];
+    client.onFinish((outcome) => outcomes.push(outcome));
+    const socket = dial(client);
+    socket.server(frame);
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(journal(client)).toEqual([t("run.oldRunner")]);
+    expect(client.troubles()).toMatchObject([{ kind: "error" }]);
+    expect(hints(client)).toEqual([t("run.oldRunnerHint")]);
+    expect(outcomes).toMatchObject([{ ok: false, cancelled: false }]);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(socket.methods()).toEqual(["version"]);
+  });
+
+  it("is asked again after a drop and at a new address", async () => {
+    const client = createRunClient(probe);
+    const first = await redial(dial(client));
+    expect(first.methods()).toEqual(["version"]);
+    answer(first, PROTOCOL_VERSION);
+    const second = await redial(first);
+    expect(second.methods()).toEqual(["version"]);
+    answer(second, PROTOCOL_VERSION);
+    expect(second.sent[1]).toMatchObject({ m: "start", d: first.sent[1].d });
+    client.stop();
+    client.giveUp();
+
+    dial(client);
+    client.recover("ws://moved/run");
+    last().open();
+    expect(last().url).toBe("ws://moved/run");
+    expect(last().methods()).toEqual(["version"]);
+  });
+
+  it("may have taken the place of one that has our run", async () => {
+    const client = createRunClient(probe);
+    const first = dial(client);
+    answer(first, PROTOCOL_VERSION);
+    const second = await redial(first);
+    second.server({ m: "error", d: { message: "unknown method 'version'" } });
+    tick();
+    client.recover();
+    last().open();
+    const { run_id } = first.sent[1].d ?? {};
+    expect(last().sent).toMatchObject([{ m: "status", d: { run_id } }]);
+  });
+
+  it("is not asked about a run that is already going", () => {
+    const client = createRunClient(probe);
+    client.recover("ws://runner/run", RUN_ID);
+    last().open();
+    expect(last().methods()).toEqual(["status"]);
+  });
+
+  it("starts nothing when the run is called off before it has answered", async () => {
+    const client = createRunClient(probe);
+    const first = dial(client);
+    client.stop();
+    answer(first, PROTOCOL_VERSION);
+    expect(first.methods()).toEqual(["version"]);
+    expect(journal(client)).toEqual([t("run.cancelledEarly")]);
+
+    // the first `start` may have been taken up: that cannot be called off
+    const second = dial(client);
+    answer(second, PROTOCOL_VERSION);
+    const third = await redial(second);
+    client.stop();
+    answer(third, PROTOCOL_VERSION);
+    expect(third.methods()).toEqual(["version"]);
+    expect(journal(client).at(-1)).toBe(t("run.stopNotSent"));
+  });
+
+  it("is given up on when the link dies on every start", async () => {
+    FakeSocket.upToDate = true;
+    const client = createRunClient(probe);
+    dial(client);
+    for (let i = 0; i < 20 && client.phase() !== "idle"; i += 1) {
+      last().drop();
+      await vi.advanceTimersByTimeAsync(10_000);
+      if (client.phase() !== "idle") last().open();
+      tick();
+    }
+    expect(client.phase()).toBe("idle");
+    expect(FakeSocket.all.length).toBeLessThan(8);
+  });
+});
+
+describe("a stop the runner has not confirmed", () => {
   /** Lose the socket and let the next one open. */
   const redial = (socket: FakeSocket): FakeSocket => {
     socket.drop();
@@ -1368,23 +1460,15 @@ describe("a stop the runner has not confirmed", () => {
     },
   );
 
-  it("leaves alone a run that may be somebody else's", () => {
+  it("leaves alone a run of somebody else", () => {
     const client = createRunClient(probe);
-    const first = dial(client);
+    const socket = dial(client);
     client.stop();
-    first.server({ m: "error", id: 1, d: { ...BUSY, run_id: "theirs" } });
+    const failure = { code: "busy" };
+    socket.server({ m: "error", id: 1, d: { failure, run_id: "theirs" } });
     tick();
-    expect(first.methods()).toEqual(["start"]);
+    expect(socket.methods()).toEqual(["start"]);
     expect(journal(client).at(-1)).toBe(t("failure.code.busy.title"));
-
-    // the first `start` got no answer: the run is ours, unless it is not
-    const second = redial(dial(client));
-    client.stop();
-    second.server({ m: "error", id: 1, d: { ...BUSY, run_id: "theirs" } });
-    tick();
-    expect(client.phase()).toBe("idle");
-    expect(second.methods()).toEqual(["start"]);
-    expect(journal(client).at(-1)).toBe(t("run.noStopAck"));
   });
 
   it("is not passed on to another run at a new address", () => {
@@ -1774,13 +1858,11 @@ describe("what went wrong", () => {
     expect(client.troubles()).toHaveLength(1);
   });
 
-  it.each([
-    ["with a code", { message: "busy", failure: { code: "busy" } }],
-    ["of an older runner", { message: "worker busy" }],
-  ])("leaves somebody else's run alone: a busy answer %s", (_name, refusal) => {
+  it("leaves somebody else's run alone", () => {
     const client = createRunClient(probe);
     const socket = dial(client);
-    socket.server({ m: "error", id: 1, d: { ...refusal, run_id: "theirs" } });
+    const failure = { code: "busy" };
+    socket.server({ m: "error", id: 1, d: { failure, run_id: "theirs" } });
     tick();
     expect(client.phase()).toBe("idle");
     expect(client.runId()).toBeUndefined();
