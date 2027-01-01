@@ -46,6 +46,16 @@ export const PresetsTab: Component = () => {
     });
   });
 
+  // A failed disk is asked again on its own: the failure stays until the
+  // answer, or the list below it would jump every time.
+  let shown = signal({ disk: presetsDisk(), problem: presetsDiskProblem() });
+  effect(() => {
+    const now = { disk: presetsDisk(), problem: presetsDiskProblem() };
+    untrack(() => {
+      if (now.disk !== "syncing" || shown.disk !== "failed") shown = now;
+    });
+  });
+
   const applyPreset = (id: string) => {
     const preset = presetById(id);
     if (!preset) return;
@@ -99,10 +109,10 @@ export const PresetsTab: Component = () => {
       <Show when={problem}>
         {(text) => <p class={[styles.status, styles.err]}>{localText(text)}</p>}
       </Show>
-      <div class={styles.presetDisk} data-state={presetsDisk()}>
+      <div class={styles.presetDisk} data-state={shown.disk}>
         <span class={styles.presetDiskText}>
-          {t(`panel.presets.disk.${presetsDisk()}`)}
-          <Show when={presetsDiskProblem()}>
+          {t(`panel.presets.disk.${shown.disk}`)}
+          <Show when={shown.problem}>
             {(problem) => (
               <span class={styles.presetDiskProblem}>{localText(problem)}</span>
             )}

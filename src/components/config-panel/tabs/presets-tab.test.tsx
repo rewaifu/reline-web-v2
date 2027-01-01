@@ -4,6 +4,7 @@ import { NodesContext, NodesDispatchContext } from "~/context/contexts";
 import { setLocale } from "~/lib/i18n";
 import { createNode } from "~/lib/nodes";
 import { allPresets } from "~/lib/presets";
+import { wsHub } from "~/lib/ws";
 import type { StackNode } from "~/types/node";
 import { PresetsTab } from "./presets-tab";
 
@@ -82,4 +83,24 @@ it("an own preset is deleted only after a question, a stock one is hidden at onc
   remove("Default");
   expect(ask).toHaveBeenCalledTimes(2);
   expect(nodesIn("Default")).toEqual([]);
+});
+
+it("a failure stays on the screen while the disk is asked again", async () => {
+  const call = vi.spyOn(wsHub, "call").mockRejectedValue(new Error("no link"));
+  const { el } = show();
+  const sync = el.querySelector(`[aria-label="Sync with the runner's disk"]`)!;
+  const line = () => sync.previousElementSibling!.textContent;
+  fire(sync, "click");
+  await settle();
+  expect(line()).toContain("unavailable");
+
+  let answer: (reply: unknown) => void = () => {};
+  call.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  fire(sync, "click");
+  await settle();
+  expect(line()).toContain("unavailable");
+
+  answer({ entries: [], enabled: true });
+  await settle();
+  expect(line()).toBe("Presets are saved to the runner's disk");
 });
