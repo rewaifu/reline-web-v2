@@ -235,6 +235,18 @@ describe("presets on the runner's disk", () => {
     expect(runner.files.size).toBe(0);
   });
 
+  it("presets are saved though others cannot be deleted", async () => {
+    const ids = Array.from({ length: 5 }, (_, i) => `user-${i + 31}`);
+    for (const id of ids) runner.files.set(`${id}.json`, fileOf(id));
+    localStorage.setItem("reline-web:presets:deleted", JSON.stringify(ids));
+    inBrowser(6);
+    const p = await fresh();
+    runner.refusal = "no_permission";
+    await p.syncPresets();
+    expect(runner.files.size).toBe(11);
+    expect(p.presetsDisk()).toBe("failed");
+  });
+
   it("sends no more presets once the address is another one", async () => {
     inBrowser(12);
     const p = await fresh();

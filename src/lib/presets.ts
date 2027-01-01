@@ -279,19 +279,22 @@ export const syncPresets = async (): Promise<void> => {
     writeUserPresets(merged);
     userPresets = merged;
 
-    await inBatches([
-      ...[...deleted].map((id) => () => deleteDiskPreset(id)),
-      ...(draft ? [...merged, draft] : merged)
-        .filter(
-          (preset) =>
-            (!onDisk.has(preset.id) || remote.legacy.has(preset.id)) &&
-            !occupied.has(`${preset.id}.json`),
-        )
-        .map(
+    const unsaved = (draft ? [...merged, draft] : merged).filter(
+      (preset) =>
+        (!onDisk.has(preset.id) || remote.legacy.has(preset.id)) &&
+        !occupied.has(`${preset.id}.json`),
+    );
+    // apart: what the disk refuses in one does not hold the other
+    const sent = await Promise.allSettled([
+      inBatches([...deleted].map((id) => () => deleteDiskPreset(id))),
+      inBatches(
+        unsaved.map(
           (preset) => () =>
             writeDiskPreset(preset, remote.legacy.get(preset.id)),
         ),
+      ),
     ]);
+    for (const one of sent) if (one.status === "rejected") throw one.reason;
     writeDeleted(readDeleted().filter((id) => !deleted.has(id)));
     knownFiles = new Set([
       ...merged.map(({ id }) => `${id}.json`),
