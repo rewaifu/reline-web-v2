@@ -14,6 +14,7 @@ export const ru = {
       read: "Чтение файлов",
       process: "Обработка изображений",
       write: "Запись результатов",
+      psd: "Сборка PSD",
     },
     phase: {
       preprocess: "Предобработка",
@@ -164,6 +165,7 @@ export const en: typeof ru = {
       read: "Reading files",
       process: "Processing images",
       write: "Writing results",
+      psd: "Assembling PSDs",
     },
     phase: {
       preprocess: "Preprocessing",
