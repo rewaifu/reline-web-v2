@@ -248,6 +248,10 @@ export const ru = {
         title: "Папка {folder} уже есть, результат будет записан в {result}",
         hint: "Чтобы результат всегда был в одной папке, включите «Очищать папку перед запуском»: прежние файлы из неё удалятся",
       },
+      archive_beside: {
+        title: "Рядом с папкой чтения лежит архив",
+        hint: "Если нужны страницы из него, а в папке чтения их ещё нет, положите архив внутрь неё",
+      },
       archives_same_name: {
         title: "Архивы с одинаковыми именами будут распакованы в разные папки",
         hint: "Если страницы в них одни и те же, удалите лишнюю папку, чтобы не обрабатывать их дважды",
@@ -522,6 +526,10 @@ export const en: typeof ru = {
         title:
           "The folder {folder} already exists, the result will be written to {result}",
         hint: "To keep the result in one folder, turn on “Clean folder before run”: the old files in it will be deleted",
+      },
+      archive_beside: {
+        title: "An archive lies next to the folder you read from",
+        hint: "If you need the pages in it and that folder does not have them yet, put the archive inside the folder",
       },
       archives_same_name: {
         title:
