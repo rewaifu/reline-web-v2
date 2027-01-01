@@ -4,8 +4,8 @@
  * as `fact` lines — so a runner that leaves a value out cannot break a sentence.
  * Only `output_exists` names two folders, see `failureLine`.
  *
- * The keys of `code` are the codes themselves; a code this file does not know is
- * shown in the runner's own words. */
+ * The keys of `code` are the codes themselves, those of `reason` are what the runner
+ * writes there; what this file does not know is shown as the runner said it. */
 
 export const ru = {
   failure: {
@@ -48,6 +48,12 @@ export const ru = {
       count: "Файлов: {count}",
       names: "Файлы: {names}",
       someNames: "Например: {names}",
+    },
+    reason: {
+      "not a link": "это не ссылка",
+      "the link opens a web page": "по ссылке открывается веб-страница",
+      "neither a model nor an archive": "это не модель и не архив",
+      "no such model in the archive": "в архиве нет такой модели",
     },
     code: {
       empty_pipeline: {
@@ -103,8 +109,8 @@ export const ru = {
         hint: "Её удалили, переименовали или отключился диск. Верните папку и запустите снова",
       },
       path_conflict: {
-        title: "Вместо папки по этому пути лежит файл или наоборот",
-        hint: "Укажите другой путь или уберите то, что мешает",
+        title: "По этому пути лежит файл, а нужна папка",
+        hint: "Укажите другой путь. Чтобы распаковать архив, положите его в отдельную папку, укажите её и включите «Распаковка архивов»",
       },
       no_permission: {
         title: "Нет доступа к файлу или папке",
@@ -124,7 +130,7 @@ export const ru = {
       },
       no_images: {
         title: "В папке нет изображений",
-        hint: "Проверьте путь. Если изображения лежат во вложенных папках, включите «Рекурсивно»",
+        hint: "Проверьте путь. Если изображения лежат во вложенных папках, включите «Рекурсивно», а если в архивах — «Распаковка архивов»",
       },
       images_unreadable: {
         title: "Ни одно изображение не открылось",
@@ -140,7 +146,7 @@ export const ru = {
       },
       model_invalid: {
         title: "Файл модели не открывается",
-        hint: "Файл повреждён или это не модель. Удалите его на машине раннера: модель из списка скачается заново при следующем запуске",
+        hint: "Файл повреждён или это не модель. Выберите другую модель. Если эта из списка, удалите её файл на машине раннера, и она скачается заново",
       },
       model_unsupported: {
         title: "Раннер не поддерживает эту модель",
@@ -164,7 +170,7 @@ export const ru = {
       },
       archive_invalid: {
         title: "Архив не распаковался",
-        hint: "Архив повреждён или закрыт паролем. Распакуйте его сами и уберите из папки",
+        hint: "Архив повреждён, закрыт паролем или загружен не весь. Загрузите его заново со всеми частями или распакуйте сами и уберите из папки",
       },
       archive_tool_missing: {
         title: "На раннере нет программы для этого архива",
@@ -317,6 +323,12 @@ export const en: typeof ru = {
       names: "Files: {names}",
       someNames: "For example: {names}",
     },
+    reason: {
+      "not a link": "not a link",
+      "the link opens a web page": "the link opens a web page",
+      "neither a model nor an archive": "neither a model nor an archive",
+      "no such model in the archive": "no such model in the archive",
+    },
     code: {
       empty_pipeline: {
         title: "Nothing to run: the config has no enabled nodes",
@@ -371,9 +383,8 @@ export const en: typeof ru = {
         hint: "It was deleted or renamed, or its disk was disconnected. Bring the folder back and run again",
       },
       path_conflict: {
-        title:
-          "There is a file where a folder should be, or the other way round",
-        hint: "Pick another path or remove what is in the way",
+        title: "This path is a file, but a folder is needed",
+        hint: "Enter another path. To unpack an archive, put it in a folder of its own, enter that folder and turn on “Unarchive”",
       },
       no_permission: {
         title: "No access to the file or folder",
@@ -393,7 +404,7 @@ export const en: typeof ru = {
       },
       no_images: {
         title: "The folder has no images",
-        hint: "Check the path. If the images are in subfolders, turn on “Recursive”",
+        hint: "Check the path. Turn on “Recursive” if the images are in subfolders, and “Unarchive” if they are in archives",
       },
       images_unreadable: {
         title: "Not a single image could be opened",
@@ -409,7 +420,7 @@ export const en: typeof ru = {
       },
       model_invalid: {
         title: "The model file cannot be opened",
-        hint: "The file is damaged or is not a model. Delete it on the runner's machine: a model from the list is downloaded again on the next run",
+        hint: "The file is damaged or is not a model. Pick another model. If this one is from the list, delete its file on the runner's machine, and it will be downloaded again",
       },
       model_unsupported: {
         title: "The runner does not support this model",
@@ -433,7 +444,7 @@ export const en: typeof ru = {
       },
       archive_invalid: {
         title: "The archive could not be unpacked",
-        hint: "It is damaged or protected with a password. Unpack it yourself and take it out of the folder",
+        hint: "It is damaged, has a password, or is not complete. Upload it again with all its parts, or unpack it yourself and take it out of the folder",
       },
       archive_tool_missing: {
         title: "The runner has no program for this archive",

@@ -368,6 +368,18 @@ describe("failureFacts", () => {
     ]);
   });
 
+  it("tells the runner's own reasons in the language on screen", () => {
+    setLocale("ru");
+    const code = "download_unreachable";
+    expect(facts(code, { url: "not a link", reason: "not a link" })).toEqual([
+      "Ссылка: not a link",
+      "Причина: это не ссылка",
+    ]);
+    expect(facts(code, { reason: "timed out" })).toEqual([
+      "Причина: timed out",
+    ]);
+  });
+
   it("leaves out what is empty or zero", () => {
     expect(facts("no_images", { path: "/raws", files: 0 })).toEqual([]);
     expect(facts("no_images", { path: "/raws", files: 3 })).toEqual([

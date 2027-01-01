@@ -28,7 +28,7 @@ export const ru = {
     error: "Ошибка: {detail}",
     serverError: "Ошибка раннера: {detail}",
     unknown: "неизвестно",
-    echoLost: "Соединение потеряно: нет ответа на echo",
+    echoLost: "Соединение потеряно: раннер не отвечает",
     reconnecting: "Переподключение, попытка {attempt}…",
     dialTimeout: "Сервер не ответил на подключение",
     linkState: "Связь с раннером: {state}",
@@ -38,7 +38,7 @@ export const ru = {
     nothingToRecover: "На сервере нет активного прогона",
     reconnectFailed: "Связь не восстановилась за {time} · {url} — {state}",
     reconnectFailedHint:
-      "Прогон продолжается на раннере. Когда связь вернётся, нажмите «Продолжить»",
+      "Если раннер работает, прогон продолжается. Когда связь вернётся, нажмите «Продолжить»",
     dialFailed: "Не удалось подключиться · {url} — {state}",
     noWebSocket:
       "Раннер отвечает, но соединение для запуска не открылось · {url}",
@@ -147,7 +147,7 @@ export const ru = {
       notRunner:
         "Сервер отвечает, но без /health раннера: проверьте адрес или обновите раннер.",
       unverified:
-        "Адрес открывается, но браузер не может прочитать ответ (нет CORS). Подключение по WebSocket всё равно может работать.",
+        "Проверьте, что адрес верный, а раннер запущен: туннель может отвечать и без него. Если всё верно, попробуйте запустить прогон.",
       blocked:
         "Страница открыта по https, а раннер — по http. Нужен адрес wss:// (https-туннель).",
       badAddress: "Нужен адрес вида ws://хост:порт/run или wss://хост/run.",
@@ -178,7 +178,7 @@ export const en: typeof ru = {
     error: "Error: {detail}",
     serverError: "Runner error: {detail}",
     unknown: "unknown",
-    echoLost: "Connection lost: no reply to the echo",
+    echoLost: "Connection lost: the runner does not answer",
     reconnecting: "Reconnecting, attempt {attempt}…",
     dialTimeout: "The server did not answer the connection attempt",
     linkState: "Link to the runner: {state}",
@@ -188,7 +188,7 @@ export const en: typeof ru = {
     nothingToRecover: "No active run on the server",
     reconnectFailed: "The link did not come back in {time} · {url} — {state}",
     reconnectFailedHint:
-      "The run continues on the runner. Press “Resume” when the link is back",
+      "If the runner is working, the run goes on. Press “Resume” when the link is back",
     dialFailed: "Could not connect · {url} — {state}",
     noWebSocket:
       "The runner answers, but the run connection did not open · {url}",
@@ -296,7 +296,7 @@ export const en: typeof ru = {
       notRunner:
         "The server answers, but without the runner's /health: check the address or update the runner.",
       unverified:
-        "The address opens, but the browser cannot read the answer (no CORS). A WebSocket connection may still work.",
+        "Check that the address is right and the runner is running: a tunnel can answer without it. If all is right, try to start a run.",
       blocked:
         "The page is on https and the runner is on http. Use a wss:// address (an https tunnel).",
       badAddress: "Use an address like ws://host:port/run or wss://host/run.",

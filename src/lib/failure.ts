@@ -221,7 +221,12 @@ export const failureFacts = (failure: Failure): string[] => {
   if (textKeyOf(failure) === undefined) return [];
   const facts = PLAIN_FACTS.flatMap((name) => {
     const value = readValue(params[name]);
-    return value === undefined ? [] : [t(`failure.fact.${name}`, { value })];
+    if (value === undefined) return [];
+    const words =
+      name === "reason" && Object.hasOwn(ru.failure.reason, value)
+        ? t(`failure.reason.${value as keyof typeof ru.failure.reason}`)
+        : value;
+    return [t(`failure.fact.${name}`, { value: words })];
   });
   const path = readValue(params.path);
   if (path !== undefined && path !== subjectOf(failure))

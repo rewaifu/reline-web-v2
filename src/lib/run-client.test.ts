@@ -773,7 +773,7 @@ describe("reconnect", () => {
     tick();
     expect(client.phase()).toBe("recovering");
     expect(journal(client)).toContain(
-      "Соединение потеряно: нет ответа на echo",
+      "Соединение потеряно: раннер не отвечает",
     );
   });
 
