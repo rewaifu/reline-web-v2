@@ -24,8 +24,8 @@ Raises the resolution of an image with a neural upscale model.
 - **Tiler size** (number) — tile size for `exact`. Use the largest value that fits
   your memory and stay on sizes divisible by 64 or 128.
 - **Allow CPU upscale** (flag) — upscale on the CPU when there is no GPU; off by
-  default. Colab sometimes hands out no GPU, and without the flag you get an error
-  instead — which at least tells you there is no GPU.
+  default. A remote machine sometimes comes without a GPU, and without the flag you get
+  an error instead — which at least tells you there is no GPU.
 - **Target scale (optional)** (number) — how many times larger than the source the
   result has to be, for example `2` with a 4x model. Off — the model's own scale.
   It has to be greater than 1: to make an image smaller, use the “Resize” node.
