@@ -122,9 +122,14 @@ export const formatBytes = (bytes: number | undefined): string | undefined => {
  * "Скачивание моделей · 4x_a" / "Downloading models · 4x_a". A frame that carries neither falls back to the
  * preparing text, so the line is never empty. */
 export const describeStage = (p: RunProgress): string => {
+  if (p.node === "psd_compose") return t("run.stage.psd");
   const detail = stageDetail(p);
   if (p.stage === undefined) return detail ?? t("run.preparing");
-  const stage = t(STAGE_KEYS[p.stage]);
+  const stage = t(
+    p.node === PureNodeType.CLEANDIR
+      ? "run.stage.cleandir"
+      : STAGE_KEYS[p.stage],
+  );
   return detail === undefined ? stage : `${stage} · ${detail}`;
 };
 

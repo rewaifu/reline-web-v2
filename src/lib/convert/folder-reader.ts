@@ -4,8 +4,14 @@ import { folderReaderOptionsSchema } from "~/types/options";
 import { ReaderNodeMode, PureNodeType } from "~/types/enums";
 
 // `unarchive: true` is a UI flag of the reader: it spawns one Unarchive
-// preprocessor for `${path}.zip`. The serialized reader itself never
-// carries the flag; ownership is recorded in `meta.parents` by uid.
+// preprocessor for the same folder and makes the reader recursive, since every
+// archive lands in a subfolder. The serialized reader itself never carries the
+// flag; ownership is recorded in `meta.parents` by uid.
+
+/** A folder as its name: a path picked from the list ends with a slash, and
+ * `/raws/ch01/` is the same folder as `/raws/ch01`. */
+export const trimSlash = (path: string): string =>
+  path.replace(/(.)[/\\]+$/u, "$1");
 
 export const convertFolderReaderToPure: ToPure = (node, { preprocess }) => {
   const { unarchive, ...pureOptions } = v.parse(
@@ -13,9 +19,10 @@ export const convertFolderReaderToPure: ToPure = (node, { preprocess }) => {
     node.options,
   );
   if (unarchive) {
+    pureOptions.recursive = true;
     preprocess.push({
       type: PureNodeType.UNARCHIVE,
-      options: { path: `${pureOptions.path}.zip` },
+      options: { path: trimSlash(pureOptions.path) },
       meta: node.uid ? { parents: [node.uid] } : undefined,
     });
   }
@@ -32,5 +39,8 @@ const readerImportSchema = v.object({
 
 export const convertFolderReaderToStack: FromPure = (node, ctx) => {
   const parsed = v.parse(readerImportSchema, node.options);
-  return { ...parsed, unarchive: ctx.unarchivedPaths.has(parsed.path) };
+  return {
+    ...parsed,
+    unarchive: ctx.unarchivedPaths.has(trimSlash(parsed.path)),
+  };
 };

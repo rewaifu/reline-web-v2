@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { nodesToString, stringToNodes } from "~/lib/config";
-import type { LegacyMigration } from "~/lib/convert";
+import {
+  convertToStack,
+  isLegacyConfig,
+  type LegacyMigration,
+} from "~/lib/convert";
+import { sanitizeNodes } from "~/lib/node-shape";
 import { DType, NodeType, TilerType } from "~/types/enums";
+import type { NodeOptions, PureNode } from "~/types/node";
 
 const MODEL = "4x_DWTP_DS_ATDl2";
 const URL = `https://bucket.yor.ovh/torch_models/${MODEL}.tar.xz`;
 const RAW_DIR = "/content/drive/MyDrive/raws";
-const RAW_ZIP = `${RAW_DIR}.zip`;
 
 /** The pre-preprocess format: a bare array, `download`/`unarchive` inline in
  * the pipeline and models addressed by their mounted path. */
@@ -73,9 +78,16 @@ describe("legacy flat config import", () => {
     const { migration } = importConfig(LEGACY);
     expect(migration).toEqual({
       downloads: [MODEL],
-      unarchives: [RAW_ZIP],
+      unarchives: [RAW_DIR],
       models: [{ from: `/content/models/${MODEL}.pth`, to: MODEL }],
     });
+  });
+
+  it("names the folder even if the old config has an archive", () => {
+    const { migration } = importConfig(
+      LEGACY.replace(RAW_DIR, `${RAW_DIR}.zip`),
+    );
+    expect(migration.unarchives).toEqual([RAW_DIR]);
   });
 
   it("re-exports as the current format with preprocessors owning their parents", () => {
@@ -93,7 +105,7 @@ describe("legacy flat config import", () => {
       },
       {
         type: "unarchive",
-        options: { path: RAW_ZIP },
+        options: { path: RAW_DIR },
         meta: { parents: [nodes[0].uid] },
       },
     ]);
@@ -122,7 +134,74 @@ describe("legacy flat config import", () => {
   });
 });
 
+describe("what a config leaves out or calls by an old name", () => {
+  const read = (type: string, options: NodeOptions) =>
+    sanitizeNodes(convertToStack([{ type, options }]))[0].options;
+
+  it.each<[string, NodeOptions, NodeOptions]>([
+    ["folder_reader", { path: "/in" }, { mode: "dynamic", recursive: false }],
+    ["folder_writer", { path: "/out" }, { format: "png" }],
+    [
+      "upscale",
+      { model: "/models/x.pth", tiler: "no_tiling" },
+      { dtype: "F32", exact_tiler_size: 256, allow_cpu_upscale: false },
+    ],
+    [
+      "sharp",
+      {},
+      {
+        low_input: 0,
+        high_input: 255,
+        diapason_white: -1,
+        canny: false,
+        canny_type: "normal",
+      },
+    ],
+    ["resize", { width: 1000 }, { filter: "catmullrom", spread: false }],
+    ["halftone", {}, { ssaa_scale: 0 }],
+    ["level", {}, { high_input: 255 }],
+  ])("%s gets what the runner would take", (type, options, expected) => {
+    expect(read(type, options)).toMatchObject(expected);
+  });
+
+  it("two filters of resize were renamed", () => {
+    const filter = (name: string) =>
+      read("resize", { width: 1000, filter: name }).filter;
+    expect(filter("cubic_catrom")).toBe("catmullrom");
+    expect(filter("cubic_mitchell")).toBe("mitchell");
+  });
+});
+
+describe("what counts as a legacy config", () => {
+  const [, , download, upscale] = JSON.parse(LEGACY) as PureNode[];
+
+  it("a bare list, or helpers still among the nodes", () => {
+    expect(isLegacyConfig([upscale])).toBe(true);
+    expect(isLegacyConfig({ nodes: [download, upscale], preprocess: [] })).toBe(
+      true,
+    );
+  });
+
+  it("not a current one, a mounted path and a download without a link included", () => {
+    expect(isLegacyConfig({ nodes: [upscale], preprocess: [download] })).toBe(
+      false,
+    );
+  });
+});
+
 describe("current format import", () => {
+  it("keeps a mounted path as an own model, though the list knows the name", () => {
+    const [, , , upscale] = JSON.parse(LEGACY) as PureNode[];
+    const { nodes, migration } = importConfig(
+      JSON.stringify({ nodes: [upscale] }),
+    );
+    expect(nodes[0].options).toMatchObject({
+      model: `/content/models/${MODEL}.pth`,
+      is_own_model: true,
+    });
+    expect(migration).toBeUndefined();
+  });
+
   it("is not reported as legacy", () => {
     const { nodes } = importConfig(LEGACY);
     const again = importConfig(nodesToString(nodes));

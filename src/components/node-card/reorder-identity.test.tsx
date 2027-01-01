@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, mount, tick } from "@rezejs/testing-library";
+import { cleanup, mount, settle, tick } from "@rezejs/testing-library";
 import { store } from "reze-js";
 import {
   AnalysisContext,
@@ -61,13 +61,27 @@ describe("stack identity", () => {
     before.forEach((card) => expect(after).toContain(card));
   });
 
+  it("moves one card on with every press of an arrow", async () => {
+    const { cards } = mountStack();
+    const [card] = cards();
+    card.querySelector<HTMLElement>("[data-drag-handle]")!.focus();
+    for (const place of [1, 2, 3]) {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      );
+      await settle();
+      expect(cards().indexOf(card)).toBe(place);
+    }
+  });
+
   it("keeps the other cards when one is added or deleted", () => {
     const { dispatch, cards } = mountStack();
     const before = cards();
     const added = createNode(NodeType.LEVEL, false);
     if (added === undefined) throw new Error("no level node");
-    dispatch({ type: NodesActionType.ADD, payload: added });
+    dispatch({ type: NodesActionType.ADD, payload: added, index: 1 });
     tick();
+    expect(cards()[1].dataset.nodeId).toBe(added.uid);
     before.forEach((card) => expect(cards()).toContain(card));
     dispatch({
       type: NodesActionType.DELETE,

@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { convertToPure, convertToStack } from "~/lib/convert";
+import { raw } from "~/lib/i18n";
+import { nodeRegistry } from "~/lib/nodes";
 import {
   DType,
   NodeType,
@@ -65,7 +67,7 @@ describe("preprocess generation from parent nodes", () => {
     expect(pure.preprocess[0].meta?.parents).toEqual(["u1", "u2", "u3"]);
   });
 
-  it("reader unarchive flag spawns an Unarchive preprocessor for path + .zip", () => {
+  it("reader unarchive flag spawns an Unarchive preprocessor for the same folder", () => {
     const pure = convertToPure([
       {
         uid: "r1",
@@ -79,13 +81,177 @@ describe("preprocess generation from parent nodes", () => {
         collapsed: false,
       },
     ] as never[]);
-    expect(pure.nodes[0].options).not.toHaveProperty("unarchive");
+    expect(pure.nodes[0].options).toEqual({
+      path: "/raws",
+      mode: ReaderNodeMode.GRAY,
+      recursive: true,
+    });
     expect(pure.preprocess).toHaveLength(1);
     expect(pure.preprocess[0]).toMatchObject({
       type: PureNodeType.UNARCHIVE,
-      options: { path: "/raws.zip" },
+      options: { path: "/raws" },
     });
     expect(pure.preprocess[0].meta?.parents).toEqual(["r1"]);
+  });
+
+  it("a folder picked from the list ends with a slash: it is unpacked by its name", () => {
+    for (const path of ["/raws/", "/raws//", "/raws", "/raws.zip"]) {
+      const reader = {
+        uid: "r1",
+        type: NodeType.FOLDER_READER,
+        options: {
+          path,
+          mode: ReaderNodeMode.GRAY,
+          recursive: true,
+          unarchive: true,
+        },
+        collapsed: false,
+      };
+      const pure = convertToPure([reader]);
+      expect(pure.preprocess[0].options).toEqual({
+        path: path.replace(/\/+$/, ""),
+      });
+      // and the flag comes back with the path as it was typed
+      expect(convertToStack(pure)[0].options).toEqual(reader.options);
+    }
+  });
+
+  it("the helpers of a switched-off node are off with it, and come back as its flags", () => {
+    const off = [
+      {
+        uid: "r1",
+        type: NodeType.FOLDER_READER,
+        options: {
+          path: "/raws",
+          mode: ReaderNodeMode.GRAY,
+          recursive: true,
+          unarchive: true,
+        },
+        collapsed: false,
+        enabled: false,
+      },
+      {
+        uid: "w1",
+        type: NodeType.FOLDER_WRITER,
+        options: {
+          path: "/out",
+          format: WriterNodeFormat.PNG,
+          clean_before: true,
+          postprocess: {
+            psd: {
+              source_path: "/raws",
+              fit: "original",
+              enabled: true,
+              delete_originals: true,
+            },
+          },
+        },
+        collapsed: false,
+        enabled: false,
+      },
+    ];
+    const pure = convertToPure(off);
+    expect(
+      [...pure.preprocess, ...(pure.postprocess ?? [])].map((helper) => [
+        helper.type,
+        helper.meta,
+      ]),
+    ).toEqual([
+      [PureNodeType.UNARCHIVE, { parents: ["r1"], disabled: true }],
+      [PureNodeType.CLEANDIR, { parents: ["w1"], disabled: true }],
+      [PureNodeType.PSD_POSTPROCESS, { parents: ["w1"], disabled: true }],
+    ]);
+    const back = convertToStack(pure);
+    expect(back.map((node) => node.options)).toEqual(
+      off.map((node) => node.options),
+    );
+    expect(back.map((node) => node.enabled)).toEqual([false, false]);
+  });
+
+  it("a shared download is off only when every node that needs it is", () => {
+    const download = (...enabled: boolean[]) =>
+      convertToPure(
+        enabled.map((on, index) => ({
+          ...upscaleStack("4x_shared", `u${index}`),
+          enabled: on,
+        })),
+      ).preprocess;
+    for (const mixed of [
+      [true, false],
+      [false, true],
+      [false, true, false],
+    ])
+      expect(download(...mixed)[0].meta).not.toHaveProperty("disabled");
+    expect(download(false, false)).toMatchObject([
+      { meta: { disabled: true, parents: ["u0", "u1"] } },
+    ]);
+  });
+
+  it("a shared download keeps the link of the node that runs", () => {
+    const on = upscaleStack("4x_shared", "on", false, "https://x/on.pth");
+    const off = (link?: string) => ({
+      ...upscaleStack("4x_shared", "off", false, link),
+      enabled: false,
+    });
+    for (const stack of [
+      [off(), on],
+      [on, off()],
+      [off("https://x/off.pth"), on],
+      [off(), off("https://x/off.pth"), on],
+    ])
+      expect(convertToPure(stack).preprocess).toMatchObject([
+        { options: { name: "4x_shared", url: "https://x/on.pth" } },
+      ]);
+  });
+
+  it("every entry of a switched-off node is off, until the node is on again", () => {
+    const entries = [
+      { type: "acme.work", options: {} },
+      { type: "acme.save", options: {} },
+    ];
+    onTestFinished(
+      nodeRegistry.define({
+        type: "acme.split",
+        label: raw("Split"),
+        defaults: () => ({}),
+        toPure: () => entries,
+      }),
+    );
+    const marks = (enabled: boolean) =>
+      convertToPure([
+        {
+          uid: "s1",
+          type: "acme.split",
+          options: {},
+          collapsed: false,
+          enabled,
+        },
+      ]).nodes.map((entry) => entry.meta?.disabled);
+    expect(marks(false)).toEqual([true, true]);
+    expect(marks(true)).toEqual([undefined, undefined]);
+  });
+
+  it("a hole in a plugin's list does not go out", () => {
+    onTestFinished(
+      nodeRegistry.define({
+        type: "acme.holes",
+        label: raw("Holes"),
+        defaults: () => ({}),
+        toPure: () => [undefined, { type: "acme.work", options: {} }] as never,
+      }),
+    );
+    for (const enabled of [true, false])
+      expect(
+        convertToPure([
+          {
+            uid: "h1",
+            type: "acme.holes",
+            options: {},
+            collapsed: false,
+            enabled,
+          },
+        ]).nodes,
+      ).toHaveLength(1);
   });
 
   it("writer psd block becomes a postprocess entry with the owner uid", () => {
@@ -249,7 +415,13 @@ describe("preprocess import dissolves back into flags", () => {
     });
   });
 
-  it("unarchive section restores the reader flag for the matching path", () => {
+  it.each([
+    ["/raws", true],
+    ["/raws/", true],
+    ["/raws.zip", true],
+    ["/raws/.zip", true],
+    ["/raws2", false],
+  ])("unarchive of %s: the flag of /raws is %s", (path, unarchive) => {
     const stack = convertToStack({
       nodes: [
         {
@@ -261,11 +433,9 @@ describe("preprocess import dissolves back into flags", () => {
           },
         },
       ],
-      preprocess: [
-        { type: PureNodeType.UNARCHIVE, options: { path: "/raws.zip" } },
-      ],
+      preprocess: [{ type: PureNodeType.UNARCHIVE, options: { path } }],
     });
-    expect(stack[0].options).toMatchObject({ path: "/raws", unarchive: true });
+    expect(stack[0].options).toMatchObject({ path: "/raws", unarchive });
   });
 
   it("prefixed model without a matching download is treated as an own model", () => {
@@ -543,5 +713,24 @@ describe("noise passthrough", () => {
       },
     ] as never[]);
     expect(pure.nodes[0].options).toMatchObject({ seed: null });
+  });
+});
+
+describe("helpers of a switched-off node", () => {
+  it("do not move to a neighbour with the same folder", () => {
+    const writer = (uid: string, enabled: boolean, clean_before: boolean) => ({
+      uid,
+      type: NodeType.FOLDER_WRITER,
+      enabled,
+      options: { path: "/out", format: "png", clean_before },
+      collapsed: false,
+    });
+    const back = convertToStack(
+      convertToPure([writer("a", true, false), writer("b", false, true)]),
+    );
+    expect(back.map((node) => node.options.clean_before)).toEqual([
+      false,
+      true,
+    ]);
   });
 });

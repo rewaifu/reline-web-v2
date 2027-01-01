@@ -21,18 +21,25 @@
   min-height: 0;
 }
 
-// Rounded clipping shell: Chromium draws classic custom scrollbars square,
-// so the scroller itself must not carry the surface — the shell clips the
-// scrollbar lane to the rounded corners.
+// The frame is not what scrolls: the bar of the code stands to the right of it.
 .codeShell {
+  container-type: inline-size;
   display: flex;
   flex: 1;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface-sunken);
+
+  &:has(> .codeView:focus-visible) {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+
+    > .codeView {
+      outline: none;
+    }
+  }
 }
 
 .codeHeader {
@@ -107,7 +114,7 @@
 }
 
 .codeView {
-  @include scroll-y;
+  @include column-scroll(var(--space-4));
 
   flex: 1;
   text-align: left;
@@ -119,6 +126,10 @@
   --sh-class: #d08770;
   --sh-keyword: #ebcb8b;
   --sh-sign: var(--color-text-muted);
+
+  code {
+    font: inherit;
+  }
 
   :global {
     .sh__token--property {
@@ -143,15 +154,15 @@
   }
 }
 
-// The editor scrolls as a whole: the field is stretched to its content, so
+// The editor scrolls as a whole: the field is as high as the layer below, so
 // the shell keeps a single scrollbar and the layers never drift apart.
 .codeStack {
-  @include scroll-y;
+  @include column-scroll;
 
-  display: grid;
   flex: 1;
   min-width: 0;
   min-height: 0;
+  grid-auto-rows: max-content;
 
   // sugar-high separates lines with literal newlines and `white-space: pre-wrap`
   // breaks them, so the layers overlay exactly (block line boxes would add a
@@ -159,17 +170,20 @@
   .codeView {
     grid-area: 1 / 1;
     // the stack owns the only scrollbar — a second one here would sit under
-    // the field and desync the two layers. The gutter from `scroll-y` must go
-    // too: it steals 20px of content width even when hidden, and the narrower
-    // box wraps more lines than the field and clips the tail of the code.
+    // the field and desync the two layers. What `column-scroll` adds must go
+    // too: a box of another width wraps its lines unlike the field and clips
+    // the tail of the code.
     overflow: hidden;
     scrollbar-gutter: auto;
+    margin: 0;
+    padding-left: var(--space-4);
   }
 }
 
 .codeInput {
   grid-area: 1 / 1;
-  align-self: start;
+  // a browser may wrap the field into more rows than the layer
+  field-sizing: content;
   // `scroll-y` gives the layer below `position: relative`, so a positioned
   // field must sit here too — otherwise the pre swallows every click
   position: relative;
@@ -192,10 +206,8 @@
 }
 
 .presets {
-  @include scroll-y;
+  @include column-scroll;
 
-  display: flex;
-  flex-direction: column;
   flex: 1;
   gap: var(--space-2);
 }
@@ -211,6 +223,10 @@
   // the delete button fills its half on hover — clip that fill to the
   // rounded row corners instead of showing square corners over them
   overflow: hidden;
+
+  > button:focus-visible {
+    outline-offset: -2px;
+  }
 
   &.active {
     border-color: var(--color-primary);
@@ -230,6 +246,7 @@
   color: var(--color-text);
   font: inherit;
   text-align: left;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -255,6 +272,14 @@
   gap: var(--space-2);
 }
 
+// room for the overhang of `hit-area`, or the tab scrolls sideways
+.presetDisk,
+.runLink,
+.runLogHead,
+.instructionsHeader {
+  padding-right: var(--space-1);
+}
+
 // the runner's folder: one muted line and a button to sync by hand
 .presetDisk {
   display: flex;
@@ -273,6 +298,11 @@
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.presetDiskProblem {
+  display: block;
+  color: var(--color-text-muted);
 }
 
 .presetDiskSync {
@@ -337,6 +367,7 @@
   flex: none;
   margin: 0;
   font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
 
   &.ok {
     color: var(--color-success);
@@ -348,11 +379,9 @@
 }
 
 .run {
-  @include scroll-y;
+  @include column-scroll;
 
-  display: flex;
   flex: 1;
-  flex-direction: column;
   gap: var(--space-2);
 }
 
@@ -432,10 +461,13 @@
 
 .runControls {
   display: flex;
+  // three buttons are wider than a small phone, and the last one is "Stop"
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
 .runBar {
+  flex: none;
   height: 8px;
   border-radius: var(--radius-sm);
   background: var(--color-surface-raised);
@@ -499,6 +531,16 @@
   }
 }
 
+// Always as wide as its longer label: the row must not wrap, and move all that is
+// below it, when "Stop" becomes "Don't wait".
+.runStop::after {
+  content: attr(data-wide);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
 .runId {
   margin: 0;
   color: var(--color-text-muted);
@@ -514,6 +556,12 @@
   // a file path or a node label can be long: break it instead of widening the
   // panel (220 px on desktop, ~320 px on a phone)
   overflow-wrap: anywhere;
+}
+
+.runMetrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
 }
 
 .runChip {
@@ -558,6 +606,10 @@
 .runLog {
   @include scroll-y;
 
+  // starts at its last line and stays there until it is scrolled back; the
+  // lines lie in one child, or the reverse order would hold for them too
+  display: flex;
+  flex-direction: column-reverse;
   max-height: 140px;
   padding: var(--space-2);
   border: 1px solid var(--color-border);
@@ -583,6 +635,10 @@
 
   &.runLogOk {
     color: var(--color-success);
+  }
+
+  &.runLogWarn {
+    color: var(--color-warning);
   }
 
   &.runLogError {
@@ -614,6 +670,18 @@
     min-height: var(--touch-min);
   }
 
+  // `hit-area` adds the missing 8px and 12px: a full box would stretch the row
+  .presetDiskSync,
+  .runLinkCheck {
+    width: calc(var(--touch-min) - 8px);
+    height: calc(var(--touch-min) - 12px);
+  }
+
+  // the icon stays level with the first line of the text
+  .runLinkCheck {
+    align-items: flex-start;
+  }
+
   .runLogClear {
     width: var(--touch-min);
     height: var(--touch-min);
@@ -636,6 +704,11 @@
     flex: 1 1 auto;
     width: auto;
   }
+
+  // the three buttons fit in one row on a 390 px phone
+  .runControls {
+    column-gap: var(--space-1);
+  }
 }
 
 .presetName {
@@ -649,7 +722,7 @@
 }
 
 .instructions {
-  @include scroll-y;
+  @include column-scroll;
 
   flex: 1;
   text-align: left;
@@ -713,6 +786,7 @@
     color: #7ee787;
     font-family: var(--font-mono);
     font-size: 0.75rem;
+    overflow-wrap: anywhere;
   }
 
   pre {
@@ -784,25 +858,16 @@
 }
 
 // A tab that does not scroll itself: the panel does, and nothing inside needs to
-// know how tall it is. The gutter is left to appear only when there is
-// something to scroll — a reserved one would narrow every such tab on a phone.
+// know how tall it is.
 .tabScroll {
+  @include column-scroll;
+
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 
   > * {
     flex: none;
+    max-width: 100cqi;
   }
-}
-
-// the settings tab: one labelled control per row
-.settings {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
 }

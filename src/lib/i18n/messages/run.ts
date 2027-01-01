@@ -10,22 +10,26 @@ export const ru = {
     stage: {
       download: "Скачивание моделей",
       unarchive: "Распаковка архивов",
+      cleandir: "Очистка папки результата",
       read: "Чтение файлов",
       process: "Обработка изображений",
       write: "Запись результатов",
+      psd: "Сборка PSD",
     },
     phase: {
       preprocess: "Предобработка",
       process: "Обработка",
     },
     preparing: "Подготовка…",
-    done: "Готово",
-    doneOutput: "Готово: {output}",
+    stopping: "Остановка…",
+    done: "Завершено",
+    doneWarnings: "Завершено. Предупреждений: {count}",
+    doneOutput: "Завершено: {output}",
     stopped: "Остановлено",
     error: "Ошибка: {detail}",
-    serverError: "Ошибка сервера: {detail}",
+    serverError: "Ошибка раннера: {detail}",
     unknown: "неизвестно",
-    echoLost: "Соединение потеряно: нет ответа на echo",
+    echoLost: "Соединение потеряно: раннер не отвечает",
     reconnecting: "Переподключение, попытка {attempt}…",
     dialTimeout: "Сервер не ответил на подключение",
     linkState: "Связь с раннером: {state}",
@@ -33,26 +37,50 @@ export const ru = {
     recovered: "Прогон найден, продолжение с места обрыва",
     reattached: "Подключено к прогону, кадры идут",
     nothingToRecover: "На сервере нет активного прогона",
-    reconnectFailed:
-      "Связь не восстановилась за {time} · {url} — {state}. Прогон продолжается на сервере: когда связь вернётся, нажмите «Продолжить»",
+    reconnectFailed: "Связь не восстановилась за {time} · {url} — {state}",
+    reconnectFailedHint:
+      "Если раннер работает, прогон продолжается. Когда связь вернётся, нажмите «Продолжить»",
     dialFailed: "Не удалось подключиться · {url} — {state}",
-    linkLost: "Прогон недоступен: {state}. {hint}",
-    badAddress: "Некорректный адрес: {detail}",
-    badFrame: "Некорректный кадр (не MessagePack)",
+    noWebSocket:
+      "Раннер отвечает, но соединение для запуска не открылось · {url}",
+    noWebSocketHint:
+      "Адрес должен заканчиваться на /run. Если он верный, прокси или туннель перед раннером не пропускает WebSocket",
+    linkLost: "Прогон недоступен: {state}",
+    badAddress: "Некорректный адрес раннера: {url}",
+    badFrame: "По этому адресу отвечает не раннер",
+    badFrameHint:
+      "Пришло сообщение не в формате раннера. Проверьте адрес: на этом порту может работать другая программа",
     accepted: "Запуск принят сервером",
     cancelledEarly: "Отменено до подключения",
-    noStopAck: "Сервер не подтвердил остановку",
+    stopNotSent: "Прогон не остановлен: нет связи с раннером",
+    stopNotSentHint:
+      "Он мог продолжиться. Когда связь вернётся, нажмите «Продолжить», а затем «Стоп»",
+    stopLost: "Раннер мог не узнать об остановке: связь с ним пропала",
+    stopLostHint:
+      "Прогон мог продолжиться. Когда связь вернётся, нажмите «Продолжить», чтобы проверить, идёт ли он",
+    stopHeard: "Раннер принял остановку, но итог прогона неизвестен",
+    stopHeardHint:
+      "Раннер заканчивает текущий шаг и останавливается. Нажмите «Продолжить», чтобы увидеть итог",
+    noStopAck: "Раннер не подтвердил остановку",
+    noStopAckHint:
+      "Прогон мог продолжиться. Нажмите «Продолжить», чтобы проверить, идёт ли он",
     refused: "Запуск отменён: ошибок в конфиге — {count}",
-    prepareFailed: "Не удалось подготовить ноду «{node}»: {detail}",
+    overtaken: "Запуск отменён: пока шла подготовка, начался другой прогон",
+    oldRunner: "Запуск отменён: раннер устарел",
+    oldRunnerHint:
+      "Обновите раннер. Если он запущен в блокноте, удалите среду выполнения и запустите ячейку ещё раз",
+    prepareFailed:
+      "{node}: настройки не проверены и оставлены как есть. {detail}",
+    spacesCut: "в поле «{field}» убраны лишние пробелы в начале или в конце",
     ws: {
-      timeout: "{method}: нет ответа от сервера",
-      closed: "{method}: соединение закрыто",
-      addressChanged: "{method}: адрес изменён",
-      badAddress: "{method}: некорректный адрес",
-      unknownMethod: "{method}: метод не объявлен",
-      remote: "{method}: сервер отказал — {detail}",
-      badRequest: "{method}: некорректный запрос — {detail}",
-      badReply: "{method}: некорректный ответ — {detail}",
+      timeout: "Раннер не ответил вовремя",
+      closed: "Нет связи с раннером",
+      addressChanged: "Адрес раннера изменился, запрос отменён",
+      badAddress: "Некорректный адрес раннера",
+      unknownMethod: "Метод {method} не объявлен",
+      remote: "Раннер отклонил запрос {method}: {detail}",
+      badRequest: "Запрос {method} составлен неверно: {detail}",
+      badReply: "Раннер непонятно ответил на запрос {method}: {detail}",
     },
     duration: {
       seconds: "{value} с",
@@ -92,6 +120,7 @@ export const ru = {
       unreachable: "Туннель оборвался",
       localDown: "Раннер не отвечает за туннелем",
       noNetwork: "Нет соединения с адресом",
+      notStarted: "Раннер не отвечает",
       noAnswer: "Сервер не отвечает",
       notRunner: "Это не раннер",
       unverified: "Сервер отвечает, но ответ не прочитать",
@@ -115,12 +144,14 @@ export const ru = {
         "Туннель жив, а сервис за ним не принимает соединения: раннер упал или слушает другой порт.",
       noNetwork:
         "Адрес не открывается: нет сети, неверное имя, сертификат или сервер выключен.",
+      notStarted:
+        "Запустите раннер и проверьте порт в адресе. Если он запущен, разрешите сайту в настройках браузера доступ к локальной сети или возьмите адрес wss://. Если раннер на другой машине, вставьте его адрес.",
       noAnswer:
         "Запрос ушёл, ответа нет. Раннер может быть занят или туннель завис; идущий прогон при этом продолжается.",
       notRunner:
         "Сервер отвечает, но без /health раннера: проверьте адрес или обновите раннер.",
       unverified:
-        "Адрес открывается, но браузер не может прочитать ответ (нет CORS). Подключение по WebSocket всё равно может работать.",
+        "Проверьте, что адрес верный, а раннер запущен: туннель может отвечать и без него. Если всё верно, попробуйте запустить прогон.",
       blocked:
         "Страница открыта по https, а раннер — по http. Нужен адрес wss:// (https-туннель).",
       badAddress: "Нужен адрес вида ws://хост:порт/run или wss://хост/run.",
@@ -133,22 +164,26 @@ export const en: typeof ru = {
     stage: {
       download: "Downloading models",
       unarchive: "Unpacking archives",
+      cleandir: "Cleaning the output folder",
       read: "Reading files",
       process: "Processing images",
       write: "Writing results",
+      psd: "Assembling PSDs",
     },
     phase: {
       preprocess: "Preprocessing",
       process: "Processing",
     },
     preparing: "Preparing…",
-    done: "Done",
-    doneOutput: "Done: {output}",
+    stopping: "Stopping…",
+    done: "Finished",
+    doneWarnings: "Finished. Warnings: {count}",
+    doneOutput: "Finished: {output}",
     stopped: "Stopped",
     error: "Error: {detail}",
-    serverError: "Server error: {detail}",
+    serverError: "Runner error: {detail}",
     unknown: "unknown",
-    echoLost: "Connection lost: no reply to the echo",
+    echoLost: "Connection lost: the runner does not answer",
     reconnecting: "Reconnecting, attempt {attempt}…",
     dialTimeout: "The server did not answer the connection attempt",
     linkState: "Link to the runner: {state}",
@@ -156,26 +191,49 @@ export const en: typeof ru = {
     recovered: "Run found, resuming where it dropped",
     reattached: "Attached to the run, frames are coming",
     nothingToRecover: "No active run on the server",
-    reconnectFailed:
-      "The link did not come back in {time} · {url} — {state}. The run continues on the server: press “Resume” when the link is back",
+    reconnectFailed: "The link did not come back in {time} · {url} — {state}",
+    reconnectFailedHint:
+      "If the runner is working, the run goes on. Press “Resume” when the link is back",
     dialFailed: "Could not connect · {url} — {state}",
-    linkLost: "The run cannot be reached: {state}. {hint}",
-    badAddress: "Invalid address: {detail}",
-    badFrame: "Malformed frame (not MessagePack)",
+    noWebSocket:
+      "The runner answers, but the run connection did not open · {url}",
+    noWebSocketHint:
+      "The address must end with /run. If it does, the proxy or the tunnel in front of the runner does not let WebSocket through",
+    linkLost: "The run cannot be reached: {state}",
+    badAddress: "Invalid runner address: {url}",
+    badFrame: "What answers at this address is not a runner",
+    badFrameHint:
+      "The message is not in the runner's format. Check the address: another program may be using this port",
     accepted: "The server accepted the run",
     cancelledEarly: "Cancelled before connecting",
-    noStopAck: "The server did not confirm the stop",
+    stopNotSent: "The run was not stopped: no link to the runner",
+    stopNotSentHint:
+      "It may still be going. When the link is back, press “Resume” and then “Stop”",
+    stopLost: "The runner may not know about the stop: the link to it was lost",
+    stopLostHint:
+      "The run may still be going. Press “Resume” to check when the link is back",
+    stopHeard: "The runner took the stop, but how the run ended is unknown",
+    stopHeardHint:
+      "The runner finishes the current step and stops. Press “Resume” to see how it ended",
+    noStopAck: "The runner did not confirm the stop",
+    noStopAckHint: "The run may still be going. Press “Resume” to check",
     refused: "Run cancelled: errors in the config — {count}",
-    prepareFailed: "Could not prepare node “{node}”: {detail}",
+    overtaken: "Run cancelled: another run began during the preparation",
+    oldRunner: "Run cancelled: the runner is out of date",
+    oldRunnerHint:
+      "Update the runner. If it runs in a notebook, delete the runtime and run the cell again",
+    prepareFailed:
+      "{node}: the settings were not checked and stay as they are. {detail}",
+    spacesCut: "removed extra spaces at the start or the end of “{field}”",
     ws: {
-      timeout: "{method}: no answer from the server",
-      closed: "{method}: connection closed",
-      addressChanged: "{method}: address changed",
-      badAddress: "{method}: malformed address",
-      unknownMethod: "{method}: method is not declared",
-      remote: "{method}: the server refused — {detail}",
-      badRequest: "{method}: malformed request — {detail}",
-      badReply: "{method}: malformed reply — {detail}",
+      timeout: "The runner did not answer in time",
+      closed: "No link to the runner",
+      addressChanged: "The runner's address changed, the request was cancelled",
+      badAddress: "Invalid runner address",
+      unknownMethod: "Method {method} is not declared",
+      remote: "The runner refused the {method} request: {detail}",
+      badRequest: "The {method} request is malformed: {detail}",
+      badReply: "The runner's answer to {method} makes no sense: {detail}",
     },
     duration: {
       seconds: "{value} s",
@@ -215,6 +273,7 @@ export const en: typeof ru = {
       unreachable: "The tunnel dropped",
       localDown: "The runner does not answer behind the tunnel",
       noNetwork: "Cannot connect to the address",
+      notStarted: "The runner does not answer",
       noAnswer: "The server does not answer",
       notRunner: "This is not a runner",
       unverified: "The server answers, but the answer cannot be read",
@@ -238,12 +297,14 @@ export const en: typeof ru = {
         "The tunnel is alive but the service behind it refuses connections: the runner crashed or listens on another port.",
       noNetwork:
         "The address does not open: no network, a wrong name, a certificate problem or the server is off.",
+      notStarted:
+        "Start the runner and check the port in the address. If it is running, allow this site to access the local network in the browser settings or use a wss:// address. If the runner is on another machine, paste its address.",
       noAnswer:
         "The request left and nothing came back. The runner may be busy or the tunnel stalled; a run in progress keeps going.",
       notRunner:
         "The server answers, but without the runner's /health: check the address or update the runner.",
       unverified:
-        "The address opens, but the browser cannot read the answer (no CORS). A WebSocket connection may still work.",
+        "Check that the address is right and the runner is running: a tunnel can answer without it. If all is right, try to start a run.",
       blocked:
         "The page is on https and the runner is on http. Use a wss:// address (an https tunnel).",
       badAddress: "Use an address like ws://host:port/run or wss://host/run.",

@@ -18,8 +18,7 @@ export const faviconStatusFor = (
   percent: number | undefined,
   lastKind: RunMessage["kind"] | undefined,
 ): FaviconStatus => {
-  if (phase === "connecting" || phase === "running" || phase === "stopping")
-    return { kind: "running", percent: percent ?? 0 };
+  if (phase !== "idle") return { kind: "running", percent: percent ?? 0 };
   if (lastKind === "error") return { kind: "error" };
   if (lastKind === "ok") return { kind: "ok" };
   return { kind: "idle" };

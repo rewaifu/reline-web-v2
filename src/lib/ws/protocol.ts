@@ -17,11 +17,21 @@
 export const ECHO_INTERVAL_MS = 5000;
 export const ECHO_TIMEOUT_MS = 45000;
 
+/** A runner with a lower number, or without one, gets no run from this editor.
+ * When to raise it: `version` in WS_API.md. */
+export const PROTOCOL_VERSION = 1;
+
 /** How long a dial may stay in `connecting`. A tunnel or a blocked server can
  * accept the TCP connection and then never finish the upgrade; without a limit
  * the socket sits there for minutes (the browser's own timeout) and nothing
  * retries. */
 export const HANDSHAKE_TIMEOUT_MS = 12000;
 
-/** How long `stop` may go unconfirmed before the UI forces itself back to idle. */
+/** How long the runner may take to answer `stop` with `ok`. It answers at once,
+ * so silence means a dead link, long before the heartbeat would notice. */
 export const STOP_WATCHDOG_MS = 5000;
+
+/** How long a `stop` waits for the run it is about to be accepted or attached.
+ * Longer than the heartbeat takes to give up on a silent link: this is for a
+ * runner that answers `echo` and nothing else. */
+export const STOP_HOLD_MS = 60_000;

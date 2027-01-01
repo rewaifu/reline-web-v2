@@ -44,9 +44,12 @@ const Consent: Component<{
   onConfirm: (granted: Capability[]) => void;
   onCancel: () => void;
 }> = (props) => {
-  // every requested permission starts granted; the user may take any away and
-  // the plugin simply will not see that part of the API
-  let denied = signal<ReadonlySet<Capability>>(new Set());
+  // every requested permission starts granted, except those the user took away
+  // from the installed version: an update must not give them back. What is not
+  // granted is a part of the API the plugin simply will not see
+  let denied = signal<ReadonlySet<Capability>>(
+    new Set(props.preview.deniedCaps),
+  );
   const granted = () =>
     props.preview.manifest.caps.filter((cap) => !denied.has(cap));
   const toggle = (cap: Capability) => {
@@ -56,6 +59,9 @@ const Consent: Component<{
     denied = next;
   };
   const updating = () => props.preview.existing !== undefined;
+  const leavesWorker = () =>
+    props.preview.existing?.manifest.sandbox === "worker" &&
+    props.preview.manifest.sandbox !== "worker";
 
   return (
     <section
@@ -96,6 +102,9 @@ const Consent: Component<{
           {props.preview.manifest.sandbox === "worker"
             ? t("plugins.consent.inWorker")
             : t("plugins.consent.inPage")}
+          <Show when={leavesWorker()}>
+            <span class={styles.badge}> {t("plugins.consent.isNew")}</span>
+          </Show>
         </dd>
         <dt>{t("plugins.consent.hash")}</dt>
         <dd class={styles.hash}>{props.preview.integrity}</dd>
@@ -116,7 +125,10 @@ const Consent: Component<{
                   <Show
                     when={props.preview.newCaps.includes(cap) && updating()}
                   >
-                    <span class={styles.badge}> NEW</span>
+                    <span class={styles.badge}>
+                      {" "}
+                      {t("plugins.consent.isNew")}
+                    </span>
                   </Show>
                 </span>
               </label>
@@ -134,7 +146,9 @@ const Consent: Component<{
           })}
         </p>
       </Show>
-      <p class={styles.warn}>{t("plugins.consent.warning")}</p>
+      <Show when={props.preview.manifest.sandbox !== "worker"}>
+        <p class={styles.warn}>{t("plugins.consent.warning")}</p>
+      </Show>
       <div class={styles.actions}>
         <UiButton
           variant="primary"
@@ -209,7 +223,7 @@ const PluginRow: Component<{
         <p class={styles.warn}>{t("plugins.crashDisabled")}</p>
       </Show>
       <Show when={status().error}>
-        {(text) => <p class={styles.err}>{text}</p>}
+        {(text) => <p class={styles.err}>{render(text)}</p>}
       </Show>
       <p class={styles.chips}>
         <Show when={props.plugin.bundled === true}>
@@ -391,17 +405,21 @@ export const PluginsTab: Component = () => {
   let busy = signal(false);
   let problem = signal<LocalText | undefined>(undefined);
 
+  let seq = 0;
   const check = async (target: string, pin?: string) => {
     if (target.trim() === "") return;
+    const mine = ++seq;
+    const stale = () => mine !== seq;
     busy = true;
     problem = undefined;
     preview = undefined;
     try {
-      preview = await pluginRuntime.preview(target, pin);
+      const found = await pluginRuntime.preview(target, pin);
+      if (!stale()) preview = found;
     } catch (error) {
-      problem = describeError(error);
+      if (!stale()) problem = describeError(error);
     } finally {
-      busy = false;
+      if (!stale()) busy = false;
     }
   };
 

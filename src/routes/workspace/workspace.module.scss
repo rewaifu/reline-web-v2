@@ -64,7 +64,7 @@
 }
 
 // Every column is the same card — surface, border, padding and rounded
-// corners. Padding also insets the inner scrollbar from the card edge.
+// corners. The bar of what scrolls inside stands in the padding.
 .column {
   @include surface(var(--radius-lg));
 
@@ -74,7 +74,8 @@
   container: panel / inline-size;
 
   display: flex;
-  flex: none;
+  // the side columns give way first, the stack keeps `MIN_MIDDLE_WIDTH`
+  flex: 0 1000 auto;
   flex-direction: column;
   gap: var(--space-2);
   width: var(--col-width, auto);
@@ -87,7 +88,7 @@
 
 // Middle column (or the only visible one) takes the remaining space.
 .column.flex {
-  flex: 1;
+  flex: 1 1 400px;
   width: auto;
 }
 
@@ -140,13 +141,6 @@
   display: none;
 }
 
-// Narrow screens: cap the side columns so the stack keeps a usable width.
-@media (max-width: 1200px) {
-  .column:not(.flex) {
-    width: max(min(var(--col-width), 28vw), var(--col-min-width, 0));
-  }
-}
-
 // Stacked layout: one scroll container, every section keeps a usable height.
 @media (max-width: 860px) {
   .workspace {
@@ -158,25 +152,38 @@
 
     flex-direction: column;
     gap: var(--space-3);
+    margin-right: calc(-1 * var(--space-3));
+    scrollbar-gutter: stable;
   }
 
-  // `:not(.flex)` matches the 1200px rule's specificity, or the side columns
-  // keep their desktop width and sit left-aligned in the stack
-  .column,
-  .column:not(.flex) {
+  .column {
+    flex: none;
     width: auto;
+    max-width: calc(100vw - 2 * var(--space-3));
     // stacked, a column takes the container's width: the side columns' minimum
     // (330px) would push a 320px phone's panel past the edge
     min-width: 0;
-    min-height: 40vh;
+    // with the stack above, exactly the window
+    min-height: calc(40vh - 3 * var(--space-3));
 
     &:first-child {
       min-height: 32vh;
     }
   }
 
+  .column.flex {
+    min-height: 60vh;
+  }
+
   .splitter {
     display: none;
+  }
+}
+
+// Stacked, the page scrolls, whichever panel the wheel is over.
+@media (min-width: 701px) and (max-width: 860px) {
+  .columns .column :not([role="listbox"]) {
+    overscroll-behavior: auto;
   }
 }
 
@@ -221,12 +228,16 @@
   .columns {
     flex-direction: column;
     overflow: hidden;
+    margin-right: 0;
+    scrollbar-gutter: auto;
     padding-bottom: calc(var(--nav-h) + var(--safe-bottom));
   }
 
   .column,
+  .column.flex,
   .column:first-child {
     width: auto;
+    max-width: none;
     min-height: 0;
   }
 }

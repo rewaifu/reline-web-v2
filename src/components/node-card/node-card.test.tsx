@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fire, mount } from "@rezejs/testing-library";
+import { cleanup, fire, mount, tick } from "@rezejs/testing-library";
 import { store } from "reze-js";
 import {
   AnalysisContext,
@@ -11,7 +11,7 @@ import { createNodesDispatch } from "~/context/reducer";
 import { NodesActionType } from "~/types/actions";
 import { NodeStack } from "~/components/node-card/node-card";
 import { createDefaultNodes, nodeLabel } from "~/lib/nodes";
-import { NodeType } from "~/types/enums";
+import { NodeType, TilerType } from "~/types/enums";
 import { t } from "~/lib/i18n";
 import type { FolderReaderNodeOptions } from "~/types/options";
 
@@ -67,13 +67,17 @@ describe("path field under the node store", () => {
     nodes[0].collapsed = false;
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
 
   const readerPath = () => (nodes[0].options as FolderReaderNodeOptions).path;
 
   const mountStack = (
     selectedUid: () => string | null,
     isSelected: (uid: string) => boolean,
+    phone = false,
   ) => {
     const dispatch = createNodesDispatch(nodes);
     return mount(() => {
@@ -86,7 +90,7 @@ describe("path field under the node store", () => {
                 selectedUid={selectedUid}
                 isSelected={isSelected}
                 onSelect={() => {}}
-                phone={false}
+                phone={phone}
               />
             </AnalysisContext>
           </NodesDispatchContext>
@@ -114,6 +118,72 @@ describe("path field under the node store", () => {
     expect(after).toBe(before);
     expect(document.activeElement).toBe(before);
     expect(before.value).toBe("raws");
+  });
+
+  it("keeps it while a finding about the node comes and goes", async () => {
+    const view = mountStack(
+      () => nodes[0].uid,
+      (uid) => uid === nodes[0].uid,
+    );
+    const input = labelledInput(view.el, pathField());
+    input.focus();
+    for (const [path, findings] of [
+      ["", 1],
+      ["s", 0],
+    ] as const) {
+      input.value = path;
+      fire(input, "input");
+      await vi.waitFor(() =>
+        expect(view.el.querySelectorAll("li[data-severity]")).toHaveLength(
+          findings,
+        ),
+      );
+      expect(labelledInput(view.el, pathField())).toBe(input);
+      expect(document.activeElement).toBe(input);
+    }
+  });
+
+  it("puts a finding under its field, or at the top of the card without one", () => {
+    const upscale = nodes[1];
+    upscale.collapsed = false;
+    upscale.options.exact_tiler_size = "big";
+    const view = mountStack(
+      () => null,
+      () => false,
+    );
+    const labelBefore = () => {
+      tick();
+      const [finding, ...more] = view.el.querySelectorAll("li[data-severity]");
+      expect(more).toHaveLength(0);
+      return finding.closest("[class*=row]")?.firstElementChild?.textContent;
+    };
+    upscale.options.tiler = TilerType.EXACT;
+    expect(labelBefore()).toBe(t("form.upscale.exactSize"));
+    upscale.options.tiler = TilerType.NO_TILING;
+    expect(labelBefore()).toBeUndefined();
+    upscale.options.tiler = TilerType.EXACT;
+    expect(labelBefore()).toBe(t("form.upscale.exactSize"));
+  });
+
+  it("offers a folder for the result when it goes where the pages come from", async () => {
+    const writer = nodes[nodes.length - 1];
+    writer.collapsed = false;
+    writer.options.path = readerPath();
+    const view = mountStack(
+      () => null,
+      () => false,
+    );
+    const inUse = labelledInput(view.el, pathField());
+    inUse.focus();
+    const button = byText(view.el, t("diag.writeInside"));
+    const movesFocus = fire(button, "mousedown");
+    expect(movesFocus).toBe(false);
+    fire(button, "click");
+    expect(document.activeElement).not.toBe(inUse);
+    await vi.waitFor(() =>
+      expect(view.el.querySelectorAll("li[data-severity]")).toHaveLength(0),
+    );
+    expect(writer.options.path).toBe(`${readerPath()}/output`);
   });
 
   it("accepts an insertion at the start of the value", async () => {
@@ -171,6 +241,59 @@ describe("path field under the node store", () => {
     await vi.waitFor(() =>
       expect(byLabel(view.el, t("chrome.nodeName"))).toHaveLength(1),
     );
+  });
+
+  it("leaves the strip to the name on a phone, the swap is in the open card", () => {
+    const view = mountStack(
+      () => null,
+      () => false,
+      true,
+    );
+    const strip = view.el.querySelector("header")!;
+    expect(
+      Array.from(strip.querySelectorAll("button"), (el) =>
+        el.getAttribute("aria-label"),
+      ),
+    ).toEqual([t("chrome.rename"), t("chrome.collapse")]);
+    const name = nodeLabel(NodeType.FOLDER_READER);
+    expect(byLabel(view.el, t("chrome.swapNamed", { name }))).toHaveLength(1);
+  });
+
+  it.each([
+    ["screen", false],
+    ["phone", true],
+  ])("tells clicks in a row from a double click on a %s", (_, phone) => {
+    vi.useFakeTimers();
+    for (const node of nodes) node.collapsed = false;
+    const view = mountStack(
+      () => null,
+      () => false,
+      phone,
+    );
+    const clickAfter = (pause: number, el: () => HTMLElement) => {
+      vi.advanceTimersByTime(pause);
+      tick();
+      el().click();
+      tick();
+      return nodes.length;
+    };
+    const bins = () => byLabel(view.el, t("chrome.remove"));
+    const bin = () => bins()[0]!;
+    const off = () => bins().filter((el) => el.matches(":disabled")).length;
+    const count = nodes.length;
+
+    clickAfter(1000, () => view.el);
+    expect(clickAfter(250, bin)).toBe(count);
+    expect(clickAfter(250, bin)).toBe(count);
+    expect(off()).toBe(0);
+    expect(clickAfter(500, bin)).toBe(count - 1);
+    expect(off()).toBe(count - 1);
+    expect(clickAfter(90, bin)).toBe(count - 1);
+    expect(clickAfter(20, bin)).toBe(count - 2);
+    expect(clickAfter(110, bin)).toBe(count - 3);
+    clickAfter(150, () => view.el);
+    expect(off()).toBe(0);
+    expect(clickAfter(250, bin)).toBe(count - 3);
   });
 
   it("marks a disabled node on its stack card", async () => {

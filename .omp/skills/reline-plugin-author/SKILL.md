@@ -23,7 +23,8 @@ read the `reline-web` skill before writing reactive code. Canonical human doc:
 | `"sandbox": "worker"` | Web Worker, no DOM/storage   | `api.id`, `api.version`, `api.log`, `api.pipeline.beforeRun(fn)` | you only rewrite the run config just before sending |
 
 `caps` on a `page` plugin are **consent information, not a sandbox**. Only `worker` is enforced; a worker
-manifest may ask for `pipeline` only. Prefer the worker tier whenever `beforeRun` is enough.
+manifest must ask for `pipeline` and nothing else, and the code does not start when the user takes it away.
+Prefer the worker tier whenever `beforeRun` is enough.
 
 ## 2. Minimal plugins
 
@@ -67,7 +68,7 @@ is removed on disable. Always present: `api.id`, `api.version`, `api.apiVersion`
 | `id`           | 3–64 chars, `^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$` (`acme.border`); prefix of everything the plugin owns |
 | `name`         | 1–80 chars                                                                                             |
 | `version`      | `x.y.z[-pre]`; **bump on every release** (installed copies are cached by version/hash)                 |
-| `api`          | literal `1` (`PLUGIN_API_VERSION`)                                                                     |
+| `api`          | literal `2` (`PLUGIN_API_VERSION`)                                                                     |
 | `description`  | ≤ 400 chars, one language (fallback)                                                                   |
 | `descriptions` | optional `{ ru?, en? }`, each ≤ 400; shown in the reader's language, then `description`, then any      |
 | `entry`        | module path relative to the manifest                                                                   |
@@ -88,12 +89,14 @@ Names a plugin owns carry its id: node types `<id>.<name>`, store actions `<id>:
 `get(type)`, `list()`, `create(type): StackNode | undefined`. Each returns/uses a `Dispose`.
 
 `NodeDef` (all but `type`, `label`, `defaults` optional):
-`type`, `pureType?` (wire type if different), `label: LocalText`, `defaults(): NodeOptions`, `schema?` (valibot; a
+`type`, `pureType?` (wire type if different), `label: LocalText`, `defaults(): NodeOptions`, `runnerDefaults?`
+(what the runner takes for an option that a config leaves out), `schema?` (valibot; a
 failing field resets to its default), `normalize?(options)` (in place), `Form?: Component<{ node: StackNode }>`,
 `doc?: { ru?, en? }` (Markdown guide), `toPure?(node, ctx: {preprocess, postprocess}) => PureNode[]`,
-`fromPure?(pure, ctx) => NodeOptions`, `validate?(node) => Omit<Diagnostic,"uid">[]`,
-`prepare?(node) => Promise<NodeOptions | undefined>` (last chance before a run). Nodes of a type with no
-definition are kept as-is ("orphans") and re-checked when a definition appears.
+`fromPure?(pure, ctx) => NodeOptions`, `validate?(node, nodes?) => Omit<Diagnostic,"uid">[]`,
+`prepare?(node, log) => Promise<NodeOptions | undefined>` (last chance before a run; `log(text)` adds a line to the
+journal; a rejection is a warning there, the run goes on). `validate` and `prepare` are not called for a switched-off
+node. Nodes of a type with no definition are kept as-is ("orphans") and re-checked when a definition appears.
 
 **`ui`** — `slot(name, Component, { order? })` with names `topbar` (stack toolbar, right side), `stack.footer`,
 `node.card.header` / `node.card.footer` (context `{ node }`); `override("NodeCard" | "NodeBody" | "AddNodeMenu", wrap)`
@@ -108,7 +111,7 @@ check, upload, download, copy, swap, search, refresh, play, stop, arrow-up, arro
 **`pipeline`** — `use(stage, fn, { id?, before?, after?, timeoutMs? })`, `failures()`.
 
 **`store`** — `nodes()` (live reactive stack), `dispatch(action)`, `action(type, reducer)` (type `<id>:<name>`),
-`observe(listener)`. Built-in actions (type strings): `ADD {payload: StackNode}`, `DELETE {payload: uid}`,
+`observe(listener)`. Built-in actions (type strings): `ADD {payload: StackNode, index?}`, `DELETE {payload: uid}`,
 `CHANGE {payload: { uid, options?: Partial, name?, enabled?, collapsed?, ext? }}`, `MOVE {from, to}`, `IMPORT
 {payload: StackNode[]}`, `SWAP {uid, nodeType}`, `NORMALIZE {payload: type}`. Per-plugin node data: `CHANGE` with
 `ext: { "<your id>": … }` (merged by key; exported as `meta.ext`).
@@ -121,8 +124,8 @@ check, upload, download, copy, swap, search, refresh, play, stop, arrow-up, arro
 
 **`storage`** — `get/set/remove/getJson/setJson` under the plugin prefix; 256 KB quota; `set` returns `false` on overflow.
 
-**`run`** — `start(config) → Promise<{ ok, cancelled, text }>` (rejects if a run is going), `stop()`, `phase()`,
-`progress()`, `endpoint()`, `onFinish(fn)`.
+**`run`** — `start(config) → Promise<{ ok, cancelled, text, warnings }>` (rejects if a run is going), `stop()`,
+`phase()`, `progress()`, `endpoint()`, `onFinish(fn)`.
 
 **`config`** — `analyze(nodes) → { config, text, diagnostics, errors }`, `toPure(nodes)`, `fromPure(config)`,
 `parse(text)`, `replaceStack(nodes)`.
@@ -143,8 +146,9 @@ check, upload, download, copy, swap, search, refresh, play, stop, arrow-up, arro
 
 Return nothing = unchanged (mutating in place is fine); return a value of the right shape = replaces it. Wrong
 shape / throw / hang / promise in a sync stage = a **recorded failure, hook skipped, value continues**; three in a
-row disables the hook. `Diagnostic = { code, severity: "error"|"warn", message: LocalText, uid?, path? }`. To stop a
-run, return an `error` from `validate` (throwing in `beforeRun` refuses nothing).
+row disables the hook. `Diagnostic = { code, severity: "error"|"warn", message: LocalText, uid?, path?, fix? }`;
+`fix: { label, options }` is a button that puts these options into the node `uid`. To stop a run, return an `error`
+from `validate` (throwing in `beforeRun` refuses nothing).
 
 ## 6. Rules that prevent the usual breakage
 

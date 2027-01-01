@@ -126,16 +126,20 @@ const FrameShape = v.looseObject({
   id: v.optional(v.number()),
   d: v.optional(OptionsBagSchema),
 });
+const TextShape = v.union([
+  v.string(),
+  v.looseObject({ key: v.string() }),
+  v.looseObject({ raw: v.string() }),
+]);
 const DiagnosticShape = v.looseObject({
   code: v.string(),
   severity: v.picklist(["error", "warn"]),
-  message: v.union([
-    v.string(),
-    v.looseObject({ key: v.string() }),
-    v.looseObject({ raw: v.string() }),
-  ]),
+  message: TextShape,
   uid: v.optional(v.string()),
   path: v.optional(v.string()),
+  fix: v.optional(
+    v.looseObject({ label: TextShape, options: OptionsBagSchema }),
+  ),
 });
 
 /** What a hook may hand back at each stage. */

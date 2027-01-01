@@ -66,7 +66,8 @@ every row (that is O(n) per click).
 
 `NodeType` is a const of the built-in ids and `type NodeType = string` — **not an enum**; the set of
 types is open (plugins add their own). Everything that is "per node type" lives in one `NodeDef`
-(`src/lib/nodes/types.ts`): `defaults()` (a factory — never a shared object), `schema` (valibot),
+(`src/lib/nodes/types.ts`): `defaults()` (a factory — never a shared object), `runnerDefaults` (what the
+runner takes for an option that a config leaves out: the import fills it in), `schema` (valibot),
 `normalize`, `Form`, `doc`, `toPure`/`fromPure`, `prepare` (pre-run hook). Built-ins are defined in
 `src/nodes/builtin.ts` (data + converters) and get their forms from `src/nodes/builtin-ui.ts`
 (imported by `NodeOptionsForm`) — through the same `nodeRegistry.define/patch/hide` a plugin uses.
@@ -97,13 +98,21 @@ safe inside a computed or effect. Hook results are checked with valibot (`ACCEPT
 
 `analyze(nodes)` (`src/lib/config.ts`) is the one pass that serialises _and_ validates; App owns the
 computed and provides it as `AnalysisContext` — Code tab, node cards (`data-diagnostics`, inset edge
-stripe, `DiagnosticList`) and Run tab read it, nobody re-serialises. A finding is a `Diagnostic`
-(`code`, `severity`, `message: LocalText`, `uid?`, `path?`); built-in rules live in
-`pipeline/validate.ts`, a node type adds its own through `NodeDef.validate`. **Errors refuse a run**
+stripe, `DiagnosticList`) and Run tab read it, nobody re-serialises. A row with `option` shows the findings about
+that option under its field (`FieldFindingsContext`), the card lists the rest. A finding is a `Diagnostic`
+(`code`, `severity`, `message: LocalText`, `uid?`, `path?`, `fix?`: a button with new options); built-in rules live in
+`pipeline/validate.ts`, a node type adds its own through `NodeDef.validate` (the built-in ones:
+`src/nodes/builtin-rules.ts`), called for switched-on nodes only, like `prepare`. **Errors refuse a run**
 (`RunTab.connect` re-analyses after `prepare`, journals each reason, sends nothing); warnings do not.
 A node the schema already flags is not reported again as `node.convert`. The starter stack and every
 stock preset must stay free of findings (`validate.test.ts` — it caught `sharp.diapason_*` being
 `min 0` while the form and the default use `-1`).
+
+The runner works from a reader to the first writer below it and skips the rest without a word. `pipeline/order.ts`
+marks the skipped nodes and gives "+" the place where a new node runs (an `ADD` without `index` appends). The marks
+are judged on the finished config, not on the stack: only there is a plugin's reader a `folder_reader`. `owners` of
+`exportConfig` lead from an entry back to its node; an entry that a hook put in place of another has no owner and
+gets no mark. A skipped node is a warning; a reader or a writer without a pair is an error, the runner refuses such a run.
 
 ## Plugins (`src/lib/plugins`, `sdk/`; author-facing docs: `docs/PLUGINS.en.md` / `docs/PLUGINS.ru.md`; the AI skill for writing plugins is `reline-plugin-author`)
 
@@ -122,20 +131,26 @@ sight. Pieces:
 - `loader.ts` (fetch + policy: https or loopback, pin required except loopback, origin allow-list
   `reline-web:plugins:allow`, size limits), `store.ts` (persisted list; `current` is a plain variable and
   the source of truth, `revision` is a signal that only tells subscribers to read again — the array answers
-  at once, so `put` then `get` returns the new list; the same shape is in `i18n/plugin-dict.ts`,
+  at once, so `put` then `get` returns the new list; a `storage` event makes it read the list again, or this tab's next
+  write would undo what another one changed — code already running is left alone; the same shape is in `i18n/plugin-dict.ts`,
   `lib/nodes/registry.ts`, `lib/ui/registry.ts`, `lib/pipeline/hooks.ts`), `runtime.ts` (activate/deactivate/boot,
   per-plugin `root(...)` with a disposer list, 5 s activate timeout, late registrations after teardown are
   undone), `api.ts` (`createPluginApi`: namespaces exist only for granted
   caps; names must carry the plugin id — node types `<id>.x`, actions `<id>:x`, WS `x.<id>.x`, hook ids
   `<id>:…`; `ws.*`/`store.action` stages need the `ws`/`store` cap), `worker-host.ts` (sandbox tier: Web
-  Worker, `pipeline` cap only, `beforeRun` only — the one async stage).
+  Worker, `pipeline` cap only, `beforeRun` only — the one async stage; `activate` does not start it without that
+  cap).
 - `caps` are **consent information, not a sandbox** for the `page` tier; only `sandbox: "worker"` is enforced.
+- An update never gives back what the user took away: the card starts from `preview.deniedCaps`, `install` keeps
+  `enabled`. Rules for a manifest go to `PluginManifestSchema` (checked when it is fetched); the stored record is read
+  with `PluginManifestObject`, or a new rule would drop installed plugins from the list without a word.
 - Recovery: `?plugins=off`; boot flag `reline-web:plugins:booting` written by `start()`, cleared by the
   watchdog's `onHealthy` (3 ticks the DOM followed) or `pagehide`; a flag found on the next start switches
   those plugins off (`disabledReason: "crash"`); the halt overlay offers "disable plugins and reload".
 - UI registry (`lib/ui/registry.ts`, typed by `SlotContext` / `OverrideProps`): `<Slot name>` and
   `overridable(id, Base)` wrap each contribution in `Errored` (an override falls back to the component under
-  it); panel tabs are registered like plugin tabs (`config-panel/builtin-tabs.ts`, orders 10–50). **`ConfigPanel`'s
+  it; a tab or a node form that throws leaves a `BrokenPart` — a line and the report — never an empty place);
+  panel tabs are registered like plugin tabs (`config-panel/builtin-tabs.ts`, orders 10–50). **`ConfigPanel`'s
   `active` must stay a `computed`**: `value` is read inside the `UiTabs` content, and a plain function re-ran
   them — remounting the open tab and dropping its state — on every registry change.
 - Store: `createNodesDispatch` runs `store.action` hooks → reducer (builtin or `storeActions`) → observers; a
@@ -144,9 +159,10 @@ sight. Pieces:
   orphan nodes (`NORMALIZE`) when their type gets defined.
 - **Bundled plugins** (`bundled.ts`, `scripts/bundle-plugins.mjs`): a deployment (Tauri) lists plugins in `plugins/bundled.json`;
   `start()` runs `syncBundled()` (after the safe-mode check, before the enabled list is picked): installs with all manifest caps,
-  `bundled: true`, refreshes on version/pin change, keeps a user's off/crash state, prunes dropped ones only after a fully clean read, leaves a
+  `bundled: true`, refreshes on any change of the manifest or pin, keeps a user's off/crash state, prunes dropped ones only after a fully clean read, leaves a
   user's own same-id install alone. `fetchManifest(..., { shipped: true })` requires the page's own scheme+host (compare `protocol`+`host`;
-  `URL.origin` is `"null"` for `tauri://`) and skips https/pin rules. `remove()` refuses a bundled plugin.
+  `URL.origin` is `"null"` for `tauri://`), skips https/pin rules and checks only the shape of the manifest: a refused one leaves
+  the old record running with what it was granted. `remove()` refuses a bundled plugin.
 - Example plugins: `examples/sequence` (built with `relinePlugin()` → `public/plugins/sequence`, contract test
   `examples/sequence/sequence.test.tsx` runs the real source against the real API), `examples/writer-suffix`
   (worker tier, pinned by `scripts/pin-plugin.mjs` into `public/plugins/examples/` — **not in the catalog**). `public/plugins/**` is excluded from oxfmt/oxlint — the hash
@@ -161,10 +177,11 @@ sight. Pieces:
   current flush, the rest of that flush is dropped until the next write, and the system keeps running. The
   symptom is a missing update, not a frozen page: the next write works again. Read the first error in the
   console (`pageerror` / `window.onerror`) before blaming a handler.
-- **`Errored` catches render errors and later binding errors** (it is `catchError` based). Use the JSX
-  form (`<Errored fallback={…}><Workspace/></Errored>`). Open case **F7**: a `dynamic(...)` child under
-  `Errored` is not caught on its first render — keep untrusted data out of such children until P3 follow-up
-  closes it.
+- **`Errored` catches render errors and later binding errors** (it is `catchError` based), those of a function
+  child (`Show`, `dynamic`, a ternary) included, on its first render too. Use the JSX
+  form (`<Errored fallback={…}><Workspace/></Errored>`). A failure of the build itself reaches the fallback
+  through a plain variable, not a signal: written there, a signal left the effect stale, and the first click
+  in the fallback rebuilt it and was lost.
 - **Node data from outside the app is parsed at the door**: `sanitizeNodes` /
   `sanitizeNode` (`src/lib/node-shape.ts`, valibot) run in `App.loadNodes` and in
   the reducer's ADD/IMPORT. They drop non-nodes, fill options the type declares
@@ -195,9 +212,8 @@ CHANNELS[default]` in `screentone.tsx`): an unknown member returns `undefined`
   (`{render(label)}`) freezes. Wrap it in a fragment at the call site (`<>{expr}</>`), e.g. `UiTabs` tab
   labels and panel content. Verify the value updates after a language flip.
 - **Rows must be DOM nodes or arrays of nodes, not functions (F1)**: a `For` row whose value is a function
-  (`Show`, `dynamic`, a ternary, `Errored`, and in dev the `hotComponent` proxies) rebuilds on every list
-  change. `overridable` is therefore split into `resolveOverride(id, Base)` (read where the instance is
-  built) and `overrideKey(id)` (`NodeStack` rebuilds the rows on that key). Regression test:
+  (`Show`, `dynamic`, a ternary, and in dev the `hotComponent` proxies) rebuilds on every list
+  change. `NodeStack` therefore reads `resolveOverride(id, Base)` where it builds the list. Regression test:
   `node-card/reorder-identity.test.tsx`. Verify list identity against the **production build**
   (`pnpm build` + `pnpm serve`), not `pnpm dev` — dev HMR proxies are function rows.
 - **Read props where they are used.** Destructured props and `const x = props.y` copies are compiler
@@ -235,7 +251,8 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
 - `blur()` only fires on a focused element — `el.focus()` before testing commit paths.
 - `NumberRow` clamps typed values on commit (`min`/`max`); the stepper buttons clamp too.
 - localStorage (`reline-web:config`) holds the raw `StackNode[]`; it is written debounced
-  (300 ms), so poll after ~500 ms before asserting persistence.
+  (300 ms), so poll after ~500 ms before asserting persistence. Closing or hiding the page
+  writes at once (`persist` in `src/hooks/use-persist.ts`, the panel layout goes through it too).
 - `browser.open({ viewport })` ignores `isMobile`/`hasTouch` and `tab.screenshot({ path })`
   does not always write the file — for phone emulation and screenshots use raw Puppeteer
   inside `tab.run`: `page.setViewport({ …, isMobile: true, hasTouch: true })`,
@@ -287,11 +304,11 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
     `tab-size`) must be identical on both layers, and the field must be `position: relative`
     with a `z-index` (the layer below is positioned by `scroll-y` and would otherwise swallow
     clicks);
-  - the highlight layer needs `overflow: hidden` **and `scrollbar-gutter: auto`** — `scroll-y`
-    reserves 20px of gutter even when hidden, which makes that layer wrap more lines than the
-    field and clip the tail of the code;
-  - the field is grown to `scrollHeight` in an effect (set height to `0px` first, otherwise a
-    shrinking box reports its own height back), so the shell scrolls and the layers never drift;
+  - the highlight layer needs `overflow: hidden` **and a reset of what `column-scroll` adds**
+    (gutter, margins, left padding): a box of another width wraps its lines unlike the field
+    and clips the tail of the code;
+  - CSS alone gives the height, a hidden panel measures 0: the row is `max-content`, the layer ends
+    with one more newline, its `<code>` inherits the font;
   - selection tint must stay neutral (`--color-text-muted` at ~35%): the accent tint swallows
     the red string token underneath.
     Verify alignment numerically: `textarea.scrollHeight === pre.scrollHeight`, equal
@@ -313,13 +330,18 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
 - **One transport layer, `src/lib/ws/`** (import from `~/lib/ws`): `openConnection` is one socket —
   MessagePack envelope (`codec.ts`), the heartbeat (`protocol.ts`: echo 5 s / silence 45 s, handshake limit 12 s → `closed("timeout")`) and
   the `ws.send` / `ws.receive` plugin stages; no reconnect, no request matching. Policies sit on
-  top: `run-client.ts` owns a connection per run and its own resume FSM (`status` → `attach`,
-  never a second `start`; retries are bounded by _time_ — 10 min for a followed run, 30 s for a dial that never
+  top: `run-client.ts` owns a connection per run and its own resume FSM (`status` → `attach`;
+  every `start` comes after `version`: a runner whose number is lower than `PROTOCOL_VERSION` in `protocol.ts`, or that
+  does not know the question, gets no run; raise the number here and in the runner together, see `WS_API.md`;
+  only a drop before `accepted` repeats `start`, with the same `run_id`, which the client makes up: a runner that
+  knows the number answers for that run instead of doing the work twice; a `busy` is about somebody else's run and is
+  never attached to; “Resume” asks about an unanswered `start` by that number too; at a new address an older runner,
+  whose `unknown_run` has no `own`, is then asked about any run; retries are bounded by _time_ — 10 min for a followed run, 30 s for a dial that never
   reached the runner — with backoff 1/2/4/8 s then 10 s, and from the second failure `lib/link-probe.ts` asks
-  `GET /health` what the link is (online / unknown / expired / closed / offline / unreachable / localDown / noNetwork …,
+  `GET /health` what the link is (online / notStarted / unknown / expired / closed / offline / unreachable / localDown / noNetwork …,
   `X-Krot-Link` verdicts): a _final_ state ends the run at once, the rest is waited for; the Run tab shows the same
   state under the address field via `lib/link-status.ts`); `createHub` / `wsHub` is the shared lazy connection (`ls`, plugin calls)
-  with `request` (matched by id + reply method, queued while connecting, typed `WsRequestError`; an `error` frame with the request's id rejects it as `kind: "remote"` at once instead of timing out),
+  with `request` (matched by id + reply method, queued while connecting, typed `WsRequestError`; an `error` frame with the request's id rejects it as `kind: "remote"` at once instead of timing out, with the runner's `failure` when it sent one),
   `call` (declared methods, `wsMethods.define`, valibot-checked request and reply), `on` (pushes)
   and `open`. Never open a `WebSocket` or `encode`/`decode` anywhere else, and never copy the echo
   logic. `WebSocket` is looked up at call time (tests stub the global). Long-lived timers are
@@ -331,7 +353,7 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
 - Path bases belong to the deployment, not to the UI: the runner takes `--root` / `--models`
   (or `RELINE_ROOT` / `RELINE_MODELS_DIR`), reports them on `GET /health`, and resolves
   relative config paths against them (absolute or already-under-root paths are left alone, so
-  old configs keep working). The client sends `{pipeline}` and nothing else — no `root`/
+  old configs keep working). The client sends `{pipeline, run_id}` and nothing else — no `root`/
   `models` in `start`, no `root` in `ls`. The run tab has exactly one setting: the address.
 - That address lives in `src/lib/ws/endpoint.ts` as a module signal both clients read
   (`endpoint()`, `setEndpoint()`): every keystroke is stored at once, `run` and `ls` dial the
@@ -348,8 +370,8 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
   document only to document requests) — check `-H 'Accept: text/html'` before
   blaming the app.
 - The run UI keeps a **journal** (`RunMessage[]`: `{at, kind, text}`, capped at 50), not a
-  single status line: `start` clears it, every `error` frame / dead socket / unconfirmed stop
-  appends, and nothing else removes a line. A one-slot notice is what made an error look like
+  single status line: a click on «Запустить» clears it (so does its own button), every `error` frame / dead
+  socket / unconfirmed stop / warning appends, and nothing else removes a line. A one-slot notice is what made an error look like
   it "vanished instantly" — the success line of the same run overwrote it.
 - `progress` is detailed: `percent` (monotone, one scale per run), `stage`
   (`download|unarchive|read|process|write`), `label` (what runs now), `node` (wire type — the
@@ -358,6 +380,30 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
   in the pure `src/lib/run-format.ts` (every formatter is total: garbage → `undefined` →
   chip hidden), so the JSX only picks which chips exist. `rx` bars are 8px; a frame with
   neither stage nor percent shows an indeterminate sweep instead of a strip frozen at 0%.
+
+## Errors: what the user reads, what the developer gets
+
+A failure answers three questions on screen — what, where, what to do — and leaves a report behind.
+
+- **The runner names it with a code**: `failure` of `done`/`error`, a `warning` frame while the run goes
+  on (tables in `WS_API.md`, «Описание ошибки»). `lib/failure.ts` narrows it and turns it into words; the
+  texts are `failure.code.<code>.{title,hint}` in `messages/failure.ts`. Every part but the code is
+  optional — the two are deployed apart — and an unknown code is shown in the runner's own words, an
+  unknown warning by the code itself. A new code goes into three places: `errors.py` of the runner, the
+  table, the dictionary in both languages (`failure.test.ts` compares the last two).
+- `attached` and `done` repeat all the warnings of the run; `run-client.ts` tells only the new ones.
+- **What the editor throws for a user is a `LocalError`** (`lib/local-error.ts`; `WsRequestError` is one):
+  it carries a `LocalText`, shown through `errorText(error)`. `error.message` is for the console.
+- `RunTroubles` (Run tab) shows the failure and the warnings of the run, also while it is going,
+  `Crash` / `BrokenPart` what the page itself broke on. All of them end in `CopyReport`; the text is built
+  in `lib/error-report.ts`. Production drops `console.*`, so the report is all a developer gets: labels in
+  English, the traceback, the versions, the journal, the config as sent — without the runner's address and
+  the logins or keys of links.
+- Copy through `copyText` (`lib/clipboard.ts`): `navigator.clipboard` does not exist on plain http.
+- **A wait has an end and a refusal has a line** where the user is looking: a field, a card, the journal.
+- All entries of a switched-off node, its helpers too (`cleandir`, `unarchive`, `download`,
+  `psd_postprocess`), go out with `meta.disabled`; without it the runner empties the folder of a writer
+  nobody wanted to run.
 
 ## i18n (ru / en)
 
@@ -371,7 +417,7 @@ runner parses. `src/lib/i18n/`:
   `reline-web:locale`, is detected from `navigator.languages`, and defaults to **ru**.
 - `index.ts` — `t(key, params)` (`{name}` placeholders), `render`/`raw`/`message` + the
   `LocalText` type, `MessageKey`, `MessageParams`.
-- `messages/{common,nodes,forms,chrome,panel,run}.ts` — one file per area, each with `ru` and
+- `messages/{common,nodes,forms,chrome,panel,run,diagnostics,failure}.ts` — one file per area, each with `ru` and
   `en: typeof ru` so a missing or misspelled English key is a compile error;
   `messages/index.ts` merges them. No new wording without both languages.
 
@@ -403,16 +449,16 @@ Rules that the implementation depends on:
   server text goes through `raw()` and is never looked up as a key. Same for preset
   descriptions (`LocalText`; an old Russian string stored before i18n renders as itself,
   because `t` falls back to the key text).
-- Instructions are per language: `src/instructions/{ru,en}/<node_type>.md`, loaded by the
-  `import.meta.glob("../../instructions/*/*.md")` map in `config-panel.tsx` keyed
-  `"locale/type"`. `marked` compiles the selected document in a memo that reads `locale()`.
+- Instructions are per language: `src/instructions/{ru,en}/<node_type>.md`, compiled to HTML at build time and
+  bundled into the main file by the `import.meta.glob` map in `tabs/instructions-tab.tsx` keyed `"locale/type"`:
+  a chunk per guide that failed to load once stayed empty until a reload.
 - Placeholders that show an **example wire value** stay identical in both languages:
   `/content/drive/MyDrive/raws`, `/content/models/...`, `1, 2, 3`. A placeholder that is
   wording (`Add node`, `Model name`) is a key like any other label.
 - `<html lang>` follows the switcher from an App effect; the prerendered shell ships
-  `lang="ru"` (the shell cannot know the visitor). The language is chosen in the **Settings** panel tab
-  (`components/config-panel/tabs/settings-tab.tsx`, a `UiSelect` over `LOCALE_NAMES`) — the right column is where
-  preferences live; there is no switch in the toolbar.
+  `lang="ru"` (the shell cannot know the visitor). The language is chosen with the
+  button after the tabs of the right column (`config-panel.tsx`, a `UiSelect` over `LOCALE_NAMES`); its name is in
+  both languages at once, for whoever cannot read the current one.
 - Tests: `setLocale()` is an ordinary signal write, but the DOM and effects update on a microtask, so a test
   that reads a message after a switch calls `tick()` from `@rezejs/testing-library` — `src/lib/i18n/i18n.test.ts`
   and `run-format.test.ts` both wrap it in a `use(locale)` helper. `i18n.test.ts` also asserts the
@@ -426,7 +472,8 @@ shows the next action); the **`+` add-node button** (`AddNode`, the overridable 
 popover whose search field takes focus as it opens; `createMenuPosition`'s `onPlaced` is the moment focus can move);
 right: the `topbar` plugin slot, settings toggle (desktop only). The left outline has the same `+` in its header.
 Everything a large config needs lives on the stack itself: every card has the enable switch (all widths). Card
-header, left to right: drag handle, enable switch, rename, name — then plugin slot, swap, delete, fold chevron.
+header, left to right: drag handle, enable switch, rename, name — then plugin slot, swap, delete, fold chevron (a
+phone keeps swap and delete in the open card).
 Popover components can be tested in jsdom only with `@floating-ui/dom` mocked (its autoUpdate spins on zero-size boxes). The node outline (left column) is a second view, **closed
 by default** (`DEFAULT_LAYOUT.hidden.left`); the stack is never hidden (`hidden.middle` is forced `false` on load,
 `toggleHidden` takes only `left`/`right`). The layout is stored under `reline-web:layout:v2` — bump the suffix when a
@@ -457,12 +504,13 @@ drag because the pointer is captured. Visible at rest (`--color-border-strong`),
 ### Tab strip overflow
 
 `UiTabs` is one row, never wrapped or scrolled sideways. Tabs that do not fit go into a burger `UiSelect`
-(`variant="icon"`, `itemLabel`) at the row's end; the selected tab always stays on the row (`fitTabs` in
+(`variant="icon"`, `itemLabel`) after them; the button in `rowEnd` stands last and takes its room first; the
+selected tab always stays on the row, and those of `keep` leave it last (`fitTabs` in
 `components/ui/tabs/fit.ts`, pure + tested). Every tab stays mounted: the overflowed ones get `data-overflow` +
 `disabled` (out of flow, `visibility:hidden`, skipped by arrow keys) so their natural widths stay measurable;
 the idle burger is `position:absolute` for the same reason. Re-fit runs from a `ResizeObserver` (strip + tabs)
-and an effect on selection/labels (language). Tabs have natural width — never give them `flex-grow`, the
-measurement would include the growth.
+and when a tab is chosen that is not on the row: a click on one that is there must not move the others under the
+pointer. Tabs have natural width — never give them `flex-grow`, the measurement would include the growth.
 
 ## Phones & touch
 
@@ -471,7 +519,7 @@ Three widths are supported and they are _not_ the same rule:
 | width                                                                     | layout                                                           |
 | ------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | > 860px                                                                   | three side-by-side columns, resizable splitters                  |
-| 701–860px                                                                 | columns stacked in one scroll container, each `min-height: 40vh` |
+| 701–860px                                                                 | columns stacked in one scroll container, the stack at least 60vh |
 | ≤ 700px, **or** coarse pointer with `max-height: 500px` (landscape phone) | one panel at a time + fixed bottom switcher                      |
 
 - The phone branch is `PHONE_QUERY = "(max-width: 700px), (pointer: coarse) and (max-height: 500px)"` in
@@ -485,10 +533,10 @@ Three widths are supported and they are _not_ the same rule:
   - the `+` add-node button in the stack toolbar (always on screen, never inside the scroller);
   - the enable switch in the node card header (`useToggleEnabled` from `src/hooks/use-node-actions.ts`, shared
     with the node list so the "never disable the last enabled node" rule cannot drift);
-  - delete out of the always-visible header (a stray thumb used to cost a node) and into the expanded card as a
-    labelled 40px row; rename stays as the pencil.
-    Result: header = grip, pencil, title, enable, chevron. Measured title width: 152px on 390px (was 88px with the
-    trash button still in the row), 82px on 320px.
+  - swap and delete out of the always-visible header (no room for the name, and a stray thumb used to cost a node)
+    and into the expanded card, at the two ends of a 40px row; rename stays as the pencil.
+    Result: header = grip, enable, pencil, name, chevron. Measured name width: 172px on 390px, 102px on 320px; a
+    longer name wraps.
 - Nav height uses `grid-auto-flow: column` / `grid-auto-columns` so the same bar fills with two or three buttons.
 - The nav is `position: fixed` (z-index 10, under the 50/60 popper layers) and `.columns` reserves it with
   `padding-bottom: calc(var(--nav-h) + var(--safe-bottom))` — `--nav-h` is defined once on `.workspace`.
@@ -496,8 +544,8 @@ Three widths are supported and they are _not_ the same rule:
   `index.html` must keep `viewport-fit=cover` for those insets to be non-zero.
 - `@media (pointer: coarse)` is the touch switch, never a width query: `--font-size-field` becomes 16px
   (iOS zooms the page on focusing anything smaller and never zooms back), `--touch-min` (40px) sizes every
-  control, and the number steppers go from stacked to side by side. Coarse rules also apply on a tablet that
-  keeps the desktop layout.
+  control, the number steppers go from stacked to side by side, and a slider moves under its label and number.
+  Coarse rules also apply on a tablet that keeps the desktop layout.
 - Component reflow is `@container panel (max-width: 460px)` — `.column` is `container: panel / inline-size`,
   so a 220px desktop side column and a 390px phone panel take the same branch (single-column `grid2`/`grid3`,
   full-width preset trigger). Never duplicate those rules as media queries.
@@ -524,12 +572,14 @@ property, not the visitor's. `src/lib/model-db.ts` keeps it in memory for the wh
   never rejects) is for the legacy-config import, which needs download links synchronously.
 - `modelsLoaded()` / `modelUrl(name)` read the index synchronously; `modelNames()` is the async
   view. A failed request clears the in-flight promise so the next call retries — never cache a
-  rejection. A reply is validated with `ModelsReply` (`lib/ws/core.ts`); another shape is an error.
+  rejection. A request is shared only while its address is the one in use: after an edit the next call asks
+  the new runner at once, a late answer of the old one is dropped, and whoever waited for it gets the new list.
+  A reply is validated with `ModelsReply` (`lib/ws/core.ts`); another shape is an error.
 - Model completion must never wait on the network: `PathRow` skips its 250 ms debounce when
   `source === "mdb" && modelsLoaded()` (measured focus → populated list: ~5 ms vs a fetch plus
   250 ms before). Keep the debounce for `ls` sources — it exists to spare the runner.
-- `modelUrl` is an exact name match on purpose (legacy configs carry the database's own names);
-  `resolveModelName` is the fuzzy one used for typed input.
+- `modelUrl` looks into the loaded list, `findModel` asks the runner when the name is not there. A name
+  that is not listed stays as typed: the card warns, and the runner has the last word.
 
 ## Legacy configs (pre-preprocess format)
 
@@ -539,15 +589,18 @@ A top-level **array** (instead of `{nodes, preprocess}`) is the old shape: `down
 
 - `importContext(nodes, preprocess, options)` absorbs inline preprocessors into the _same_
   context as the `preprocess` section (inline ones are additionally reported), so a legacy
-  `unarchive{path: <dir>}` becomes the reader's `unarchive: true` flag and its `.zip` archive on
+  `unarchive{path: <dir>}` becomes the reader's `unarchive: true` flag and the same folder on
   the way out; a legacy `download{name}` makes the upscale an mdb model.
 - The download link is looked up by name through `StackImportOptions.urlOf` — pass
-  `modelUrl` from `model-db.ts`. `convertToStack`/`stringToNodes` take `{urlOf, onLegacy}`; the
-  Code tab awaits `preloadModelNames()` before parsing (instant when warm) and renders
-  `LegacyMigration` as the status notice.
-- **Oldness check** = the produced `LegacyMigration` has any non-empty list. A current config
-  yields `undefined` → no notice (verified in the browser: re-importing the app's own export
-  says just «Конфиг применён»).
+  `modelUrl` from `model-db.ts`. `convertToStack`/`stringToNodes` take `{urlOf, onLegacy}`.
+  The Code tab parses first; only a legacy config (`isLegacyConfig`) whose nodes still lack a link (`unlinkedModels`),
+  with no fresh list (`modelsStale()`), waits for `preloadModelNames()`, says so, and is converted again. A current
+  config never waits.
+  `LegacyMigration` is rendered as the status notice.
+- **Oldness check** = `isLegacyConfig`: a bare list, or helpers still among the nodes. Only there is a
+  `/content/models/…` path looked up in the model list; in a current config it is an own model, so the result
+  never depends on whether the list is loaded. The notice needs a `LegacyMigration` with a non-empty list
+  (re-importing the app's own export says just «Конфиг применён»).
 - Don't invent models: a bare name with no download entry stays `is_own_model: true`, and a
   legacy path the database does not know keeps its path and stays an own model (nothing is
   rewritten, so nothing is reported).
@@ -574,3 +627,14 @@ uploaded, unreadable files are never overwritten, only `user-*` ids are taken), 
 while the state is `synced`; a delete that could not reach the runner is remembered (`reline-web:presets:deleted`) so
 the next sync does not resurrect it. The Presets tab syncs on open **only when the user chose a runner**
 (`endpointConfigured()`) — never dial the default address uninvited. localStorage stays the cache.
+
+For a trusted address (`wss://<16 hex digits>.kuma.pics/run`, localhost) `App.tsx` syncs on its own when the page
+opens, tries again 10 s after a failure and asks for the file names every 5 s (`refreshPresets`): a preset whose file is
+gone is deleted here too, unless the whole folder is suddenly empty. Each file is sent with its runnable `pipeline`,
+which the runner keeps in `pipelines/`.
+
+`draft.json` is the stack on the screen, written 750 ms after a change with the time of the change (`changed_at`; in
+the browser `reline-web:changedAt`, and `reline-web:savedAt` for the last change a disk has). At the first sync of a
+page the draft is read before the presets and opened at once, unless this browser has a later change that no disk has
+yet. Folding a card is not a change.
+A later draft, or one that cannot be read, is never overwritten until something is changed here.

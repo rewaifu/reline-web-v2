@@ -9,10 +9,12 @@ import {
   NumberField,
   SelectRow,
   CheckRow,
+  FieldFindings,
 } from "./shared";
 import { Label, UiSwitch } from "~/components/ui";
 import type { UpscaleNodeOptions } from "~/types/options";
 import { t } from "~/lib/i18n";
+import { MIN_TILE } from "~/nodes/builtin-rules";
 import styles from "./forms.module.scss";
 
 type FormProps = { node: StackNode };
@@ -22,17 +24,19 @@ export const UpscaleForm: Component<FormProps> = (props) => {
   const options = () => form.options() as UpscaleNodeOptions;
   const scaleId = createUniqueId();
   // off = the key is absent (undefined is dropped by the serializers), so an
-  // unticked scale never reaches the config; on with nothing typed = 1
+  // unticked scale never reaches the config; on with nothing typed = 2, the node
+  // only enlarges and 1 is the size the picture already has
   const scaleOn = () => options().target_scale !== undefined;
   const setScale = (on: boolean) =>
-    form.set({ target_scale: on ? (options().target_scale ?? 1) : undefined });
+    form.set({ target_scale: on ? (options().target_scale ?? 2) : undefined });
   return (
     <div class={styles.form}>
       <PathRow
         label={t("form.upscale.model")}
+        option="model"
         placeholder={
           options().is_own_model
-            ? "/content/models/4x_wtp_MangaScale_UltraSharp"
+            ? "/content/models/4x_model.pth"
             : t("form.upscale.modelPlaceholder")
         }
         value={options().model}
@@ -62,8 +66,9 @@ export const UpscaleForm: Component<FormProps> = (props) => {
       <Show when={options().tiler === TilerType.EXACT}>
         <NumberRow
           label={t("form.upscale.exactSize")}
+          option="exact_tiler_size"
           value={options().exact_tiler_size}
-          min={0}
+          min={MIN_TILE}
           step={128}
           onInput={(exact_tiler_size) => form.set({ exact_tiler_size })}
         />
@@ -94,12 +99,13 @@ export const UpscaleForm: Component<FormProps> = (props) => {
             class={styles.inlineFill}
             label={t("form.upscale.targetScale")}
             value={options().target_scale}
-            min={0}
+            min={1}
             step={0.5}
             onInput={(target_scale) => form.set({ target_scale })}
             disabled={!scaleOn()}
           />
         </div>
+        <FieldFindings option="target_scale" />
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { nodeRegistry } from "~/lib/nodes/registry";
-import type { NodeDef, PrepareRun } from "~/lib/nodes/types";
+import type { NodeDef, PrepareRun, RunLog } from "~/lib/nodes/types";
+import { message, type MessageKey } from "~/lib/i18n";
 import {
   convertFolderReaderToPure,
   convertFolderReaderToStack,
@@ -20,7 +21,7 @@ import {
   convertUpscaleToPure,
   convertUpscaleToStack,
 } from "~/lib/convert/upscale";
-import { resolveModelName } from "~/lib/model-db";
+import { findModel } from "~/lib/model-db";
 import {
   CannyType,
   CvtType,
@@ -49,8 +50,19 @@ import {
   sharpNodeOptionsSchema,
   UpscaleOptionsSchema,
 } from "~/types/options";
-import { RESIZE_MODE_PARAMS } from "~/types/options/resize";
-import type { ResizeNodeOptions } from "~/types/options";
+import { percentToShare, RESIZE_MODE_PARAMS } from "~/types/options/resize";
+import type {
+  FolderReaderNodeOptions,
+  FolderWriterNodeOptions,
+  ResizeNodeOptions,
+} from "~/types/options";
+import {
+  readerRules,
+  resizeRules,
+  thresholdRules,
+  upscaleRules,
+  writerRules,
+} from "./builtin-rules";
 
 /**
  * The built-in node types, defined through the same registry a plugin uses.
@@ -58,15 +70,62 @@ import type { ResizeNodeOptions } from "~/types/options";
  * `builtin-ui.ts`, so the converters (and their tests) never pull in the UI.
  */
 
-/** The model picked from the database is forced onto a real entry (exact or
- * the closest match) so a run can never see an invalid model. */
-const prepareUpscale: PrepareRun = async (node) => {
+const cutSpaces = (
+  option: string,
+  field: MessageKey,
+  path: string,
+  log: RunLog,
+) => {
+  const cut = path.trim();
+  if (cut === path) return undefined;
+  log(message("run.spacesCut", { field: message(field) }));
+  return { [option]: cut };
+};
+
+const prepareReader: PrepareRun = async ({ options }, log) => {
+  const { path } = options as FolderReaderNodeOptions;
+  return cutSpaces("path", "form.folder_reader.path", path, log);
+};
+
+const prepareWriter: PrepareRun = async ({ options }, log) => {
+  const { path, postprocess } = options as FolderWriterNodeOptions;
+  const folder = cutSpaces("path", "form.folder_writer.path", path, log);
+  const psd = postprocess?.psd;
+  if (psd?.enabled !== true) return folder;
+  const source = cutSpaces(
+    "source_path",
+    "form.folder_writer.psdSource",
+    psd.source_path,
+    log,
+  );
+  if (source === undefined) return folder;
+  return { ...folder, postprocess: { psd: { ...psd, ...source } } };
+};
+
+/** The list may have come after the name was typed: the link is put in now. */
+const prepareUpscale: PrepareRun = async (node, log) => {
   const { model, is_own_model, model_url } = node.options;
-  if (typeof model !== "string" || is_own_model !== false) return undefined;
-  const hit = await resolveModelName(model);
-  if (hit === undefined) return undefined;
+  if (typeof model !== "string") return undefined;
+  if (is_own_model !== false)
+    return cutSpaces("model", "form.upscale.model", model, log);
+  const hit = await findModel(model);
+  if (hit === undefined)
+    return cutSpaces("model", "form.upscale.model", model, log);
   if (hit.name === model && hit.url === model_url) return undefined;
   return { model: hit.name, model_url: hit.url };
+};
+
+const DEFAULT_MODEL = {
+  model: "4x_dwtp_ds_moesr_v2",
+  model_url: "https://bucket.yor.ovh/torch_models/4x_dwtp_ds_moesr_v2.tar.xz",
+};
+
+const normalizeUpscale: NodeDef["normalize"] = (options) => {
+  if (
+    options.model !== DEFAULT_MODEL.model &&
+    options.model_url === DEFAULT_MODEL.model_url
+  )
+    delete options.model_url;
 };
 
 /** Resize defaults carry `width` (the BY_WIDTH mode's value). A stored
@@ -81,6 +140,8 @@ const normalizeResize: NodeDef["normalize"] = (options) => {
     owned[key] = true;
   for (const key of ["width", "height", "percent"] as const)
     if (!owned[key]) delete resize[key];
+  if (typeof resize.percent === "number")
+    resize.percent = percentToShare(resize.percent);
 };
 
 /** Old writer stores predate the flags: a missing clean_before is off, and a
@@ -112,8 +173,11 @@ const BUILTINS: NodeDef[] = [
       recursive: false,
       unarchive: false,
     }),
+    runnerDefaults: { mode: ReaderNodeMode.DYNAMIC, recursive: false },
     toPure: convertFolderReaderToPure,
     fromPure: convertFolderReaderToStack,
+    validate: readerRules,
+    prepare: prepareReader,
   },
   {
     type: NodeType.FOLDER_WRITER,
@@ -124,26 +188,34 @@ const BUILTINS: NodeDef[] = [
       format: WriterNodeFormat.PNG,
       clean_before: false,
     }),
+    runnerDefaults: { format: WriterNodeFormat.PNG },
     normalize: normalizeWriter,
     toPure: convertFolderWriterToPure,
     fromPure: convertFolderWriterToStack,
+    validate: writerRules,
+    prepare: prepareWriter,
   },
   {
     type: NodeType.UPSCALE,
     label: "node.upscale",
     schema: UpscaleOptionsSchema,
     defaults: () => ({
-      model: "4x_dwtp_ds_moesr_v2",
-      model_url:
-        "https://bucket.yor.ovh/torch_models/4x_dwtp_ds_moesr_v2.tar.xz",
+      ...DEFAULT_MODEL,
       is_own_model: false,
       dtype: DType.F32,
       tiler: TilerType.EXACT,
       exact_tiler_size: 896,
       allow_cpu_upscale: false,
     }),
+    runnerDefaults: {
+      dtype: DType.F32,
+      exact_tiler_size: 256,
+      allow_cpu_upscale: false,
+    },
     toPure: convertUpscaleToPure,
     fromPure: convertUpscaleToStack,
+    normalize: normalizeUpscale,
+    validate: upscaleRules,
     prepare: prepareUpscale,
   },
   {
@@ -159,6 +231,14 @@ const BUILTINS: NodeDef[] = [
       canny: true,
       canny_type: CannyType.UNSHARP,
     }),
+    runnerDefaults: {
+      low_input: 0,
+      high_input: 255,
+      diapason_white: -1,
+      canny: false,
+      canny_type: CannyType.NORMAL,
+    },
+    validate: thresholdRules,
   },
   {
     type: NodeType.RESIZE,
@@ -171,9 +251,11 @@ const BUILTINS: NodeDef[] = [
       spread: true,
       spread_size: 2800,
     }),
+    runnerDefaults: { filter: FilterType.CATMULLROM, spread: false },
     normalize: normalizeResize,
     toPure: convertResizeToPure,
     fromPure: convertResizeToStack,
+    validate: resizeRules,
   },
   {
     type: NodeType.SCREENTONE,
@@ -187,6 +269,8 @@ const BUILTINS: NodeDef[] = [
       dot_type: DotType.CIRCLE,
       ssaa_scale: 2,
     }),
+    // 0 is not sent, and the runner goes without it
+    runnerDefaults: { ssaa_scale: 0 },
     toPure: convertScreentoneToPure,
     fromPure: convertHalftoneToStack,
   },
@@ -201,6 +285,8 @@ const BUILTINS: NodeDef[] = [
       high_output: 255,
       gamma: 1,
     }),
+    runnerDefaults: { high_input: 255 },
+    validate: thresholdRules,
   },
   {
     type: NodeType.CVT_COLOR,

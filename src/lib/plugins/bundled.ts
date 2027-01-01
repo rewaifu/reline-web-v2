@@ -17,7 +17,7 @@ import { pluginStore } from "./store";
  * `pnpm plugin:bundle`, `scripts/bundle-plugins.mjs`). At every start the host
  * installs what it lists, grants every capability the manifest asks for (the
  * deployer's consent replaces the consent card), refreshes a plugin whose
- * version or code changed, and removes one the list dropped. The user can still
+ * manifest or code changed, and removes one the list dropped. The user can still
  * switch a bundled plugin off; they cannot remove it, it would come back.
  *
  * A plugin the user installed under the same id by hand is left alone.
@@ -36,8 +36,9 @@ export interface BundledFailure {
 }
 
 /** The listed manifests. No file at all is a deployment without bundled
- * plugins, not an error. */
-const readList = async (url: URL): Promise<string[]> => {
+ * plugins, not an error. `undefined`: the host answered with a page, as many do
+ * for every missing file — no list, but no proof that one was taken away. */
+const readList = async (url: URL): Promise<string[] | undefined> => {
   let text: string;
   try {
     text = await fetchText(url, MAX_MANIFEST_BYTES);
@@ -45,6 +46,7 @@ const readList = async (url: URL): Promise<string[]> => {
     if (error instanceof PluginLoadError && error.status === 404) return [];
     throw error;
   }
+  if (text.trimStart().startsWith("<")) return undefined;
   let json: unknown;
   try {
     json = JSON.parse(text);
@@ -70,12 +72,13 @@ export const syncBundled = async (): Promise<BundledFailure[]> => {
     `${import.meta.env.BASE_URL}${BUNDLED_LIST_PATH}`,
     window.location.href,
   );
-  let sources: string[];
+  let sources: string[] | undefined;
   try {
     sources = await readList(listUrl);
   } catch (error) {
     return [{ detail: messageOf(error) }];
   }
+  if (sources === undefined) return [];
   const failures: BundledFailure[] = [];
   const listed = new Set<string>();
   for (const source of sources) {
@@ -92,9 +95,8 @@ export const syncBundled = async (): Promise<BundledFailure[]> => {
       if (existing !== undefined && existing.bundled !== true) continue;
       if (
         existing !== undefined &&
-        existing.manifest.version === manifest.version &&
-        manifest.integrity !== undefined &&
-        manifest.integrity === existing.integrity
+        manifest.integrity === existing.integrity &&
+        JSON.stringify(manifest) === JSON.stringify(existing.manifest)
       )
         continue;
       const { code, integrity } = await fetchEntry(candidate);

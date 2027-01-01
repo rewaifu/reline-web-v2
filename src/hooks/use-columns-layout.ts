@@ -1,4 +1,5 @@
-import { effect, onCleanup, signal } from "reze-js";
+import { signal } from "reze-js";
+import { persist } from "~/hooks/use-persist";
 import { storage } from "~/lib/storage";
 import {
   LAYOUT_STORAGE_KEY,
@@ -69,6 +70,7 @@ interface ActiveResize {
   side: ResizableSide;
   rect: DOMRect;
   max: number;
+  layout: LayoutState;
 }
 
 /**
@@ -85,15 +87,7 @@ export const createColumnsLayout = () => {
 
   // Layout changes stream in per pointermove frame during a column drag —
   // a synchronous localStorage write per frame would stutter the gesture.
-  let saveTimer: number | undefined;
-  effect(() => {
-    const json = JSON.stringify(layout);
-    saveTimer = window.setTimeout(() => {
-      // storage full or unavailable — layout just won't persist
-      storage.set(LAYOUT_STORAGE_KEY, json);
-    }, 300);
-    onCleanup(() => clearTimeout(saveTimer));
-  });
+  persist(LAYOUT_STORAGE_KEY, () => layout);
 
   let active: ActiveResize | null = null;
 
@@ -122,8 +116,15 @@ export const createColumnsLayout = () => {
     if (!row) return;
 
     const rect = row.getBoundingClientRect();
+    // a small window shows the panels narrower than they are stored
+    const shown = (column: Element | null) =>
+      Math.round(column?.getBoundingClientRect().width ?? 0);
     // one-time snapshot: the drag bounds are computed once, on grab
-    const staticLayout = layout;
+    const staticLayout = {
+      ...layout,
+      left: shown(row.firstElementChild) || layout.left,
+      right: shown(row.lastElementChild) || layout.right,
+    };
     const visibleCount = COLUMN_KEYS.filter(
       (column) => !staticLayout.hidden[column],
     ).length;
@@ -144,6 +145,7 @@ export const createColumnsLayout = () => {
       side,
       rect,
       max: Math.max(minWidthOf(side), rect.width - reserved),
+      layout: staticLayout,
     };
     resizing = true;
     handle.setPointerCapture(event.pointerId);
@@ -152,6 +154,7 @@ export const createColumnsLayout = () => {
   const moveResize = (event: PointerEvent) => {
     if (!active) return;
     const { side, rect, max } = active;
+    layout = active.layout;
     const raw =
       side === "left" ? event.clientX - rect.left : rect.right - event.clientX;
     setWidth(side, Math.min(raw, max));
@@ -164,7 +167,10 @@ export const createColumnsLayout = () => {
   };
 
   const nudge = (side: ResizableSide, direction: -1 | 1) =>
-    setWidth(side, layout[side] + direction * KEY_STEP);
+    setWidth(
+      side,
+      layout[side] + (side === "left" ? direction : -direction) * KEY_STEP,
+    );
 
   const resetWidth = (side: ResizableSide) =>
     setWidth(side, DEFAULT_LAYOUT[side]);

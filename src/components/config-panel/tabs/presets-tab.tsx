@@ -15,12 +15,17 @@ import {
   saveUserPreset,
   deletePreset,
   hiddenStockCount,
+  isUserId,
+  presetById,
   presetsDisk,
+  presetsDiskProblem,
   restoreStockPresets,
   syncPresets,
+  type ConfigPreset,
 } from "~/lib/presets";
 import { endpointConfigured } from "~/lib/ws";
-import { render as localText, t } from "~/lib/i18n";
+import { render as localText, t, type LocalText } from "~/lib/i18n";
+import { errorText } from "~/lib/local-error";
 import { Icon } from "~/components/ui";
 import styles from "../config-panel.module.scss";
 
@@ -29,6 +34,7 @@ export const PresetsTab: Component = () => {
   const dispatch = useContext(NodesDispatchContext);
   let presetId = signal<string>();
   let name = signal("");
+  let problem = signal<LocalText | undefined>(undefined);
   const isActive = selector(() => presetId);
 
   // Opening the tab brings the presets and the runner's folder together — but
@@ -40,8 +46,18 @@ export const PresetsTab: Component = () => {
     });
   });
 
+  // A failed disk is asked again on its own: the failure stays until the
+  // answer, or the list below it would jump every time.
+  let shown = signal({ disk: presetsDisk(), problem: presetsDiskProblem() });
+  effect(() => {
+    const now = { disk: presetsDisk(), problem: presetsDiskProblem() };
+    untrack(() => {
+      if (now.disk !== "syncing" || shown.disk !== "failed") shown = now;
+    });
+  });
+
   const applyPreset = (id: string) => {
-    const preset = allPresets().find((p) => p.id === id);
+    const preset = presetById(id);
     if (!preset) return;
     presetId = id;
     dispatch({
@@ -53,9 +69,21 @@ export const PresetsTab: Component = () => {
   const saveCurrent = () => {
     const trimmed = name.trim();
     if (!trimmed) return;
-    const preset = saveUserPreset(trimmed, [...nodes]);
-    name = "";
-    presetId = preset.id;
+    const taken = allPresets().some((preset) => preset.name === trimmed);
+    if (taken && !window.confirm(t("panel.presets.overwriteAsk"))) return;
+    try {
+      presetId = saveUserPreset(trimmed, [...nodes]).id;
+      name = "";
+      problem = undefined;
+    } catch (error) {
+      problem = errorText(error);
+    }
+  };
+
+  const remove = (preset: ConfigPreset) => {
+    const ask = t("panel.presets.removeAsk", { name: preset.name });
+    if (isUserId(preset.id) && !window.confirm(ask)) return;
+    deletePreset(preset.id);
   };
 
   return (
@@ -78,9 +106,17 @@ export const PresetsTab: Component = () => {
           {t("panel.presets.save")}
         </button>
       </div>
-      <div class={styles.presetDisk} data-state={presetsDisk()}>
+      <Show when={problem}>
+        {(text) => <p class={[styles.status, styles.err]}>{localText(text)}</p>}
+      </Show>
+      <div class={styles.presetDisk} data-state={shown.disk}>
         <span class={styles.presetDiskText}>
-          {t(`panel.presets.disk.${presetsDisk()}`)}
+          {t(`panel.presets.disk.${shown.disk}`)}
+          <Show when={shown.problem}>
+            {(problem) => (
+              <span class={styles.presetDiskProblem}>{localText(problem)}</span>
+            )}
+          </Show>
         </span>
         <button
           type="button"
@@ -118,11 +154,11 @@ export const PresetsTab: Component = () => {
                 name: preset.name,
               })}
               title={t(
-                preset.id.startsWith("user-")
+                isUserId(preset.id)
                   ? "panel.presets.remove"
                   : "panel.presets.hide",
               )}
-              onClick={() => deletePreset(preset.id)}
+              onClick={() => remove(preset)}
             >
               <Icon name="x" size={13} />
             </button>

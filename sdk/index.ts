@@ -42,6 +42,7 @@ export type { Frame } from "../src/lib/ws/codec";
 export type { StageHooks, Stage, HookOptions } from "../src/lib/pipeline/hooks";
 export type { AnyAction } from "../src/types/actions";
 export type { RunOutcome } from "../src/lib/run-client";
+export type { Failure } from "../src/lib/failure";
 export type {
   PureConfig,
   PureNode,

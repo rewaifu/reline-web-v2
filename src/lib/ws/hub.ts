@@ -1,4 +1,6 @@
-import { render, message, type LocalText } from "~/lib/i18n";
+import { failureLine, readFailure, type Failure } from "~/lib/failure";
+import { message } from "~/lib/i18n";
+import { LocalError } from "~/lib/local-error";
 import type { Frame } from "./codec";
 import { openConnection, type Connection } from "./connection";
 import { wsMethods } from "./methods";
@@ -15,22 +17,23 @@ export type WsFailure =
   | "badRequest"
   | "badReply";
 
-export class WsRequestError extends Error {
+export class WsRequestError extends LocalError {
   readonly kind: WsFailure;
   readonly method: string;
-  constructor(kind: WsFailure, method: string, detail = "") {
-    super(render(failureText(kind, method, detail)));
+  /** The runner's own description of a `remote` refusal, when it sent one. */
+  readonly failure?: Failure;
+  constructor(kind: WsFailure, method: string, detail = "", failure?: Failure) {
+    super(
+      failure === undefined
+        ? message(`run.ws.${kind}`, { method, detail })
+        : failureLine(failure),
+    );
     this.name = "WsRequestError";
     this.kind = kind;
     this.method = method;
+    this.failure = failure;
   }
 }
-
-const failureText = (
-  kind: WsFailure,
-  method: string,
-  detail: string,
-): LocalText => message(`run.ws.${kind}`, { method, detail });
 
 export interface RequestOptions {
   /** How long to wait for the reply. Default 17 s. */
@@ -147,12 +150,15 @@ export const createHub = (endpoint: () => string): Hub => {
       // the runner refused this request: say so now with its own words, instead
       // of letting the request run into the timeout as if nothing had come back
       settle(id);
-      const detail = frame.d?.message;
+      const said = frame.d?.message;
+      const detail = typeof said === "string" ? said : "";
       entry.reject(
         new WsRequestError(
           "remote",
           entry.method,
-          typeof detail === "string" ? detail : "",
+          detail,
+          // no words at all: the line falls back to the code
+          readFailure(frame.d?.failure, detail || undefined),
         ),
       );
     }

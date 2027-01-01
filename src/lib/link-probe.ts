@@ -22,7 +22,10 @@ import * as v from "valibot";
  *
  * A page can read these only when the answer carries CORS headers; when it does
  * not, a request that fails outright is told apart from one that was answered
- * but cannot be read (`unverified`) with a second, opaque request.
+ * but cannot be read (`unverified`) with a second, opaque request. Nothing at a
+ * local address is `notStarted`: a runner that is not running or listens on
+ * another port — or a browser that keeps the page away from the local network,
+ * which looks the same from here.
  */
 export const LINK_STATES = [
   "online",
@@ -34,6 +37,7 @@ export const LINK_STATES = [
   "unreachable",
   "localDown",
   "noNetwork",
+  "notStarted",
   "noAnswer",
   "notRunner",
   "unverified",
@@ -67,6 +71,8 @@ export interface LinkReport {
   /** Runner only: a run is in flight, and which. */
   busy?: boolean;
   runId?: string;
+  /** Runner only: what it runs on, for an error report. */
+  env?: Readonly<Record<string, string>>;
   at: number;
 }
 
@@ -79,6 +85,8 @@ const HealthSchema = v.object({
   ok: v.literal(true),
   busy: v.optional(v.boolean()),
   run_id: v.optional(v.nullable(v.string())),
+  // the versions are for a report: odd ones do not make it "not a runner"
+  env: v.fallback(v.optional(v.record(v.string(), v.string())), undefined),
 });
 
 const KROT_VERDICTS: Record<string, LinkState | undefined> = {
@@ -90,17 +98,21 @@ const KROT_VERDICTS: Record<string, LinkState | undefined> = {
   "local-down": "localDown",
 };
 
-const isLoopback = (host: string): boolean =>
+/** Is this host name the computer the page is open on? */
+export const isLoopback = (host: string): boolean =>
   host === "localhost" ||
   host === "127.0.0.1" ||
   host === "[::1]" ||
   host.endsWith(".localhost");
 
+const LOCAL_NETWORK =
+  /^(10|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])|169\.254|172\.(1[6-9]|2\d|3[01])|192\.168)\.[\d.]+$|\.local$/;
+
 /**
  * `ws://host:port/run` → `http://host:port/health`; `wss` → `https`. The runner
  * mounts `/run` and `/health` side by side, so the path's last segment is
- * swapped when it is `run` and a bare host gets `/health` at the root.
- * `undefined` for anything that is not a ws/http(s) address.
+ * swapped. `undefined` for anything that is not a ws/http(s) address ending with
+ * `/run`: the runner takes a run nowhere else.
  */
 export const healthUrl = (address: string): URL | undefined => {
   let parsed: URL;
@@ -117,7 +129,8 @@ export const healthUrl = (address: string): URL | undefined => {
   };
   const next = protocol[parsed.protocol];
   if (next === undefined || parsed.host === "") return undefined;
-  const base = parsed.pathname.replace(/\/+$/, "").replace(/\/run$/, "");
+  if (!parsed.pathname.endsWith("/run")) return undefined;
+  const base = parsed.pathname.slice(0, -"/run".length);
   return new URL(`${next}//${parsed.host}${base}/health`);
 };
 
@@ -133,7 +146,7 @@ const retryAfterOf = (headers: Headers): number | undefined => {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
 };
 
-/** One `fetch`, abandoned after the timeout. */
+/** One `fetch` with its whole answer, abandoned after the timeout. */
 const timed = async (
   url: URL,
   init: RequestInit,
@@ -142,7 +155,10 @@ const timed = async (
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    const response = await fetch(url, { ...init, signal: controller.signal });
+    // a server can fall silent after its headers
+    await response.clone().text();
+    return response;
   } finally {
     clearTimeout(timer);
   }
@@ -156,13 +172,14 @@ export const probeLink: LinkProbe = async (address) => {
     extra: Partial<LinkReport> = {},
   ): LinkReport => ({ state, url: address, at: Date.now(), ...extra });
   if (url === undefined) return report("badAddress");
-  // an https page may not talk to a plain-http host (loopback is exempt): the
+  const local = isLoopback(url.hostname) || LOCAL_NETWORK.test(url.hostname);
+  // an https page may not talk to a plain-http host (a local one is exempt): the
   // WebSocket would be refused the same way, and "no network" would mislead
   if (
     typeof window !== "undefined" &&
     window.location.protocol === "https:" &&
     url.protocol === "http:" &&
-    !isLoopback(url.hostname)
+    !local
   )
     return report("blocked");
 
@@ -186,7 +203,7 @@ export const probeLink: LinkProbe = async (address) => {
       );
       return report("unverified");
     } catch {
-      return report("noNetwork");
+      return report(local ? "notStarted" : "noNetwork");
     }
   }
 
@@ -210,6 +227,7 @@ export const probeLink: LinkProbe = async (address) => {
       status: response.status,
       busy: health.output.busy,
       runId: health.output.run_id ?? undefined,
+      env: health.output.env,
     });
   } catch {
     return report("notRunner", { status: response.status });

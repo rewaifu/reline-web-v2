@@ -4,14 +4,16 @@ import { storage } from "~/lib/storage";
 import {
   CAPABILITIES,
   Integrity,
-  PluginManifestSchema,
+  PluginManifestObject,
   type Capability,
   type PluginManifest,
 } from "./manifest";
 
 /** What the user installed, as it is kept in `localStorage`. */
 const InstalledSchema = v.object({
-  manifest: PluginManifestSchema,
+  /** Its shape only. What a plugin may ask for is checked when it is fetched: a
+   * record from before a rule stays listed and says why it does not run. */
+  manifest: PluginManifestObject,
   manifestUrl: v.string(),
   entryUrl: v.string(),
   /** SHA-384 of the entry as it was installed. The code that runs must hash to
@@ -56,6 +58,12 @@ const persist = (next: readonly InstalledPlugin[]): void => {
   revision += 1;
   storage.setJson(REGISTRY_KEY, next);
 };
+
+window.addEventListener("storage", (event) => {
+  if (event.key !== REGISTRY_KEY) return;
+  current = load();
+  revision += 1;
+});
 
 export const pluginStore = {
   /** Installed plugins, in install order. Reactive. */

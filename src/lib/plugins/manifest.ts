@@ -73,8 +73,8 @@ export const PluginManifestObject = v.object({
    * Where the code runs. `page` (default): in the editor's page with the
    * permissions above — it can do anything the page can. `worker`: in a Web
    * Worker with no DOM, no storage and no host objects; it receives the config
-   * of a run (`beforeRun`) and returns it, and nothing else. A worker plugin may
-   * ask for `pipeline` only.
+   * of a run (`beforeRun`) and returns it, and nothing else. The permission for
+   * that is `pipeline`: a worker plugin must ask for it and for nothing else.
    */
   sandbox: v.optional(v.picklist(["page", "worker"])),
 });
@@ -88,8 +88,9 @@ export const PluginManifestSchema = v.pipe(
   v.check(
     (m) =>
       m.sandbox !== "worker" ||
-      m.caps.every((cap) => WORKER_CAPABILITIES.includes(cap)),
-    "a worker plugin may only ask for: pipeline",
+      (m.caps.length > 0 &&
+        m.caps.every((cap) => WORKER_CAPABILITIES.includes(cap))),
+    "a worker plugin must ask for pipeline and nothing else",
   ),
 );
 

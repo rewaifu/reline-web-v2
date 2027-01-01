@@ -1,7 +1,16 @@
-import { For, Show, effect, signal, untrack, useContext } from "reze-js";
+import {
+  For,
+  Show,
+  effect,
+  onCleanup,
+  signal,
+  untrack,
+  useContext,
+} from "reze-js";
 import type { Component } from "~/types/component";
 import {
   AnalysisContext,
+  FieldFindingsContext,
   NodesContext,
   NodesDispatchContext,
 } from "~/context/contexts";
@@ -9,15 +18,15 @@ import { NodesActionType } from "~/types/actions";
 import type { StackNode } from "~/types/node";
 import { createDragReorder, type DragHandlers } from "~/hooks/use-drag-reorder";
 import { flipReorder } from "~/hooks/use-flip-reorder";
-import { useToggleEnabled } from "~/hooks/use-node-actions";
+import {
+  removalPaused,
+  useRemoveNode,
+  useToggleEnabled,
+} from "~/hooks/use-node-actions";
 import { nodeLabel } from "~/lib/nodes";
 import { NodeOptionsForm } from "~/components/nodes/node-options-form";
 import { Slot } from "~/components/slot/slot";
-import {
-  overridable,
-  overrideKey,
-  resolveOverride,
-} from "~/components/slot/overridable";
+import { overridable, resolveOverride } from "~/components/slot/overridable";
 import { NodeSwap } from "~/components/node-swap/node-swap";
 import { DiagnosticList } from "~/components/diagnostics/diagnostic-list";
 import { Icon, UiSwitch } from "~/components/ui";
@@ -44,10 +53,13 @@ const NodeBody = overridable("NodeBody", NodeOptionsForm);
 const NodeCardImpl: Component<NodeCardProps> = (props) => {
   const dispatch = useContext(NodesDispatchContext);
   const toggleEnabled = useToggleEnabled();
+  const remove = useRemoveNode();
   const analysis = useContext(AnalysisContext);
   let editing = signal(false);
   let draft = signal("");
 
+  // a list of one: a body that broke must not outlive a change of the type
+  const types = () => [props.node.type];
   const findings = () => analysis().byUid.get(props.node.uid) ?? [];
   // the worst finding tints the card edge, so a folded card still says so
   const worst = () =>
@@ -56,6 +68,21 @@ const NodeCardImpl: Component<NodeCardProps> = (props) => {
       : findings().length > 0
         ? "warn"
         : undefined;
+
+  let fields = signal<readonly { option: string }[]>([]);
+  const findingsOf = (option?: string) => {
+    if (option === undefined) return () => [];
+    const field = { option };
+    untrack(() => (fields = [...fields, field]));
+    onCleanup(() => {
+      untrack(() => (fields = fields.filter((other) => other !== field)));
+    });
+    return () => findings().filter(({ path }) => path === option);
+  };
+  const withoutField = () =>
+    findings().filter(
+      ({ path }) => !fields.some(({ option }) => option === path),
+    );
 
   const change = (patch: Partial<StackNode>) => {
     dispatch({
@@ -193,19 +220,17 @@ const NodeCardImpl: Component<NodeCardProps> = (props) => {
             </span>
           </Show>
           <Slot name="node.card.header" context={{ node: props.node }} />
-          <NodeSwap node={props.node} />
           <Show when={!props.phone}>
+            <NodeSwap node={props.node} />
             <button
               type="button"
               class={styles.iconBtn}
               aria-label={t("chrome.remove")}
               title={t("chrome.remove")}
+              disabled={removalPaused()}
               onClick={(e) => {
                 e.stopPropagation();
-                dispatch({
-                  type: NodesActionType.DELETE,
-                  payload: props.node.uid,
-                });
+                remove(props.node.uid);
               }}
             >
               <Icon name="trash" size={13} />
@@ -238,16 +263,15 @@ const NodeCardImpl: Component<NodeCardProps> = (props) => {
               body, with a label that says what it deletes. */}
           <Show when={props.phone}>
             <div class={styles.cardActions}>
+              <NodeSwap node={props.node} />
               <button
                 type="button"
                 class={styles.deleteBtn}
                 aria-label={t("chrome.remove")}
+                disabled={removalPaused()}
                 onClick={(e) => {
                   e.stopPropagation();
-                  dispatch({
-                    type: NodesActionType.DELETE,
-                    payload: props.node.uid,
-                  });
+                  remove(props.node.uid);
                 }}
               >
                 <Icon name="trash" size={16} />
@@ -255,8 +279,16 @@ const NodeCardImpl: Component<NodeCardProps> = (props) => {
               </button>
             </div>
           </Show>
-          <DiagnosticList items={findings()} class={styles.findings} />
-          <NodeBody node={props.node} />
+          {/* In an element of their own (no layout effect): a list that comes and
+              goes right beside the form would rebuild the form with it, and the
+              field that is being filled in would lose its focus. The form would
+              not see the context either. */}
+          <FieldFindingsContext value={findingsOf}>
+            <div style={{ display: "contents" }}>
+              <DiagnosticList items={withoutField()} class={styles.findings} />
+              <For each={types()}>{() => <NodeBody node={props.node} />}</For>
+            </div>
+          </FieldFindingsContext>
           <Slot name="node.card.footer" context={{ node: props.node }} />
         </Show>
       </section>
@@ -318,19 +350,8 @@ export const NodeStack: Component<NodeCardsProps> = (props) => {
   // the list is rebuilt when the chain changes. A row that followed the chain
   // itself would be a binding, and a list of bindings rebuilds every row on any
   // add, move or delete — each card would lose its form state and focus.
-  // An override is guarded by an `Errored`, which is a binding too, so with one
-  // active every row sits in a `display: contents` element (no layout effect)
-  // to stay a plain node for the list.
-  const cards = (chain: string) => {
-    const Card = resolveOverride("NodeCard", NodeCardImpl);
-    const Row: Component<NodeCardProps> =
-      chain === ""
-        ? Card
-        : (rowProps) => (
-            <div style={{ display: "contents" }}>
-              <Card {...rowProps} />
-            </div>
-          );
+  const cards = () => {
+    const Row = resolveOverride("NodeCard", NodeCardImpl);
     return (
       <For each={nodes}>
         {(node, index) => (
@@ -352,7 +373,7 @@ export const NodeStack: Component<NodeCardsProps> = (props) => {
   return (
     <>
       <div class={styles.stack} ref={(el) => (stack = el)}>
-        {cards(overrideKey("NodeCard"))}
+        {cards()}
         <div
           class={{
             [styles.dropPlaceholder]: true,

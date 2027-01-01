@@ -1,3 +1,5 @@
+import { copyText } from "~/lib/clipboard";
+import { crashReport, errorDetail } from "~/lib/error-report";
 import { t } from "~/lib/i18n";
 import styles from "./ui-watchdog.module.scss";
 
@@ -114,17 +116,10 @@ export const rememberedError = (): string | undefined => lastError;
 
 export const rememberErrors = (): (() => void) => {
   const onError = (event: ErrorEvent) => {
-    lastError =
-      event.error instanceof Error
-        ? (event.error.stack ?? event.error.message)
-        : event.message;
+    lastError = errorDetail(event.error ?? event.message);
   };
   const onRejection = (event: PromiseRejectionEvent) => {
-    const reason: unknown = event.reason;
-    lastError =
-      reason instanceof Error
-        ? (reason.stack ?? reason.message)
-        : String(reason);
+    lastError = errorDetail(event.reason);
   };
   window.addEventListener("error", onError);
   window.addEventListener("unhandledrejection", onRejection);
@@ -195,11 +190,23 @@ export const showHaltOverlay = (
   const copy = document.createElement("button");
   copy.type = "button";
   copy.className = styles.button;
-  copy.textContent = t("chrome.crash.copyError");
-  copy.addEventListener("click", () => {
-    void navigator.clipboard?.writeText(
-      `${t("chrome.crash.halted")}\n${detail ?? ""}\n${navigator.userAgent}`,
-    );
+  copy.textContent = t("failure.copyReport");
+  copy.addEventListener("click", async () => {
+    const text = crashReport(detail ?? t("chrome.crash.halted"));
+    if (await copyText(text)) {
+      copy.textContent = t("failure.copied");
+      return;
+    }
+    // nothing left but to have it selected and copied by hand
+    const note = document.createElement("p");
+    note.className = styles.hint;
+    note.textContent = t("failure.copyFailed");
+    const report = document.createElement("pre");
+    report.className = styles.detail;
+    report.textContent = text;
+    copy.remove();
+    box.append(note, report);
+    getSelection()?.selectAllChildren(report);
   });
   actions.append(copy);
   box.append(actions);

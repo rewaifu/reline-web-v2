@@ -53,16 +53,18 @@ The migration record is `docs/reze-migration.md` (findings F1–F7).
   Events are camel-case; `on:name` for custom ones; `[handler, data]` passes data.
 - **`@rebase-ui/reze` components read `props.children` once.** A reactive single-expression child freezes — wrap
   it: `<Tabs.Tab><>{render(label)}</></Tabs.Tab>` (F2). Static children are fine.
+- A context reaches what is created inside its provider. A child that is a binding (a component returning `Show` or
+  `dynamic`) is built later, by the parent's insert, and misses it: put it in an element (`NodeCard`).
 - `dynamic(() => C)` once per instance (a component body or module scope); `dynamicElement` for runtime tags.
 
 ## Lists (F1 — the costly one)
 
 `<For each={…}>` keeps a row while its item stays (identity mode; `keyed={fn}` / `keyed={false}` change what the row
 params are: signals or plain). **A row whose value is a function rebuilds every row on any change of the list**:
-`Show`, `dynamic`, a ternary/`&&`, `Errored`, and — in `pnpm dev` only — every component wrapped for HMR. Rows must
+`Show`, `dynamic`, a ternary/`&&`, and — in `pnpm dev` only — every component wrapped for HMR. Rows must
 be DOM nodes or arrays of nodes (a fragment of elements is fine). Reactive parts go _inside_ an element. A host
-component that must be overridable at row level uses `resolveOverride` + `overrideKey` and rebuilds the list on
-the key (`NodeStack`). **List/DOM-identity checks run against the production build** (`pnpm build && pnpm serve`).
+component that must be overridable at row level reads `resolveOverride` where the list is built
+(`NodeStack`). **List/DOM-identity checks run against the production build** (`pnpm build && pnpm serve`).
 
 ## Library (`@rebase-ui/reze`)
 

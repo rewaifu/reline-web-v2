@@ -39,6 +39,7 @@ export const FolderWriterForm: Component<FormProps> = (props) => {
     <div class={styles.form}>
       <PathRow
         label={t("form.folder_writer.path")}
+        option="path"
         placeholder="/content/drive/MyDrive/output"
         value={options().path}
         onInput={(path) => form.set({ path })}
@@ -77,6 +78,7 @@ export const FolderWriterForm: Component<FormProps> = (props) => {
         </div>
         <PathRow
           label={t("form.folder_writer.psdSource")}
+          option="postprocess.psd.source_path"
           placeholder="/content/drive/MyDrive/raws"
           value={psd()?.source_path ?? ""}
           onInput={(source_path) => setPsd({ source_path })}

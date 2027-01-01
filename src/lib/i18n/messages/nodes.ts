@@ -12,7 +12,7 @@ export const ru = {
     resize: "Ресайз",
     screentone: "Скринтон",
     level: "Уровни",
-    cvt_color: "Цветовое пространстово",
+    cvt_color: "Цветовое пространство",
     halftone: "Скринтон",
     hyst_norm: "Гист-норма",
     noise: "Шум",

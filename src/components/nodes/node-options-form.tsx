@@ -1,5 +1,6 @@
 import { Show, dynamic } from "reze-js";
 import type { Component } from "~/types/component";
+import { BrokenPart } from "~/components/crash/crash";
 import { Errored } from "~/components/errored/errored";
 import type { StackNode } from "~/types/node";
 import { nodeRegistry } from "~/lib/nodes";
@@ -38,7 +39,7 @@ export const NodeOptionsForm: Component<NodeFormProps> = (props) => {
       <Errored
         fallback={(error: () => unknown) => {
           pipeline.report("ui", `form:${props.node.type}`, error());
-          return <p class={styles.orphan}>{t("form.broken")}</p>;
+          return <BrokenPart text={t("form.broken")} error={error} />;
         }}
       >
         <Body node={props.node} />

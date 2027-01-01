@@ -2,7 +2,12 @@ import { For, Show, signal, useContext } from "reze-js";
 import type { Component } from "~/types/component";
 import { createDragReorder } from "~/hooks/use-drag-reorder";
 import { flipReorder } from "~/hooks/use-flip-reorder";
-import { useAddNode, useToggleEnabled } from "~/hooks/use-node-actions";
+import {
+  removalPaused,
+  useAddNode,
+  useRemoveNode,
+  useToggleEnabled,
+} from "~/hooks/use-node-actions";
 import { nodeLabel } from "~/lib/nodes";
 import { NodeSwap } from "~/components/node-swap/node-swap";
 import { Icon, UiSwitch } from "~/components/ui";
@@ -45,6 +50,7 @@ export const NodesList: Component<NodesListProps> = (props) => {
   // props.onSelect is read when a node is added, not when the menu renders
   const addNode = useAddNode((uid) => props.onSelect(uid));
   const toggleEnabled = useToggleEnabled();
+  const remove = useRemoveNode();
 
   const count = () => nodes.length;
 
@@ -108,12 +114,10 @@ export const NodesList: Component<NodesListProps> = (props) => {
                   aria-label={t("chrome.removeNamed", {
                     name: node.name ?? nodeLabel(node.type),
                   })}
+                  disabled={removalPaused()}
                   onClick={(e) => {
                     e.stopPropagation();
-                    dispatch({
-                      type: NodesActionType.DELETE,
-                      payload: node.uid,
-                    });
+                    remove(node.uid);
                   }}
                 >
                   <Icon name="x" size={13} />

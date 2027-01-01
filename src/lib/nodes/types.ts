@@ -14,7 +14,7 @@ import type {
 export interface LegacyMigration {
   /** model names a legacy inline `download` node asked for */
   downloads: string[];
-  /** archives a legacy inline `unarchive` node referred to (`<dir>.zip`) */
+  /** folders a legacy inline `unarchive` node referred to */
   unarchives: string[];
   /** models rewritten from the legacy mounted path to the bare mdb name */
   models: { from: string; to: string }[];
@@ -34,6 +34,9 @@ export interface StackImportContext {
   /** Every helper entry of the config by wire type, for nodes whose helpers
    * the built-in fields above do not cover (a plugin's own). */
   helpers: ReadonlyMap<string, readonly PureNode[]>;
+  /** The config predates the `preprocess` section (`isLegacyConfig`): a model
+   * path in it may stand for a model of the database. */
+  legacy: boolean;
   /** Model name → download link, from the loaded model database. */
   urlOf: (name: string) => string | undefined;
   /** Accumulates what a legacy config needed rewritten on import. */
@@ -58,8 +61,12 @@ export interface ToPureContext {
 
 export type ToPure = (node: StackNode, ctx: ToPureContext) => PureNode[];
 export type FromPure = (pure: PureNode, ctx: StackImportContext) => NodeOptions;
+export type RunLog = (text: LocalText) => void;
 /** Returns the options to change before a run, or nothing. */
-export type PrepareRun = (node: StackNode) => Promise<NodeOptions | undefined>;
+export type PrepareRun = (
+  node: StackNode,
+  log: RunLog,
+) => Promise<NodeOptions | undefined>;
 
 /**
  * Everything the app knows about one node type — the single place a type is
@@ -77,6 +84,9 @@ export interface NodeDef {
   label: LocalText;
   /** Options of a new node. A factory: every node needs its own fresh object. */
   defaults: () => NodeOptions;
+  /** What the runner takes for an option that a config leaves out: an import
+   * fills these in. */
+  runnerDefaults?: NodeOptions;
   /** Checks the options bag. A field that fails is reset to its default when
    * outside data becomes a node, so a form never reads a value it cannot show. */
   schema?: v.GenericSchema;
@@ -93,8 +103,14 @@ export interface NodeDef {
   /** Defaults to a copy of the wire options. */
   fromPure?: FromPure;
   /** Findings about one node beyond what its schema says (a path that must
-   * exist, two options that exclude each other). `uid` is filled in for you. */
-  validate?: (node: StackNode) => readonly Omit<Diagnostic, "uid">[];
-  /** Last chance to adjust the node before a run (resolve a name, …). */
+   * exist, two options that exclude each other). `nodes` is the whole stack,
+   * `uid` is filled in for you. Not asked about a switched-off node: nothing
+   * runs it. */
+  validate?: (
+    node: StackNode,
+    nodes?: readonly StackNode[],
+  ) => readonly Omit<Diagnostic, "uid">[];
+  /** Last chance to adjust the node before a run (resolve a name, …). Skipped
+   * for a switched-off node. */
   prepare?: PrepareRun;
 }

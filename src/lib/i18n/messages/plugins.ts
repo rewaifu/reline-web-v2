@@ -17,6 +17,7 @@ export const ru = {
       fromVersion: "Было {from} → станет {to}",
       hash: "Хеш кода",
       grants: "Что он сможет",
+      isNew: "НОВОЕ",
       runsIn: "Где работает",
       inPage: "в странице редактора — с полным доступом страницы",
       inWorker:
@@ -58,6 +59,12 @@ export const ru = {
       error: "ошибка",
     },
     crashDisabled: "Выключен после сбоя запуска",
+    pipelineDenied:
+      "Не запущен: вы не дали ему право pipeline, а без него изолированный плагин ничего не может. Дать его можно через «Обновить».",
+    pipelineNotAsked:
+      "Не запущен: плагин не просит право pipeline, а без него изолированный плагин не запускается. Исправить это может только автор плагина. Когда выйдет исправление, нажмите «Обновить».",
+    pipelineNotAskedBundled:
+      "Не запущен: плагин не просит право pipeline, а без него изолированный плагин не запускается. Исправить это может только тот, кто выпустил эту сборку редактора.",
     safeMode: "Безопасный режим: плагины не загружены (?plugins=off).",
     crashed: "После сбоя запуска выключены: {ids}",
     bundleFailed: "Встроенный плагин не установлен: {detail}",
@@ -100,6 +107,7 @@ export const en: typeof ru = {
       fromVersion: "Was {from} → becomes {to}",
       hash: "Code hash",
       grants: "What it will be able to do",
+      isNew: "NEW",
       runsIn: "Runs",
       inPage: "in the editor's page — with the page's full access",
       inWorker:
@@ -141,6 +149,12 @@ export const en: typeof ru = {
       error: "error",
     },
     crashDisabled: "Switched off after a failed start",
+    pipelineDenied:
+      "Not started: you did not give it the pipeline permission, and an isolated plugin can do nothing without it. “Update” lets you give it.",
+    pipelineNotAsked:
+      "Not started: the plugin does not ask for the pipeline permission, and an isolated plugin does not start without it. Only its author can fix that. Once a fix is out, press “Update”.",
+    pipelineNotAskedBundled:
+      "Not started: the plugin does not ask for the pipeline permission, and an isolated plugin does not start without it. Only whoever released this build of the editor can fix that.",
     safeMode: "Safe mode: no plugins were loaded (?plugins=off).",
     crashed: "Switched off after a failed start: {ids}",
     bundleFailed: "A built-in plugin was not installed: {detail}",

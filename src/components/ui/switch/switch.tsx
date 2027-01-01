@@ -12,6 +12,7 @@ export interface UiSwitchProps {
   ariaLabel?: string;
   /** Set to link an external <label for> to this control. */
   id?: string;
+  disabled?: boolean;
   class?: string;
 }
 
@@ -23,6 +24,7 @@ export const UiSwitch: Component<UiSwitchProps> = (props) => {
     "label",
     "ariaLabel",
     "id",
+    "disabled",
     "class",
   ]);
 
@@ -33,6 +35,7 @@ export const UiSwitch: Component<UiSwitchProps> = (props) => {
         checked={props.checked}
         onCheckedChange={(checked) => props.onChange(checked)}
         id={props.id}
+        disabled={props.disabled}
         // the hidden form input would otherwise render the string "undefined"
         value=""
         aria-label={props.ariaLabel}

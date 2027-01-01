@@ -508,7 +508,7 @@ describe("installing and running", () => {
     });
     expect(w.pluginRuntime.status("acme.bad")).toMatchObject({
       state: "error",
-      error: "kaput",
+      error: { raw: "kaput" },
     });
     expect(w.nodes.nodeRegistry.get("acme.bad.x")).toBeUndefined();
   });
@@ -613,8 +613,8 @@ describe("installing and running", () => {
     await w.pluginRuntime.enable("acme.drift");
     expect(w.pluginRuntime.status("acme.drift")).toMatchObject({
       state: "error",
+      error: { raw: expect.stringContaining("integrity") },
     });
-    expect(w.pluginRuntime.status("acme.drift").error).toContain("integrity");
   });
 
   it("starts what another plugin requires first, and reports a missing requirement", async () => {
@@ -642,9 +642,9 @@ describe("installing and running", () => {
       "https://plugins.example/acme.top/plugin.json",
     );
     await w.pluginRuntime.install(top, []);
-    expect(w.pluginRuntime.status("acme.top").error).toContain(
-      "requires acme.base",
-    );
+    expect(w.pluginRuntime.status("acme.top").error).toMatchObject({
+      raw: expect.stringContaining("requires acme.base"),
+    });
     const base = await w.pluginRuntime.preview(
       "https://plugins.example/acme.base/plugin.json",
     );
@@ -700,6 +700,52 @@ describe("installing and running", () => {
     expect(version).toBe(2);
     expect(w.pluginStore.get("acme.up")?.grantedCaps).toEqual(["nodes", "run"]);
     expect(w.pluginStore.list()).toHaveLength(1);
+  });
+
+  it("an update leaves a plugin that is switched off as it is", async () => {
+    const w = await fresh();
+    let ran = 0;
+    const f: Fixture = {
+      id: "acme.off",
+      caps: ["ui"],
+      code: "// off1",
+      activate: () => {
+        ran += 1;
+      },
+    };
+    await install(w, f);
+    const preview = await w.pluginRuntime.preview(
+      await publish(w, { ...f, code: "// off2", version: "1.1.0" }),
+    );
+    // the card is open already when the switch is touched
+    w.pluginRuntime.disable("acme.off");
+    await w.pluginRuntime.install(preview, ["ui"]);
+    expect(ran).toBe(1);
+    expect(w.pluginRuntime.status("acme.off").state).toBe("off");
+    expect(w.pluginStore.get("acme.off")).toMatchObject({
+      enabled: false,
+      manifest: { version: "1.1.0" },
+    });
+
+    // switched off by the host after a crash: it still says so
+    w.pluginRuntime.disableAllStored();
+    await w.pluginRuntime.install(
+      await w.pluginRuntime.preview(preview.manifestUrl),
+      ["ui"],
+    );
+    expect(ran).toBe(1);
+    expect(w.pluginStore.get("acme.off")).toMatchObject({
+      enabled: false,
+      disabledReason: "crash",
+    });
+
+    // removed and installed anew: nothing of the old record holds it back
+    const again = await w.pluginRuntime.preview(preview.manifestUrl);
+    w.pluginRuntime.remove("acme.off");
+    await w.pluginRuntime.install(again, ["ui"]);
+    expect(ran).toBe(2);
+    expect(w.pluginStore.get("acme.off")).toMatchObject({ enabled: true });
+    expect(w.pluginStore.get("acme.off")?.disabledReason).toBeUndefined();
   });
 
   it("removing a plugin deletes its record and cached code", async () => {
@@ -946,14 +992,33 @@ describe("the sandboxed (worker) tier", () => {
     activate: () => {},
   });
 
-  const publishWorker = async (w: World, f: Fixture) => {
-    const url = await publish(w, f);
+  const publishWorker = async (w: World, f: Fixture, origin?: string) => {
+    const url = await publish(w, f, origin);
     const parsed = JSON.parse(files.get(url)!);
     files.set(url, JSON.stringify({ ...parsed, sandbox: "worker" }));
     return url;
   };
 
-  it("a worker plugin may only ask for pipeline", async () => {
+  /** Opens the page anew; `started` counts the workers. */
+  const open = async () => {
+    const w = await fresh();
+    const { setWorkerFactory } = await import("~/lib/plugins/worker-host");
+    const fake = fakeWorker(() => {});
+    setWorkerFactory(fake.factory);
+    await w.pluginRuntime.start();
+    w.pluginRuntime.confirmHealthy();
+    return { w, started: fake.created };
+  };
+
+  /** The only installed plugin, as an editor that did not insist on `pipeline`
+   * left it. */
+  const forgetToAsk = () => {
+    const [record] = JSON.parse(mem.getItem("reline-web:plugins")!);
+    record.manifest.caps = record.grantedCaps = [];
+    mem.setItem("reline-web:plugins", JSON.stringify([record]));
+  };
+
+  it("a worker plugin must ask for pipeline and for nothing else", async () => {
     const w = await fresh();
     const { safeParse } = await import("valibot");
     const base = {
@@ -976,6 +1041,9 @@ describe("the sandboxed (worker) tier", () => {
     ).toBe(false);
     expect(
       safeParse(w.PluginManifestSchema, { ...base, caps: ["storage"] }).success,
+    ).toBe(false);
+    expect(
+      safeParse(w.PluginManifestSchema, { ...base, caps: [] }).success,
     ).toBe(false);
     // the page tier is unchanged
     expect(
@@ -1015,6 +1083,97 @@ describe("the sandboxed (worker) tier", () => {
     expect(out.preprocess).toEqual([{ type: "from-worker", options: {} }]);
   });
 
+  it("does not start without the pipeline permission, and says why", async () => {
+    const w = await fresh();
+    const { setWorkerFactory } = await import("~/lib/plugins/worker-host");
+    const fake = fakeWorker((api) => {
+      api.pipeline.beforeRun(() => ({ nodes: [], preprocess: [] }));
+    });
+    setWorkerFactory(fake.factory);
+    const url = await publishWorker(w, workerFixture("acme.denied"));
+    const config = { nodes: [], preprocess: [] };
+
+    await w.pluginRuntime.install(await w.pluginRuntime.preview(url), []);
+    expect(w.pluginRuntime.status("acme.denied")).toEqual({
+      state: "error",
+      error: w.i18n.message("plugins.pipelineDenied"),
+    });
+    expect(fake.created).toHaveLength(0);
+    await expect(w.pipeline.pipeline.applyAsync(config, [])).resolves.toBe(
+      config,
+    );
+
+    // given back on the update card, taken away again
+    await w.pluginRuntime.install(await w.pluginRuntime.preview(url), [
+      "pipeline",
+    ]);
+    expect(w.pluginRuntime.status("acme.denied").state).toBe("active");
+    await expect(w.pipeline.pipeline.applyAsync(config, [])).resolves.not.toBe(
+      config,
+    );
+    await w.pluginRuntime.install(await w.pluginRuntime.preview(url), []);
+    expect(w.pluginRuntime.status("acme.denied").state).toBe("error");
+    expect(fake.created).toMatchObject([{ terminated: true }]);
+    await expect(w.pipeline.pipeline.applyAsync(config, [])).resolves.toBe(
+      config,
+    );
+  });
+
+  it("one installed without asking for pipeline stays in the list, not started, until it asks", async () => {
+    let { w, started } = await open();
+    const url = await publishWorker(w, workerFixture("acme.old"));
+    await w.pluginRuntime.install(await w.pluginRuntime.preview(url), [
+      "pipeline",
+    ]);
+    expect(started).toHaveLength(1);
+    forgetToAsk();
+
+    ({ w, started } = await open());
+    expect(w.pluginStore.list()).toHaveLength(1);
+    expect(w.pluginRuntime.status("acme.old")).toEqual({
+      state: "error",
+      error: w.i18n.message("plugins.pipelineNotAsked"),
+    });
+    expect(started).toHaveLength(0);
+
+    // its author has added the permission to the manifest
+    const preview = await w.pluginRuntime.preview(url);
+    expect(preview.newCaps).toEqual(["pipeline"]);
+    await w.pluginRuntime.install(preview, ["pipeline"]);
+    expect(w.pluginRuntime.status("acme.old").state).toBe("active");
+    expect(started).toHaveLength(1);
+  });
+
+  it("a bundled one whose manifest no longer asks for pipeline is not started, until it asks again", async () => {
+    const w = await fresh();
+    const site = `${window.location.origin}/plugins`;
+    files.set(
+      `${site}/bundled.json`,
+      JSON.stringify({ schema: 1, plugins: ["bundled/acme.box/plugin.json"] }),
+    );
+    const ship = (...caps: string[]) =>
+      publishWorker(
+        w,
+        { ...workerFixture("acme.box"), caps },
+        `${site}/bundled`,
+      );
+    await ship("pipeline");
+    expect((await open()).started).toHaveLength(1);
+
+    // the same version and the same code, here and below
+    await ship();
+    const { w: page, started } = await open();
+    expect(started).toHaveLength(0);
+    expect(page.pluginRuntime.bundleFailures()).toEqual([]);
+    expect(page.pluginRuntime.status("acme.box")).toEqual({
+      state: "error",
+      error: page.i18n.message("plugins.pipelineNotAskedBundled"),
+    });
+
+    await ship("pipeline");
+    expect((await open()).started).toHaveLength(1);
+  });
+
   it("switching it off terminates the worker and removes its hook", async () => {
     const w = await fresh();
     const { setWorkerFactory } = await import("~/lib/plugins/worker-host");
@@ -1044,7 +1203,7 @@ describe("the sandboxed (worker) tier", () => {
     ]);
     expect(w.pluginRuntime.status("acme.wbad")).toMatchObject({
       state: "error",
-      error: "worker kaput",
+      error: { raw: "worker kaput" },
     });
     expect(fake.created[0].terminated).toBe(true);
   });
@@ -1158,6 +1317,28 @@ describe("plugins bundled with the deployment", () => {
     expect(w.pluginStore.cachedCode("acme.keep")).toBe("// v2");
   });
 
+  it("a permission the deployer takes away is gone at the next start, with no new version", async () => {
+    let w = await fresh();
+    const granted: boolean[] = [];
+    const fixture: Fixture = {
+      id: "acme.less",
+      caps: ["ui", "store"],
+      code: "// less",
+      activate: (api) => {
+        granted.push(api.store !== undefined);
+      },
+    };
+    list(await ship(w, fixture));
+    await w.pluginRuntime.start();
+    w.pluginRuntime.confirmHealthy();
+
+    w = await fresh();
+    await ship(w, { ...fixture, caps: ["ui"] });
+    await w.pluginRuntime.start();
+    expect(granted).toEqual([true, false]);
+    expect(w.pluginStore.get("acme.less")?.grantedCaps).toEqual(["ui"]);
+  });
+
   it("cannot be removed, and goes away when the list drops it", async () => {
     let w = await fresh();
     list(
@@ -1231,6 +1412,28 @@ describe("plugins bundled with the deployment", () => {
     expect(w.pluginRuntime.bundleFailures()).toHaveLength(2);
     expect(w.pluginRuntime.bundleFailures()[1].detail).toContain("own site");
     expect(w.pluginRuntime.status("acme.good").state).toBe("active");
+  });
+
+  it("a host that answers a missing file with a page has no list, and proves nothing dropped", async () => {
+    let w = await fresh();
+    list(
+      await ship(w, {
+        id: "acme.stays",
+        caps: [],
+        code: "// stays",
+        activate: () => {},
+      }),
+    );
+    await w.pluginRuntime.start();
+
+    w = await fresh();
+    files.set(
+      `${window.location.origin}/plugins/bundled.json`,
+      "\n<!doctype html><title>Reline</title>",
+    );
+    await w.pluginRuntime.start();
+    expect(w.pluginRuntime.bundleFailures()).toEqual([]);
+    expect(w.pluginStore.get("acme.stays")).toBeDefined();
   });
 
   it("a list that is not valid is one failure", async () => {

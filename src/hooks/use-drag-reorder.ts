@@ -22,6 +22,10 @@ export interface DragReorder {
  */
 const DRAG_THRESHOLD_PX = 6;
 
+/** Held this close to an edge of the view, a drag scrolls it. */
+const EDGE_PX = 48;
+const EDGE_PX_PER_MS = 0.5;
+
 /**
  * Pointer-driven reorder. HTML5 drag-and-drop never fires on touch screens, so
  * the gesture is built from pointer events with capture on the drag source: it
@@ -31,8 +35,7 @@ const DRAG_THRESHOLD_PX = 6;
  * that started on a control would swallow the click it was about to deliver —
  * a switch that never flips, a delete button that never deletes — so a press
  * inside one is left alone (see `ownsPress`). A source that covers its whole
- * row needs `touch-action: none` there, which costs native panning: the left
- * column is a pointer surface and the rows carry the reorder.
+ * row leaves `touch-action` alone: a finger scrolls the list, a mouse drags.
  *
  * `onMove` receives (from, to) where `to` is the final index after removal —
  * matches MOVE reducer splice semantics. Arrow keys on a focused handle move
@@ -81,6 +84,8 @@ export const createDragReorder = (
     x: number;
     y: number;
   } | null = null;
+  let pointerY = 0;
+  let frame = 0;
 
   const rows = (): HTMLElement[] => {
     const root = container();
@@ -92,14 +97,17 @@ export const createDragReorder = (
   /** insertion index from a Y coordinate over the rows of the container */
   const insertionIndex = (clientY: number): number => {
     const items = rows();
+    const { top, bottom } = container()!.getBoundingClientRect();
+    const y = Math.min(bottom, Math.max(top, clientY));
     for (let i = 0; i < items.length; i++) {
       const rect = items[i]!.getBoundingClientRect();
-      if (clientY < rect.top + rect.height / 2) return i;
+      if (y < rect.top + rect.height / 2) return i;
     }
     return items.length;
   };
 
   const reset = () => {
+    cancelAnimationFrame(frame);
     pressed = null;
     dragIndex = null;
     dropIndex = null;
@@ -117,10 +125,26 @@ export const createDragReorder = (
   // Dropping right before or right after the dragged row keeps the order, so
   // no placeholder is shown there — the gap must not promise a no-op move.
   const track = (clientY: number) => {
+    pointerY = clientY;
     const from = currentFrom();
     if (from === null) return;
     const next = insertionIndex(clientY);
     dropIndex = next === from || next === from + 1 ? null : next;
+  };
+
+  const scrollAtEdge = (now: number, before = now) => {
+    const view = container();
+    if (view === undefined || !pressed?.el.hasPointerCapture(pressed.id)) {
+      reset();
+      return;
+    }
+    const { top, bottom } = view.getBoundingClientRect();
+    const by = Math.min(now - before, 50) * EDGE_PX_PER_MS;
+    // a row taken at the very edge scrolls only once it moves on towards it
+    if (pointerY < Math.min(top + EDGE_PX, pressed.y)) view.scrollTop -= by;
+    if (pointerY > Math.max(bottom - EDGE_PX, pressed.y)) view.scrollTop += by;
+    track(pointerY);
+    frame = requestAnimationFrame((next) => scrollAtEdge(next, now));
   };
 
   const commit = (clientY: number) => {
@@ -129,7 +153,9 @@ export const createDragReorder = (
     reset();
     if (from === null || drop === null) return;
     const to = drop > from ? drop - 1 : drop;
-    if (to !== from) onMove(from, to);
+    if (to === from) return;
+    onMove(from, to);
+    queueMicrotask(() => rows()[to]?.scrollIntoView?.({ block: "nearest" }));
   };
 
   const step = (from: number, to: number) => {
@@ -169,6 +195,7 @@ export const createDragReorder = (
         // or the insertion slot measured below lands a slot off
         settleRowAnimations(container());
         dragIndex = currentFrom() ?? pressed.index;
+        frame = requestAnimationFrame(scrollAtEdge);
       }
       track(e.clientY);
     },
@@ -184,12 +211,15 @@ export const createDragReorder = (
       reset();
     },
     onKeyDown: (e) => {
-      if (dragIndex !== null) return;
+      if (dragIndex !== null || e.target !== e.currentTarget) return;
       if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
       e.preventDefault();
-      const at = rows().indexOf(e.currentTarget as HTMLElement);
+      const source = e.currentTarget as HTMLElement;
+      const at = rows().indexOf(source);
       const from = at === -1 ? index : at;
       step(from, e.key === "ArrowUp" ? from - 1 : from + 1);
+      // an element moved in the document loses its focus
+      queueMicrotask(() => source?.focus());
     },
   });
 

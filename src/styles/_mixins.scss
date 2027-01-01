@@ -21,6 +21,20 @@
   overscroll-behavior: contain;
 }
 
+/// `scroll-y` for the content of a workspace column: it spans the column edge to
+/// edge, so the bar stands in the column's padding, and the content stays as
+/// wide as the column's header, less `$inset` on each side.
+@mixin column-scroll($inset: 0px) {
+  @include scroll-y;
+
+  display: grid;
+  grid-template-columns: minmax(0, calc(100cqi - 2 * #{$inset}));
+  grid-auto-rows: max-content;
+  margin-inline: calc(-1 * var(--space-3));
+  padding-left: calc(var(--space-3) + #{$inset});
+  scrollbar-gutter: stable;
+}
+
 /// Single-line text that ellipsizes instead of overflowing.
 @mixin truncate {
   overflow: hidden;
@@ -85,7 +99,9 @@
 /// pseudo-element overlays the space around the button instead: nothing moves,
 /// nothing resizes, and the target grows. Keep the insets at or below half the
 /// gap between neighbours (`--space-2` = 8px, so 4px at most): two expanded
-/// buttons then meet at the border instead of covering each other.
+/// buttons then meet at the border instead of covering each other. At the edge
+/// of a scroll container leave room for the overhang (`padding-right` on the
+/// row), or it becomes horizontal scroll.
 @mixin hit-area($x: 4px, $y: 6px) {
   position: relative;
 

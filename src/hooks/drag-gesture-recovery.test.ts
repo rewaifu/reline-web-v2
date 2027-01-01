@@ -18,6 +18,8 @@ const ROW_HEIGHT = 40;
 
 const makeContainer = (count: number) => {
   const container = document.createElement("div");
+  container.getBoundingClientRect = () =>
+    ({ top: 0, bottom: count * ROW_HEIGHT }) as DOMRect;
   const rows: HTMLElement[] = [];
   for (let i = 0; i < count; i += 1) {
     const row = document.createElement("div");
@@ -65,6 +67,7 @@ describe("gesture recovery after a lost pointerup", () => {
   beforeEach(() => {
     Element.prototype.setPointerCapture = () => {};
     Element.prototype.releasePointerCapture = () => {};
+    Element.prototype.hasPointerCapture = () => true;
   });
 
   afterEach(() => {

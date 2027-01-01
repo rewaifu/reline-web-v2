@@ -197,6 +197,7 @@ export const ScreentoneForm: Component<FormProps> = (props) => {
         min={1}
         step={1}
         max={16}
+        fractions
         onInput={(ssaa_scale) => form.set({ ssaa_scale })}
       />
       <CheckRow

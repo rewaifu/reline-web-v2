@@ -8,7 +8,7 @@ import {
   signal,
 } from "reze-js";
 import type { Component } from "~/types/component";
-import { Icon } from "../icon";
+import { Icon, type IconName } from "../icon";
 import styles from "./select.module.scss";
 import { createDismissOnOutside } from "../create-dismiss-on-outside";
 import { createMenuPosition } from "../menu-position";
@@ -26,9 +26,11 @@ export interface UiSelectProps {
   class?: string;
   /** Pale, non-interactive trigger (the switch next to it owns the row). */
   disabled?: boolean;
-  /** `icon`: a square burger button instead of a field showing the value — for
-   * "more…" lists whose items are not a setting. Needs `ariaLabel`. */
+  /** `icon`: a square button instead of a field showing the value. Needs
+   * `ariaLabel`. */
   variant?: "field" | "icon";
+  /** The picture of an `icon` trigger, a burger when not given. */
+  icon?: IconName;
   /** Text shown (and typed-ahead) for an item, when it is not the item itself:
    * the items stay the wire values. */
   itemLabel?: (item: string) => string;
@@ -50,6 +52,7 @@ export const UiSelect: Component<UiSelectProps> = (props) => {
     "class",
     "disabled",
     "variant",
+    "icon",
     "itemLabel",
     "ref",
   ]);
@@ -190,6 +193,7 @@ export const UiSelect: Component<UiSelectProps> = (props) => {
         ]}
         disabled={props.disabled}
         aria-label={props.ariaLabel}
+        title={props.variant === "icon" ? props.ariaLabel : undefined}
         aria-haspopup="listbox"
         aria-expanded={open ? "true" : "false"}
         aria-controls={open ? listId : undefined}
@@ -201,7 +205,7 @@ export const UiSelect: Component<UiSelectProps> = (props) => {
       >
         <Show
           when={props.variant !== "icon"}
-          fallback={<Icon name="menu-2" size={16} />}
+          fallback={<Icon name={props.icon ?? "menu-2"} size={16} />}
         >
           <span
             class={styles.value}

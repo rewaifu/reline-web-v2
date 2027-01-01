@@ -58,6 +58,8 @@ Never `pkill -f`. Never start a second dev server without checking the first one
   domain concept.
 - Clean cutover: when something is replaced, migrate every caller and delete the old code. No stubs,
   no TODOs, no compatibility aliases.
+- No regex lookbehind (`(?<=…)`, `(?<!…)`): Safari before 16.4 cannot read a file with one, and the page
+  stays empty.
 - Every user-visible string needs **ru and en** entries in `src/lib/i18n/messages/*.ts`; call `t()`
   where it renders, never at module level (it would freeze the language).
 - Colours, spacing, radii come from `src/styles/_tokens.scss` tokens. Icon-only buttons need
@@ -70,7 +72,7 @@ Never `pkill -f`. Never start a second dev server without checking the first one
   once; never destructure props.
 - `effect` runs its first pass at creation, before the JSX below it exists: keep elements in a signal via a
   `ref` callback. There is no `onMount`.
-- A `<For>` row whose value is a function (`Show`, `dynamic`, ternary, `Errored`) makes every row rebuild
+- A `<For>` row whose value is a function (`Show`, `dynamic`, ternary) makes every row rebuild
   on any list change; rows are elements/fragments of elements. Check list identity on the production
   build, not `pnpm dev` (HMR wraps components).
 - `@rebase-ui/reze` reads `props.children` once: wrap a reactive child in a fragment.

@@ -2,11 +2,13 @@ import {
   For,
   Show,
   createUniqueId,
+  effect,
   onCleanup,
   signal,
   useContext,
 } from "reze-js";
-import { NodesDispatchContext } from "~/context/contexts";
+import { DiagnosticList } from "~/components/diagnostics/diagnostic-list";
+import { FieldFindingsContext, NodesDispatchContext } from "~/context/contexts";
 import { NodesActionType } from "~/types/actions";
 import type { NodeOptions, StackNode } from "~/types/node";
 import type { Component } from "~/types/component";
@@ -19,12 +21,13 @@ import {
   UiSelect,
   UiSlider,
 } from "~/components/ui";
-import { t } from "~/lib/i18n";
+import { render as localText, t, type LocalText } from "~/lib/i18n";
+import { errorText } from "~/lib/local-error";
 import { lsClient } from "~/lib/ls-client";
 import {
+  findModel,
   modelNames,
   modelsLoaded,
-  resolveModelName,
   type MdbModel,
 } from "~/lib/model-db";
 import styles from "./forms.module.scss";
@@ -51,13 +54,20 @@ export const useNodeForm = (node: () => StackNode): NodeForm => {
   };
 };
 
+export const FieldFindings: Component<{ option?: string }> = (props) => {
+  const findings = useContext(FieldFindingsContext)(props.option);
+  return <DiagnosticList items={findings()} class={styles.findings} />;
+};
+
 export interface NumberRowProps {
   label: string;
+  option?: string;
   value: number | undefined;
-  onInput: (value: number) => void;
+  onInput: (value: number | undefined) => void;
   min?: number;
   max?: number;
   step?: number;
+  fractions?: boolean;
 }
 
 export interface NumberFieldProps {
@@ -66,10 +76,11 @@ export interface NumberFieldProps {
   /** Named in the steppers' aria-labels. */
   label: string;
   value: number | undefined;
-  onInput: (value: number) => void;
+  onInput: (value: number | undefined) => void;
   min?: number;
   max?: number;
   step?: number;
+  fractions?: boolean;
   class?: string;
   /** Pale, non-editable field (the switch next to it owns the row). */
   disabled?: boolean;
@@ -94,7 +105,7 @@ const snapToStep = (value: number, step: number, dir: 1 | -1): number => {
 
 /** Numeric entry with ▲/▼ steppers, clamped to the limits it is given.
  *
- * While focused the field holds a local string draft: "-1", "1." and "1e" are
+ * While focused the field holds a local string draft: "-1" and "1." are
  * intermediate states a number round-trip through the store would reject
  * mid-typing (rewriting the field under the caret). Edits that already sit
  * inside the limits commit as they are typed — a slider bound to the same value
@@ -103,6 +114,22 @@ const snapToStep = (value: number, step: number, dir: 1 | -1): number => {
  * the steppers never step past the ends. */
 export const NumberField: Component<NumberFieldProps> = (props) => {
   let draft = signal<string | undefined>(undefined);
+  /** Something was typed since the last commit: a field that was only passed
+   * through must not have its value clamped behind the user's back. */
+  let edited = false;
+  let valueBeforeEdit: number | undefined;
+  const takesMinus = () => props.min === undefined || props.min < 0;
+  const takesFractions = () =>
+    props.fractions || !Number.isInteger(props.step ?? 1);
+  const canBeEntered = (text: string) => {
+    if (!takesMinus() && text.includes("-")) return false;
+    if (!takesFractions() && /[.,]/.test(text)) return false;
+    return /^-?\d*([.,]\d*)?$/.test(text.replace(/\s/g, ""));
+  };
+  const readNumber = (text: string) =>
+    canBeEntered(text)
+      ? Number.parseFloat(text.replace(/\s/g, "").replace(",", "."))
+      : Number.NaN;
   const clamp = (value: number) => {
     let v = value;
     if (props.min !== undefined) v = Math.max(props.min, v);
@@ -111,6 +138,7 @@ export const NumberField: Component<NumberFieldProps> = (props) => {
   };
   const step = (dir: 1 | -1) => {
     draft = undefined;
+    edited = false;
     props.onInput(
       clamp(snapToStep(props.value ?? props.min ?? 0, props.step ?? 1, dir)),
     );
@@ -124,36 +152,49 @@ export const NumberField: Component<NumberFieldProps> = (props) => {
   // the last keystroke must commit what the field shows, not a stale draft
   const commit = (value: string) => {
     draft = undefined;
-    if (value.trim() === "") return;
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) props.onInput(clamp(parsed));
+    if (!edited) return;
+    edited = false;
+    const typed = readNumber(value);
+    const next = Number.isNaN(typed) ? valueBeforeEdit : clamp(typed);
+    if (next !== props.value) props.onInput(next);
   };
 
   return (
     <div class={[styles.stepper, props.class]}>
       <Input
         id={props.id}
-        type="number"
+        inputmode={
+          takesMinus() ? "text" : takesFractions() ? "decimal" : "numeric"
+        }
         class={styles.stepInput}
-        min={props.min}
-        max={props.max}
-        step={props.step}
         value={shown()}
         disabled={props.disabled}
+        onBeforeInput={(e) => {
+          if (e.data === null) return;
+          const { value, selectionStart, selectionEnd } = e.currentTarget;
+          const before = value.slice(0, selectionStart ?? 0);
+          const after = value.slice(selectionEnd ?? 0);
+          if (!canBeEntered(before + e.data + after)) e.preventDefault();
+        }}
         onInput={(e) => {
           const raw = e.currentTarget.value;
+          if (!edited) valueBeforeEdit = props.value;
           draft = raw;
-          const parsed = Number(raw);
+          edited = true;
+          const typed = readNumber(raw);
           // inside the limits: follow as it is typed. Outside or incomplete:
           // keep the draft (the store keeps the old value) until commit.
-          if (raw.trim() === "" || !Number.isFinite(parsed)) return;
-          if (parsed !== clamp(parsed)) return;
-          props.onInput(parsed);
+          if (typed === clamp(typed)) props.onInput(typed);
         }}
         onBlur={(e) => commit(e.currentTarget.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.currentTarget.blur();
+          }
+          if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            e.preventDefault();
+            commit(e.currentTarget.value);
+            step(e.key === "ArrowUp" ? 1 : -1);
           }
         }}
       />
@@ -203,19 +244,23 @@ export const NumberRow: Component<NumberRowProps> = (props) => {
         min={props.min}
         max={props.max}
         step={props.step}
+        fractions={props.fractions}
         onInput={props.onInput}
       />
+      <FieldFindings option={props.option} />
     </div>
   );
 };
 
 export interface SliderRowProps {
   label: string;
+  option?: string;
   value: number | undefined;
   onInput: (value: number) => void;
   min?: number;
   max?: number;
   step?: number;
+  fractions?: boolean;
 }
 
 /** Label + slider + numeric entry with steppers, all three on one value.
@@ -226,6 +271,7 @@ export interface SliderRowProps {
 export const SliderRow: Component<SliderRowProps> = (props) => {
   const id = createUniqueId();
   const value = () => props.value ?? props.min ?? 0;
+  let beforeTouch = 0;
   return (
     <div class={styles.row}>
       <Label
@@ -251,6 +297,9 @@ export const SliderRow: Component<SliderRowProps> = (props) => {
               props.step === undefined ? next : roundToStep(next, props.step),
             )
           }
+          onPointerDown={() => (beforeTouch = value())}
+          // the thumb jumps to the finger before the browser sees a scroll
+          onPointerCancel={() => props.onInput(beforeTouch)}
         />
         <NumberField
           class={styles.sliderValue}
@@ -259,9 +308,11 @@ export const SliderRow: Component<SliderRowProps> = (props) => {
           min={props.min}
           max={props.max}
           step={props.step}
-          onInput={props.onInput}
+          fractions={props.fractions}
+          onInput={(next) => props.onInput(next ?? value())}
         />
       </div>
+      <FieldFindings option={props.option} />
     </div>
   );
 };
@@ -330,6 +381,7 @@ export interface CheckRowProps {
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  disabled?: boolean;
 }
 
 export const CheckRow: Component<CheckRowProps> = (props) => {
@@ -340,18 +392,24 @@ export const CheckRow: Component<CheckRowProps> = (props) => {
         for={id}
         onClick={(e) => {
           e.preventDefault();
-          props.onChange(!props.checked);
+          if (!props.disabled) props.onChange(!props.checked);
         }}
       >
         {props.label}
       </Label>
-      <UiSwitch id={id} checked={props.checked} onChange={props.onChange} />
+      <UiSwitch
+        id={id}
+        checked={props.checked}
+        disabled={props.disabled}
+        onChange={props.onChange}
+      />
     </div>
   );
 };
 
 export interface PathRowProps {
   label: string;
+  option?: string;
   placeholder?: string;
   value: string;
   onInput: (value: string) => void;
@@ -363,7 +421,10 @@ export interface PathRowProps {
   source?: "dirs" | "weights" | "mdb";
 }
 
-const WEIGHT_EXTS = ["pth", "pt", "safetensors", "safetensor"];
+const WEIGHT_EXTS = ["pth", "pt", "ckpt", "safetensors"];
+
+/** Sooner, the line about waiting would flash under quick answers. */
+const SLOW_ANSWER_MS = 750;
 
 /** Directory part of a path, through the last slash (`/content/raw` →
  * `/content/`, a bare `raws` → ``). Focusing a field lists this whole
@@ -379,9 +440,13 @@ export const PathRow: Component<PathRowProps> = (props) => {
   const id = createUniqueId();
   const listId = createUniqueId();
   let entries = signal<string[]>([]);
+  let allNames: string[] = [];
+  let lastSource: PathRowProps["source"];
   let dirs = signal<ReadonlySet<string>>(new Set());
   let open = signal(false);
   let active = signal(0);
+  /** Why there is nothing to complete with, while the field is in use. */
+  let problem = signal<"waiting" | LocalText | undefined>(undefined);
   let lastDir = "";
   let mdbHits: MdbModel[] = [];
   let timer: number | undefined;
@@ -389,35 +454,92 @@ export const PathRow: Component<PathRowProps> = (props) => {
   // across the debounce boundary, mdb + ls interleaved) must never overwrite
   // the results of a newer query
   let seq = 0;
+  let dismissed = false;
   // element refs are read from event handlers and async continuations only
   let inputEl: HTMLInputElement | undefined;
   let listEl: HTMLUListElement | undefined;
 
   onCleanup(() => clearTimeout(timer));
 
+  // At the edge of the panel, what opens under the field would be out of sight.
+  // The field comes last: a low window has no room for both.
+  effect(() => {
+    if (open ? entries.length === 0 : problem === undefined) return;
+    queueMicrotask(() => {
+      const opened = inputEl?.parentElement?.lastElementChild;
+      opened?.scrollIntoView({ block: "nearest" });
+      inputEl?.scrollIntoView({ block: "nearest" });
+    });
+  });
+
+  /** The list did not come: say why in place of the menu. The rows of an earlier
+   * answer go too — the arrows would pick from a folder that is not on screen. */
+  const explain = (why: "waiting" | LocalText) => {
+    clearTimeout(timer);
+    entries = [];
+    allNames = [];
+    open = false;
+    if (document.activeElement === inputEl) problem = why;
+  };
+
+  const dismiss = () => {
+    clearTimeout(timer);
+    seq++;
+    dismissed = true;
+    open = false;
+  };
+
+  /** The list is of another folder: picking from it would give `raws/raws/`. */
+  const staleList = () =>
+    dirOf(props.value) !== lastDir || props.source !== lastSource;
+
+  const show = (rows: string[]) => {
+    active = active > 0 ? Math.max(0, rows.indexOf(entries[active])) : 0;
+    entries = rows;
+  };
+
+  const narrow = (value: string) => {
+    const typed = value.slice(dirOf(value).length);
+    const fit = staleList()
+      ? []
+      : allNames.filter((n) => n.startsWith(typed)).slice(0, 8);
+    if (fit.length > 0) show(fit);
+    else active = -1;
+  };
+
   const lookup = (value: string) => {
     clearTimeout(timer);
+    if (problem === "waiting") problem = undefined;
     const mine = ++seq;
+    dismissed = false;
     // capture the props the async continuation needs before it runs
     const source = props.source;
     const query = () => {
       const stale = () => mine !== seq;
+      timer = window.setTimeout(() => {
+        if (!open || staleList()) explain("waiting");
+      }, SLOW_ANSWER_MS);
       if (source === "mdb") {
         modelNames()
           .then((all) => {
             if (stale()) return;
+            clearTimeout(timer);
             // the whole database is already in memory — show every match
             const q = (value.split("/").pop() ?? "").toLowerCase();
             const hits = all.filter((m) => m.name.toLowerCase().includes(q));
             mdbHits = hits;
+            problem = undefined;
             entries = hits.map((m) => m.name);
+            allNames = [];
+            lastSource = source;
+            lastDir = dirOf(value);
             dirs = new Set<string>();
             active = 0;
             open = hits.length > 0;
             if (listEl !== undefined) listEl.scrollTop = 0;
           })
-          .catch(() => {
-            if (!stale()) open = false;
+          .catch((error: unknown) => {
+            if (!stale()) explain(errorText(error));
           });
         return;
       }
@@ -434,19 +556,22 @@ export const PathRow: Component<PathRowProps> = (props) => {
         )
         .then((r) => {
           if (stale()) return;
+          clearTimeout(timer);
           const listed = new Set(r.dirs);
           // server returns raw readdir order — sort for a stable list
           let names = r.entries.slice().sort();
           if (source === "dirs") names = names.filter((n) => listed.has(n));
+          allNames = names;
           names = names.slice(0, 8);
-          entries = names;
+          problem = undefined;
           dirs = listed;
           // fresh directory starts at the top; a re-listing of the same dir
           // (e.g. after arrow-reopen) keeps the highlighted row
           const dir = dirOf(value);
-          if (dir !== lastDir || names.length === 0) active = 0;
-          else if (active >= names.length) active = names.length - 1;
+          if (dir !== lastDir) active = 0;
+          show(names);
           lastDir = dir;
+          lastSource = source;
           open = names.length > 0;
           // rows were replaced: keep the highlighted row inside the viewport
           const ul = listEl;
@@ -460,8 +585,8 @@ export const PathRow: Component<PathRowProps> = (props) => {
             }
           }
         })
-        .catch(() => {
-          if (!stale()) open = false;
+        .catch((error: unknown) => {
+          if (!stale()) explain(errorText(error));
         });
     };
     // A warm model index answers from memory, so the debounce (which exists
@@ -474,6 +599,7 @@ export const PathRow: Component<PathRowProps> = (props) => {
   };
 
   const complete = (name: string) => {
+    if (staleList()) return;
     const head = dirOf(props.value);
     const isDir = dirs.has(name);
     const next = head + name + (isDir ? "/" : "");
@@ -487,7 +613,7 @@ export const PathRow: Component<PathRowProps> = (props) => {
         const hit = mdbHits.find((m) => m.name === name);
         props.onPick?.(next, { url: hit?.url });
       }
-      open = false;
+      dismiss();
     }
   };
 
@@ -530,29 +656,32 @@ export const PathRow: Component<PathRowProps> = (props) => {
           attr:role="combobox"
           aria-expanded={open ? "true" : "false"}
           aria-controls={listId}
-          aria-activedescendant={open ? `${listId}-${active}` : undefined}
+          aria-activedescendant={
+            open && active >= 0 ? `${listId}-${active}` : undefined
+          }
           autocomplete="off"
           placeholder={props.placeholder}
           value={props.value}
           onInput={(e) => {
             props.onInput(e.currentTarget.value);
+            narrow(e.currentTarget.value);
             lookup(e.currentTarget.value);
           }}
           // entering the field lists the whole directory; the last-segment
           // prefix filters only once the user starts editing
           onFocus={() => lookup(dirOf(props.value))}
           onBlur={() => {
-            open = false;
+            dismiss();
+            problem = undefined;
             if (props.source !== "mdb") return;
             const typed = props.value;
             const { onInput, onPick } = props;
-            // leaving the field with a not-exact model name snaps it to the
-            // closest mdb entry — an invalid model must never survive
-            void resolveModelName(typed)
+            void findModel(typed)
               .then((hit) => {
                 if (hit === undefined) return;
                 // refocused meanwhile: the user is typing again, don't fight it
                 if (document.activeElement === inputEl) return;
+                if (props.value !== typed || props.source !== "mdb") return;
                 if (hit.name !== typed) onInput(hit.name);
                 onPick?.(hit.name, { url: hit.url });
               })
@@ -562,10 +691,16 @@ export const PathRow: Component<PathRowProps> = (props) => {
               .catch(() => undefined);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Escape") open = false;
-            // no candidates yet: arrows keep their normal caret semantics
-            if (entries.length === 0) return;
+            if (e.key === "Escape") {
+              dismiss();
+              problem = undefined;
+            }
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              // no candidates yet: arrows keep their normal caret semantics
+              if (!open && (entries.length === 0 || staleList())) {
+                if (dismissed) lookup(props.value);
+                return;
+              }
               // preventDefault stops the caret jump; reopen the menu if it
               // was closed (Esc / fresh focus) and refresh a stale listing
               e.preventDefault();
@@ -581,6 +716,7 @@ export const PathRow: Component<PathRowProps> = (props) => {
             }
           }}
         />
+        <FieldFindings option={props.option} />
         <Show when={open}>
           <div class={styles.pathMenu}>
             <ul
@@ -607,6 +743,21 @@ export const PathRow: Component<PathRowProps> = (props) => {
               </For>
             </ul>
           </div>
+        </Show>
+        <Show when={problem}>
+          {(reason) => (
+            <div class={[styles.pathMenu, styles.pathProblem]}>
+              <p attr:role="status">
+                {reason === "waiting"
+                  ? t(
+                      props.source === "mdb"
+                        ? "ui.waitingModels"
+                        : "ui.waitingFolder",
+                    )
+                  : t("ui.noSuggestions", { reason: localText(reason) })}
+              </p>
+            </div>
+          )}
         </Show>
       </div>
     </div>

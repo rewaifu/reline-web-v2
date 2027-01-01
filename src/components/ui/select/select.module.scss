@@ -73,6 +73,8 @@
   left: 0;
   top: 0;
   min-width: 180px;
+  max-width: calc(100vw - 16px);
+  overflow-wrap: anywhere;
   max-height: min(320px, var(--menu-available-height, 320px));
   padding: var(--space-1);
   // Chromium paints classic custom scrollbars square, so the surface keeps
@@ -103,7 +105,7 @@
   }
 
   &[data-selected] {
-    color: var(--color-primary);
+    box-shadow: inset 3px 0 0 var(--color-primary);
   }
 }
 

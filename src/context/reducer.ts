@@ -87,9 +87,8 @@ const processAction = (nodes: StackNode[], action: NodesAction): void => {
       // and a node whose shape nothing checked throws later, during render.
       const node = sanitizeNode(payload);
       if (node === undefined) break;
-      // a keyed index write: only the new slot notifies, the rest of the
-      // stack is untouched
-      nodes[nodes.length] = node;
+      const index = "index" in action ? action.index : undefined;
+      nodes.splice(index ?? nodes.length, 0, node);
       break;
     }
 

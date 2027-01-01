@@ -1,5 +1,7 @@
-import { STORAGE_KEY } from "~/constants";
+import { CopyReport } from "~/components/copy-report/copy-report";
+import { CHANGED_AT_KEY, STORAGE_KEY } from "~/constants";
 import type { Component } from "~/types/component";
+import { crashReport, errorDetail } from "~/lib/error-report";
 import { t } from "~/lib/i18n";
 import { storage } from "~/lib/storage";
 import styles from "./crash.module.scss";
@@ -16,10 +18,20 @@ export interface CrashProps {
   error: () => unknown;
 }
 
-const describe = (error: unknown): string => {
-  if (error instanceof Error) return error.stack ?? error.message;
-  return String(error);
-};
+export interface BrokenPartProps extends CrashProps {
+  /** What the user is left without, and what still works. */
+  text: string;
+}
+
+/** Stands where a part of the page threw — a tab, a node's form — while the
+ * rest of the page goes on. An empty place would say nothing to the user and
+ * give nothing to the developer. */
+export const BrokenPart: Component<BrokenPartProps> = (props) => (
+  <div class={styles.part} attr:role="alert">
+    <p class={styles.partText}>{props.text}</p>
+    <CopyReport report={() => crashReport(props.error())} />
+  </div>
+);
 
 /** Drop the saved tree: a crashed workspace is most often crashed *by* the
  * config it loaded, and a plain reload would only crash again. Exported
@@ -27,6 +39,9 @@ const describe = (error: unknown): string => {
 export const clearStoredNodes = (): void => {
   // storage unavailable (private mode): the reload still gets a fresh tree
   storage.remove(STORAGE_KEY);
+  // or the same tree would come back from the runner's disk
+  const changedAt = Number(storage.get(CHANGED_AT_KEY)) || 0;
+  storage.set(CHANGED_AT_KEY, String(Math.max(Date.now(), changedAt + 1)));
 };
 
 export const Crash: Component<CrashProps> = (props) => {
@@ -40,7 +55,7 @@ export const Crash: Component<CrashProps> = (props) => {
     <div class={styles.crash} attr:role="alert">
       <p class={styles.title}>{t("chrome.crash.title")}</p>
       <p class={styles.hint}>{t("chrome.crash.hint")}</p>
-      <pre class={styles.detail}>{describe(props.error())}</pre>
+      <pre class={styles.detail}>{errorDetail(props.error())}</pre>
       <div class={styles.actions}>
         <button
           type="button"
@@ -53,6 +68,7 @@ export const Crash: Component<CrashProps> = (props) => {
           {t("chrome.crash.resetNodes")}
         </button>
       </div>
+      <CopyReport report={() => crashReport(props.error())} />
     </div>
   );
 };

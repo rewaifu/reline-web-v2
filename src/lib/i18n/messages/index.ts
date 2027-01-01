@@ -1,6 +1,7 @@
 import * as chrome from "./chrome";
 import * as common from "./common";
 import * as diagnostics from "./diagnostics";
+import * as failure from "./failure";
 import * as forms from "./forms";
 import * as nodes from "./nodes";
 import * as panel from "./panel";
@@ -13,6 +14,7 @@ import * as run from "./run";
 export const ru = {
   ...common.ru,
   ...diagnostics.ru,
+  ...failure.ru,
   ...nodes.ru,
   ...forms.ru,
   ...chrome.ru,
@@ -26,6 +28,7 @@ export type Messages = typeof ru;
 export const en: Messages = {
   ...common.en,
   ...diagnostics.en,
+  ...failure.en,
   ...nodes.en,
   ...forms.en,
   ...chrome.en,

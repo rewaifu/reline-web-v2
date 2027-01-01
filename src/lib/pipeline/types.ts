@@ -1,4 +1,5 @@
 import type { LocalText } from "~/lib/i18n";
+import type { NodeOptions } from "~/types/node";
 
 /** One finding about the pipeline the user is building. Errors stop a run;
  * warnings are shown and let it go on. */
@@ -13,4 +14,6 @@ export interface Diagnostic {
   uid?: string;
   /** The option it is about (`exact_tiler_size`, `postprocess.psd.fit`). */
   path?: string;
+  /** A button next to the message that changes the options of the node. */
+  fix?: { label: LocalText; options: NodeOptions };
 }

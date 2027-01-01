@@ -13,10 +13,8 @@
 
 // Scroll lives here, not on `.panel`, so the add-node popover is never clipped.
 .items {
-  @include scroll-y;
+  @include column-scroll;
 
-  display: flex;
-  flex-direction: column;
   flex: 1;
   gap: 6px;
 }
@@ -32,9 +30,6 @@
   background: var(--color-surface-strong);
   cursor: grab;
   user-select: none;
-  // the row owns the drag gesture, so the browser must not claim pans on it.
-  // The column keeps its wheel/scrollbar scrolling; the rows are the surface.
-  touch-action: none;
   transition:
     transform var(--transition-fast),
     opacity var(--transition-fast),
@@ -64,6 +59,10 @@
 
 .name {
   display: flex;
+  // a type that has no room beside the name wraps out of sight
+  flex-wrap: wrap;
+  height: 1lh;
+  overflow: hidden;
   align-items: baseline;
   flex: 1;
   min-width: 0;
@@ -92,6 +91,11 @@
   padding: 0 2px;
   font-size: 1rem;
   line-height: 1;
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
 }
 
 @media (pointer: coarse) {

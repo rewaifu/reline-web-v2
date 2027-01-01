@@ -15,6 +15,7 @@ export const FolderReaderForm: Component<FormProps> = (props) => {
     <div class={styles.form}>
       <PathRow
         label={t("form.folder_reader.path")}
+        option="path"
         placeholder="raws"
         value={options().path}
         onInput={(path) => form.set({ path })}
@@ -28,7 +29,8 @@ export const FolderReaderForm: Component<FormProps> = (props) => {
       />
       <CheckRow
         label={t("form.folder_reader.recursive")}
-        checked={options().recursive}
+        checked={options().recursive || options().unarchive}
+        disabled={options().unarchive}
         onChange={(recursive) => form.set({ recursive })}
       />
       <CheckRow

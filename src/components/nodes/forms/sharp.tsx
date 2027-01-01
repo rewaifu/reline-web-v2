@@ -24,6 +24,7 @@ export const SharpForm: Component<FormProps> = (props) => {
         />
         <SliderRow
           label={t("form.sharp.highInput")}
+          option="high_input"
           value={options().high_input}
           min={0}
           max={255}

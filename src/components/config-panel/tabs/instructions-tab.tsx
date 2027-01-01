@@ -1,12 +1,4 @@
-import {
-  computed,
-  effect,
-  Show,
-  signal,
-  store,
-  untrack,
-  useContext,
-} from "reze-js";
+import { computed, effect, Show, signal, untrack, useContext } from "reze-js";
 import { NodesContext } from "~/context/contexts";
 import type { Component } from "~/types/component";
 import { NodeType } from "~/types/enums";
@@ -20,36 +12,24 @@ import styles from "../config-panel.module.scss";
 
 /** Per-node instructions, authored as Markdown in src/instructions/<locale>/
  * and compiled to HTML at build time (`?html`, see vite.config.ts): the
- * parser stays out of the main bundle, and each guide is its own chunk,
- * fetched the first time it is shown. Keyed "locale/type", so the rendered
- * document follows the switcher. */
-export const INSTRUCTION_LOADERS: Record<string, () => Promise<string>> =
-  Object.fromEntries(
-    Object.entries(
-      import.meta.glob("../../../instructions/*/*.md", {
-        query: "?html",
-        import: "default",
-      }),
-    ).map(([path, load]) => [
-      path
-        .match(/instructions\/([^/]+)\/([^/]+)\.md$/)!
-        .slice(1)
-        .join("/"),
-      load as () => Promise<string>,
-    ]),
-  );
-
-/** Guides fetched so far, by key. */
-const guides = store<Record<string, string>>({});
-const requested = new Set<string>();
-const requestGuide = (key: string): void => {
-  const load = INSTRUCTION_LOADERS[key];
-  if (load === undefined || requested.has(key)) return;
-  requested.add(key);
-  void load().then((html) => {
-    guides[key] = html;
-  });
-};
+ * parser stays out of the main bundle, the guides are in it, so none can fail
+ * to load later. Keyed "locale/type", so the rendered document follows the
+ * switcher. */
+export const INSTRUCTIONS: Record<string, string> = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<string>("../../../instructions/*/*.md", {
+      query: "?html",
+      import: "default",
+      eager: true,
+    }),
+  ).map(([path, html]) => [
+    path
+      .match(/instructions\/([^/]+)\/([^/]+)\.md$/)!
+      .slice(1)
+      .join("/"),
+    html,
+  ]),
+);
 
 /** The Markdown parser, fetched the first time a plugin's own guide needs it. */
 let markdown = signal<((source: string) => string) | undefined>(undefined);
@@ -72,7 +52,7 @@ const NoiseBetaChart: Component<{ node: () => StackNode | undefined }> = (
 
 /** The guide of a node type in one language; a definition's own guide (a
  * plugin's, Markdown) wins over the bundled file (compiled HTML). Empty until
- * the guide (or, for a plugin's, the parser) is loaded. */
+ * the parser is loaded for a plugin's. */
 const renderGuide = (
   def: ReturnType<typeof nodeRegistry.get>,
   lang: Locale,
@@ -80,7 +60,7 @@ const renderGuide = (
 ): string => {
   if (!def) return "";
   const own = def.doc?.[lang];
-  if (own === undefined) return guides[`${lang}/${def.type}`] ?? "";
+  if (own === undefined) return INSTRUCTIONS[`${lang}/${def.type}`] ?? "";
   return parse === undefined ? "" : parse(own);
 };
 
@@ -93,16 +73,16 @@ export const InstructionsTab: Component<InstructionsTabProps> = (props) => {
   const node = computed(nodes.find((n) => n.uid === props.selectedUid()));
   const def = computed(node ? nodeRegistry.get(node.type) : undefined);
   const docHtml = computed(renderGuide(def, locale(), markdown));
+  let root: HTMLElement | undefined;
   effect(() => {
-    if (def === undefined) return;
-    const lang = locale();
-    if (def.doc?.[lang] === undefined)
-      untrack(() => requestGuide(`${lang}/${def.type}`));
-    else if (markdown === undefined) untrack(loadMarkdown);
+    // the guide of another type is read from its start
+    if (root !== undefined) root.scrollTop = 0;
+    if (def?.doc?.[locale()] !== undefined && markdown === undefined)
+      untrack(loadMarkdown);
   });
 
   return (
-    <div class={styles.instructions}>
+    <div class={styles.instructions} ref={(el) => (root = el)}>
       <Show when={node}>
         {(n) => (
           <div class={styles.instructionsHeader}>

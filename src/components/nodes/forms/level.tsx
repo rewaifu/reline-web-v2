@@ -22,6 +22,7 @@ export const LevelForm: Component<FormProps> = (props) => {
         />
         <SliderRow
           label={t("form.level.highInput")}
+          option="high_input"
           value={options().high_input}
           min={0}
           max={255}
@@ -38,6 +39,7 @@ export const LevelForm: Component<FormProps> = (props) => {
         />
         <SliderRow
           label={t("form.level.highOutput")}
+          option="high_output"
           value={options().high_output}
           min={0}
           max={255}
@@ -47,7 +49,7 @@ export const LevelForm: Component<FormProps> = (props) => {
       <SliderRow
         label={t("form.level.gamma")}
         value={options().gamma}
-        min={0}
+        min={0.1}
         max={10}
         step={0.1}
         onInput={(gamma) => form.set({ gamma })}

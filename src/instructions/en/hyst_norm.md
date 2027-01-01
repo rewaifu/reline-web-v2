@@ -3,7 +3,8 @@
 Fixes the levels of a monochrome (neutral) image: builds per-channel RGB
 histograms, finds their dominant peaks and — when all three channels read as
 neutral — stretches every channel from its own black/white point and writes
-the Rec.601 luma back as neutral grey. Colour images pass through untouched.
+the Rec.601 luma back as neutral grey. A colour page can turn grey as well,
+especially one with few colours, such as black text on yellow paper.
 
 Runs through `pepe_hyst.monochrome`: histogram smoothing, peak search,
 neutrality check, luma stretch.
@@ -27,6 +28,8 @@ neutrality check, luma stretch.
 
 ## Notes
 
+- A blank page and a page with only a couple of lines of text turn black. Process
+  them without this node.
 - A channel set counts as monochrome only when peaks are few (under three per
   channel) and both the low and the high peak triplets are neutral — otherwise
   the image is left alone.

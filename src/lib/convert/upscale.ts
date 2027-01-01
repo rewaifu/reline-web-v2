@@ -1,8 +1,9 @@
 import * as v from "valibot";
 import type { FromPure, ToPure } from "~/lib/nodes/types";
+import type { StackNode } from "~/types/node";
 import { UpscaleOptionsSchema } from "~/types/options";
 import { stripModelPath } from "~/lib/convert/model-name";
-import { PureNodeType } from "~/types/enums";
+import { NodeType, PureNodeType } from "~/types/enums";
 
 // `is_own_model: false` is a UI flag: the model was picked from the mdb
 // database, so the upscale spawns a Download preprocessor carrying the
@@ -45,8 +46,11 @@ export const convertUpscaleToStack: FromPure = (node, ctx) => {
   const name = stripped ?? options.model;
   const downloaded = ctx.downloadedModels.get(name);
   // a legacy mounted path is never an own model when the database knows the
-  // name — its link is what the Download preprocessor needs
-  const url = downloaded ?? (stripped === null ? undefined : ctx.urlOf(name));
+  // name — its link is what the Download preprocessor needs; in a current
+  // config such a path is an own model, whether the list is loaded or not
+  const url =
+    downloaded ??
+    (stripped === null || !ctx.legacy ? undefined : ctx.urlOf(name));
   const isOwn = !ctx.downloadedModels.has(name) && url === undefined;
   if (stripped !== null && !isOwn) {
     // the mounted path was replaced by the bare mdb name
@@ -60,4 +64,19 @@ export const convertUpscaleToStack: FromPure = (node, ctx) => {
     is_own_model: false,
     ...(url === undefined ? {} : { model_url: url }),
   };
+};
+
+export const unlinkedModels = (nodes: readonly StackNode[]) => {
+  const downloaded = new Set<string>();
+  const mounted = new Set<string>();
+  for (const { type, options } of nodes) {
+    if (type !== NodeType.UPSCALE || typeof options.model !== "string")
+      continue;
+    const { model, model_url, is_own_model } = options;
+    const path = stripModelPath(model);
+    if (is_own_model === true) {
+      if (path !== null) mounted.add(path);
+    } else if (model !== "" && model_url === undefined) downloaded.add(model);
+  }
+  return { downloaded: [...downloaded], mounted: [...mounted] };
 };

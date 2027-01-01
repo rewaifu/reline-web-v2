@@ -1,37 +1,49 @@
 ## What it does
 
-Writes the processed images into a folder. Always the last node of a pipeline,
-otherwise the config is not valid.
+Writes the processed images into a folder.
 
 ## Parameters
 
 - **Path to folder** (text field) — destination folder; created on write if it is
-  not there yet.
+  not there yet. It cannot be the folder that the pages are read from.
+  - Starts with `/` — an absolute path, used as it is:
+    `/content/drive/MyDrive/raws/output`.
+  - Starts without `/` — a relative path, counted from the root folder of the runner.
+    If that is `/content/drive/MyDrive`, `raws/output` is the same folder as
+    `/content/drive/MyDrive/raws/output`.
 - **Format** (select) — how to save:
   - `png` — lossless (default).
   - `jpeg` — smaller files, with losses.
 - **PSD** (switch) — after writing, compose a layered PSD per image into the
   `psd` subfolder: the processed file is the canvas (never scaled or clipped),
   the source file goes on top, fitted per the fit method. Off — no postprocess.
-- **Delete originals after PSD** (switch, shown while PSD is on) — the flat
-  files a PSD was composed from are removed. Only `.psd` files stay behind.
+- **Delete processed files after PSD** (switch, shown while PSD is on) — files that
+  got a PSD are deleted from the output folder. The source files stay.
 - **Clean folder before run** (switch) — the output folder is emptied entirely
   before the run starts (a `cleandir` preprocessor), so stale files cannot mix
-  with the new ones.
-- **Fit method** (select) — how the source layer lands on the processed
-  canvas (the canvas is always the processed file's size):
-  - `original` — as is, no scaling.
+  with the new ones. With the switch off, files that are already in the folder stay,
+  and the result goes next to it: to `output_1`, then to `output_2` and so on. A
+  warning in the run journal names the folder.
+- **Fit method** (select next to the PSD switch) — how the source layer lands on the
+  processed canvas (the canvas is always the processed file's size):
+  - `original` — no scaling, centred; what does not fit is cropped.
   - `fit` — fit inside entirely, aspect kept.
   - `cover` — fill the canvas, aspect kept, excess cropped.
   - `stretch` — stretch exactly into the canvas, aspect ignored.
-- **Backgrounds folder** (path field) — where to take backgrounds from: same
-  rules as reading (absolute or relative path, completion).
+- **Source folder** (path field) — where to take the source files from: `png`, `jpg`,
+  `webp`, `bmp` and `tiff` will do. The path is written the same way as for reading.
 
 ## Notes
 
-- File names are kept as they were; an existing file is overwritten.
+- The run does not start without this node. Nodes below it do not run until there is a
+  new reader, and two writers in a row are an error: each one needs its own reader.
+- File names are kept as they were. Pages with one name get a double extension:
+  in the `png` format `01.jpg` and `01.png` are saved as `01.jpg.png` and
+  `01.png.png`.
 - Nested folders repeat the input structure.
 - PSD writes `.psd` into the `psd` subfolder next to the output and pairs
-  processed files with backgrounds by file name: matching names first, then
+  processed files with source files by file name: matching names first, then
   leftovers from both sides in name order (`img2` before `img10`) — until one
-  side runs out. No pair — the file is skipped, the run continues.
+  side runs out. Pages with one name need only one source file for all of them. Pages
+  in the subfolder `ch1` need their source files in a subfolder of the same name. A
+  page that is left without a source file gets no PSD, and the run journal says so.

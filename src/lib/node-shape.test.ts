@@ -202,6 +202,38 @@ describe("sanitizeNode resize modes", () => {
     expect(width?.options).toMatchObject({ width: 2000 });
     expect(width?.options).not.toHaveProperty("height");
   });
+
+  it.each([
+    // stored by the form while it wrote percents
+    [50, 0.5],
+    [100, 1],
+    // a share, typed into a config by hand or stored since
+    [0.5, 0.5],
+    [2, 2],
+  ])("reads a stored percent of %d as the share %d", (percent, share) => {
+    const node = sanitizeNode({
+      type: "resize",
+      options: { resize_type: "percent", percent },
+    });
+    expect(node?.options).toMatchObject({ percent: share });
+  });
+});
+
+describe("sanitizeNode upscale link", () => {
+  const linkOf = (options: Record<string, unknown>) =>
+    sanitizeNode({ type: "upscale", options })?.options.model_url;
+  const { model, model_url } = defaultOptions("upscale")!;
+
+  it("does not lend the default model's link to another model", () => {
+    expect(linkOf({ model: "other", is_own_model: false })).toBeUndefined();
+  });
+
+  it("keeps a link of the node's own, and the default model's", () => {
+    expect(linkOf({ model: "other", model_url: "https://x/other" })).toBe(
+      "https://x/other",
+    );
+    expect(linkOf({ model })).toBe(model_url);
+  });
 });
 
 describe("sanitizeNodes", () => {

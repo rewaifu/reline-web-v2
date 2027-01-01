@@ -23,3 +23,5 @@ Thumbs.db
 package-lock.json
 bun.lock
 bun.lockb
+
+.claude

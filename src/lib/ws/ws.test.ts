@@ -151,6 +151,36 @@ describe("connection", () => {
     expect(closes).toEqual([]);
   });
 
+  /** A hidden tab, a sleeping computer: the clock runs on, the timers do not. */
+  const sleep = (ms: number) => {
+    vi.setSystemTime(Date.now() + ms);
+    vi.advanceTimersByTime(ECHO_INTERVAL_MS);
+  };
+
+  it("keeps the link of a tab that slept", () => {
+    const { socket, seen, closes } = dial();
+    socket.open();
+    for (let i = 0; i < 3; i += 1) {
+      sleep(60_000);
+      socket.server({ m: "echo" });
+    }
+    sleep(60_000);
+    // sent during the sleep, it is read after the late timer
+    socket.server({ m: "done" });
+    expect(closes).toEqual([]);
+    expect(seen).toEqual([{ m: "done" }]);
+  });
+
+  it("finds a link that died in the sleep within ten seconds", () => {
+    const { socket, closes } = dial();
+    socket.open();
+    sleep(2 * 3_600_000);
+    vi.advanceTimersByTime(9000);
+    expect(closes).toEqual([]);
+    vi.advanceTimersByTime(1000);
+    expect(closes).toEqual(["silent"]);
+  });
+
   it("gives up on a handshake that never finishes", () => {
     const { conn, closes, socket } = dial();
     vi.advanceTimersByTime(HANDSHAKE_TIMEOUT_MS - 1);
@@ -331,6 +361,21 @@ describe("hub", () => {
     expect(error).toBeInstanceOf(WsRequestError);
     expect(error).toMatchObject({ kind: "remote", method: "config_delete" });
     expect((error as Error).message).toContain("No such file");
+  });
+
+  it("a refusal without words is named by its code", async () => {
+    const h = hub();
+    const caught = h
+      .request("config_write", { name: "x.json" })
+      .catch((e: unknown) => e);
+    const socket = last();
+    socket.open();
+    socket.server({
+      m: "error",
+      id: socket.sent[0].id,
+      d: { failure: { code: "quota" } },
+    });
+    expect(((await caught) as Error).message).toBe("quota");
   });
 
   it("an error frame with another id leaves the request alone", async () => {

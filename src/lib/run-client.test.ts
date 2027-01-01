@@ -1,9 +1,16 @@
 import { decode, encode } from "notepack.io";
 import { tick } from "@rezejs/testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, setLocale } from "~/lib/i18n";
-import { createRunClient, type RunClient } from "~/lib/run-client";
+import { render, setLocale, t } from "~/lib/i18n";
+import {
+  createRunClient,
+  type RunClient,
+  type RunOutcome,
+} from "~/lib/run-client";
 import type { LinkProbe, LinkReport, LinkState } from "~/lib/link-probe";
+import { linkReport, setLinkReport } from "~/lib/link-status";
+import { setEndpoint } from "~/lib/ws";
+import { PROTOCOL_VERSION } from "~/lib/ws/protocol";
 import type { PureConfig } from "~/types/node";
 
 /** Frames travel as JSON here.
@@ -38,6 +45,9 @@ class FakeSocket {
   static readonly CLOSED = 3;
   /** Every socket ever dialled, oldest first — the reconnect count. */
   static readonly all: FakeSocket[] = [];
+  /** Answer `version` by itself, like a runner of today, and leave it out of
+   * `sent`. */
+  static upToDate = true;
 
   readyState = FakeSocket.CONNECTING;
   binaryType = "";
@@ -52,7 +62,10 @@ class FakeSocket {
   }
 
   send(payload: Uint8Array): void {
-    this.sent.push(decode(payload) as Frame);
+    const frame = decode(payload) as Frame;
+    if (frame.m === "version" && FakeSocket.upToDate)
+      this.server({ m: "version", d: { protocol: PROTOCOL_VERSION } });
+    else this.sent.push(frame);
   }
 
   close(): void {
@@ -90,6 +103,7 @@ class FakeSocket {
 
   static reset(): void {
     FakeSocket.all.length = 0;
+    FakeSocket.upToDate = true;
   }
 }
 
@@ -107,6 +121,10 @@ const PIPELINE = { nodes: [], preprocess: [] } as unknown as PureConfig;
 /** What the journal reads right now, rendered in the current language. */
 const journal = (client: RunClient): string[] =>
   client.messages().map((message) => render(message.text));
+
+/** What the panel advises about the troubles of the run. */
+const hints = (client: RunClient): string[] =>
+  client.troubles().map(({ hint }) => (hint === undefined ? "" : render(hint)));
 
 const last = (): FakeSocket => FakeSocket.all[FakeSocket.all.length - 1];
 
@@ -127,6 +145,8 @@ beforeEach(() => {
   // jsdom reports an English browser, so the Russian journal below names its
   // own language instead of inheriting one
   setLocale("ru");
+  // the run a test leaves going is not the next one's to resume
+  localStorage.clear();
   FakeSocket.reset();
   verdict = "offline";
   asked.length = 0;
@@ -147,7 +167,10 @@ describe("run lifecycle", () => {
     expect(client.phase()).toBe("running");
     expect(client.runId()).toBe(RUN_ID);
     expect(socket.methods()).toEqual(["start"]);
-    expect(socket.sent[0]?.d).toEqual({ pipeline: PIPELINE });
+    expect(socket.sent[0]?.d).toEqual({
+      pipeline: PIPELINE,
+      run_id: expect.stringMatching(/^[\w-]{12}$/),
+    });
 
     socket.server({
       m: "progress",
@@ -178,7 +201,7 @@ describe("run lifecycle", () => {
     tick();
     expect(client.phase()).toBe("idle");
     expect(client.runId()).toBeUndefined();
-    expect(journal(client)).toContain("Готово");
+    expect(journal(client)).toContain("Завершено");
   });
 });
 describe("reconnect", () => {
@@ -248,24 +271,131 @@ describe("reconnect", () => {
     expect(journal(client).at(-1)).toBe("Переподключение, попытка 1…");
   });
 
-  it("adopts the run_id from worker busy instead of arguing with the gate", () => {
-    const client = createRunClient(probe);
+  /** The link dropped after `start` went out and before `accepted`: what the
+   * first socket sent, and the second one with the repeat on its way. */
+  const repeatStart = (client: RunClient): [Frame, FakeSocket] => {
     client.start("ws://runner/run", PIPELINE);
     tick();
     const first = last();
     first.open();
+    first.drop();
     tick();
-    // the server never answered `accepted` but the run exists (our own drop
-    // raced the accept): `worker busy` names it
-    first.server({
+    vi.advanceTimersByTime(1000);
+    const second = last();
+    second.open();
+    tick();
+    return [first.sent[0], second];
+  };
+
+  it("repeats a lost start under the same number, so the run is not done twice", () => {
+    const client = createRunClient(probe);
+    const [asked, second] = repeatStart(client);
+    const runId = asked.d?.run_id;
+    expect(runId).toEqual(expect.any(String));
+    expect(second.sent).toMatchObject([{ m: "start", d: { run_id: runId } }]);
+
+    // the runner did it all while we were away
+    second.server({ m: "accepted", id: 1, d: { run_id: runId } });
+    second.server({ m: "done", id: 1, d: { ok: true, run_id: runId } });
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(journal(client).at(-1)).toBe("Завершено");
+    expect(client.record()?.runId).toBe(runId);
+
+    // the same config again is a run of its own
+    client.start("ws://runner/run", PIPELINE);
+    tick();
+    last().open();
+    tick();
+    expect(last().sent[0]?.d?.run_id).not.toBe(runId);
+  });
+
+  it("does not take over somebody else's run for its own", () => {
+    const client = createRunClient(probe);
+    const [, second] = repeatStart(client);
+    second.server({
       m: "error",
       id: 1,
-      d: { message: "worker busy", run_id: RUN_ID },
+      d: {
+        message: "worker busy",
+        failure: { code: "busy" },
+        run_id: "theirs",
+      },
     });
     tick();
-    expect(client.runId()).toBe(RUN_ID);
-    expect(first.methods()).toEqual(["start", "attach"]);
-    expect(first.sent[1]?.d).toEqual({ run_id: RUN_ID });
+    expect(client.phase()).toBe("idle");
+    expect(second.methods()).toEqual(["start"]);
+    expect(journal(client).at(-1)).toBe(t("failure.code.busy.title"));
+    expect(client.record()?.runId).toBeUndefined();
+  });
+
+  describe("resuming a run that got no answer", () => {
+    /** The link dropped before `accepted`, the user gave the run up, and then
+     * pressed “Resume”: the number its `start` had, and the new socket. */
+    const resume = (client: RunClient): [string, FakeSocket] => {
+      client.start("ws://runner/run", PIPELINE);
+      tick();
+      const first = last();
+      first.open();
+      first.drop();
+      tick();
+      client.stop();
+      expect(journal(client).at(-1)).toBe(t("run.stopNotSent"));
+      client.recover("ws://runner/run");
+      tick();
+      last().open();
+      tick();
+      return [first.sent[0].d?.run_id as string, last()];
+    };
+    const UNKNOWN = {
+      message: "unknown run_id",
+      failure: { code: "unknown_run" },
+    };
+
+    it("asks about that very run", () => {
+      const client = createRunClient(probe);
+      const [runId, socket] = resume(client);
+      expect(socket.sent).toMatchObject([{ m: "status" }]);
+      expect(socket.sent[0]?.d).toEqual({ run_id: runId });
+      socket.server({ m: "status", d: { run_id: runId, status: "running" } });
+      tick();
+      expect(client.phase()).toBe("running");
+      // it is the run we sent, and a report on it has its config
+      expect(client.record()).toEqual({
+        url: "ws://runner/run",
+        runId,
+        config: PIPELINE,
+      });
+    });
+
+    it("does not take what the runner is doing for a run it never had", () => {
+      const client = createRunClient(probe);
+      const [, socket] = resume(client);
+      socket.server({ m: "error", id: 1, d: { ...UNKNOWN, own: false } });
+      tick();
+      expect(client.phase()).toBe("idle");
+      expect(socket.methods()).toEqual(["status"]);
+      expect(journal(client).at(-1)).toBe(t("failure.code.unknown_run.title"));
+
+      // that is settled: the next question is what the runner is doing
+      client.recover("ws://runner/run");
+      tick();
+      last().open();
+      tick();
+      expect(last().sent[0]?.d).toEqual({});
+    });
+
+    it("has nothing to ask about when `start` never went out", () => {
+      const client = createRunClient(probe);
+      client.start("ws://slow/run", PIPELINE);
+      tick();
+      client.stop();
+      client.recover("ws://runner/run");
+      tick();
+      last().open();
+      tick();
+      expect(last().sent[0]?.d).toEqual({});
+    });
   });
 
   it("ends the watch when the run finished while we were away", () => {
@@ -285,7 +415,7 @@ describe("reconnect", () => {
     tick();
     expect(client.phase()).toBe("idle");
     expect(client.runId()).toBeUndefined();
-    expect(journal(client)).toContain("Готово");
+    expect(journal(client)).toContain("Завершено");
     expect(second.methods()).toEqual(["status"]);
   });
 
@@ -332,6 +462,24 @@ describe("reconnect", () => {
     expect(line).toContain("Не удалось подключиться");
     expect(line).toContain("ws://dead/run");
     expect(line).toContain("Раннер не на связи");
+    // and what to do about it, for the panel
+    expect(hints(client)).toEqual([t("link.hint.offline")]);
+  });
+
+  it("does not call the link fine when only the socket cannot be opened", async () => {
+    verdict = "online";
+    const client = createRunClient(probe);
+    client.start("wss://proxy.example/run", PIPELINE);
+    tick();
+    for (let i = 0; i < 12 && client.phase() !== "idle"; i += 1) {
+      last().drop();
+      tick();
+      await vi.advanceTimersByTimeAsync(10_000);
+    }
+    expect(journal(client).at(-1)).toBe(
+      t("run.noWebSocket", { url: "wss://proxy.example/run" }),
+    );
+    expect(hints(client)).toEqual([t("run.noWebSocketHint")]);
   });
 
   it("backs off 1 s, 2 s, 4 s, 8 s and then every 10 s", async () => {
@@ -374,7 +522,72 @@ describe("reconnect", () => {
     const line = journal(client).at(-1) ?? "";
     expect(line).toContain("Связь не восстановилась за 10 мин");
     expect(line).toContain("Раннер не на связи");
-    expect(line).toContain("нажмите «Продолжить»");
+    expect(hints(client)[0]).toContain("нажмите «Продолжить»");
+  });
+
+  it.each([
+    ["after a sleep", 2 * 60 * 60_000, false],
+    ["behind a tunnel that opens sockets for nobody", 0, true],
+  ])("keeps a followed run for ten minutes %s", async (_name, slept, opens) => {
+    const client = createRunClient(probe);
+    startRun(client).drop();
+    tick();
+    vi.setSystemTime(Date.now() + slept);
+    for (let i = 0; i < 72 && client.phase() !== "idle"; i += 1) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      if (opens) last().open();
+      last().drop();
+      tick();
+    }
+    expect(journal(client).at(-1)).toContain(
+      "Связь не восстановилась за 10 мин",
+    );
+  });
+
+  it("follows a run to a new address, and takes no other run there for it", () => {
+    const client = createRunClient(probe);
+    startRun(client).drop();
+    tick();
+    client.recover("ws://moved/run");
+    // the retry of the old address was due by now
+    vi.advanceTimersByTime(1000);
+    last().drop();
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.all).toHaveLength(3);
+    last().open();
+    last().server({ m: "error", d: { message: "unknown run_id" } });
+    tick();
+    expect(last().sent.map(({ m, d }) => [m, d])).toEqual([
+      ["status", { run_id: RUN_ID }],
+    ]);
+    expect(client.phase()).toBe("idle");
+  });
+
+  it("asks a new address about a start that the old one may have taken up", () => {
+    const client = createRunClient(probe);
+    client.start("ws://runner/run", PIPELINE);
+    const first = last();
+    first.open();
+    first.drop();
+    tick();
+    client.recover("ws://moved/run");
+    last().open();
+    expect(last().sent.map(({ m, d }) => [m, d])).toEqual([
+      ["status", { run_id: first.sent[0].d?.run_id }],
+    ]);
+  });
+
+  it("starts at a new address what never went out", () => {
+    const client = createRunClient(probe);
+    client.start("ws://typo/run", PIPELINE);
+    last().drop();
+    tick();
+    client.recover("ws://runner/run");
+    last().open();
+    tick();
+    expect(last().url).toBe("ws://runner/run");
+    expect(last().methods()).toEqual(["start"]);
+    expect(client.record()?.url).toBe("ws://runner/run");
   });
 
   it("asks the link only from the second failed attempt", async () => {
@@ -387,6 +600,34 @@ describe("reconnect", () => {
     tick();
     await vi.advanceTimersByTimeAsync(2000);
     expect(asked).toEqual(["ws://runner/run"]);
+    // the field has another address
+    expect(linkReport()).toBeUndefined();
+  });
+
+  it("shows the link as good again once the runner answers", async () => {
+    setEndpoint("ws://runner/run");
+    setLinkReport({ state: "online", url: "ws://other/run", at: 0 });
+    const socket = startRun(createRunClient(probe));
+    expect(linkReport()?.url).toBe("ws://runner/run");
+    socket.drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    last().drop();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(linkReport()?.state).toBe("offline");
+    last().open();
+    last().server({ m: "status", id: 1, d: { status: "running" } });
+    expect(linkReport()?.state).toBe("online");
+  });
+
+  it.each([
+    ["ws://runner/run", false],
+    ["ws://other/run", true],
+  ])("once the run has ended, %s is known as busy: %s", (url, busy) => {
+    setEndpoint(url);
+    const socket = startRun(createRunClient(probe));
+    setLinkReport({ state: "online", url, busy: true, at: 0 });
+    socket.server({ m: "done", d: { ok: true, run_id: RUN_ID } });
+    expect(linkReport()?.busy).toBe(busy);
   });
 
   it("writes a change of the link's state into the journal once", async () => {
@@ -436,6 +677,7 @@ describe("reconnect", () => {
       const line = journal(client).at(-1) ?? "";
       expect(line).toContain(label);
       expect(line.startsWith("Прогон недоступен")).toBe(true);
+      expect(hints(client)).toEqual([t(`link.hint.${state}`)]);
       // and nothing dials again
       const dialled = FakeSocket.all.length;
       await vi.advanceTimersByTimeAsync(60_000);
@@ -461,6 +703,7 @@ describe("reconnect", () => {
       await vi.advanceTimersByTimeAsync(2000);
       expect(client.phase()).toBe("recovering");
       client.stop();
+      client.giveUp();
     }
   });
 
@@ -494,7 +737,7 @@ describe("reconnect", () => {
     tick();
     expect(client.phase()).toBe("recovering");
     expect(journal(client)).toContain(
-      "Соединение потеряно: нет ответа на echo",
+      "Соединение потеряно: раннер не отвечает",
     );
   });
 
@@ -517,18 +760,1255 @@ describe("reconnect", () => {
     expect(FakeSocket.all).toHaveLength(1);
   });
 
-  it("cancels a pending retry when the user stops", () => {
+  it("cancels a pending retry when the user does not wait for the stop", () => {
     const client = createRunClient(probe);
     startRun(client).drop();
     tick();
-    expect(client.phase()).toBe("recovering");
-
     client.stop();
     tick();
+    // remembered: the link may be back in a second
+    expect(client.phase()).toBe("recovering");
+    expect(client.stopAsked()).toBe(true);
+
+    client.giveUp();
+    tick();
     expect(client.phase()).toBe("idle");
-    expect(journal(client)).toContain("Отменено до подключения");
+    // the runner was never told: its run goes on, and the panel says so
+    expect(journal(client).at(-1)).toBe(t("run.stopNotSent"));
+    expect(hints(client)).toEqual([t("run.stopNotSentHint")]);
 
     vi.advanceTimersByTime(30_000);
     expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it("calls a run off before the runner heard of it", () => {
+    const client = createRunClient(probe);
+    client.start("ws://slow/run", PIPELINE);
+    tick();
+    client.stop();
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(journal(client).at(-1)).toBe("Отменено до подключения");
+    expect(client.troubles()).toEqual([]);
+  });
+
+  it("does not call a run off that the runner may have taken", () => {
+    const client = createRunClient(probe);
+    client.start("ws://runner/run", PIPELINE);
+    tick();
+    last().open();
+    tick();
+    // `start` went out, the answer never came
+    last().drop();
+    tick();
+    client.stop();
+    tick();
+    expect(journal(client).at(-1)).toBe(t("run.stopNotSent"));
+  });
+
+  it("a run that ended before the attach is over, not going", () => {
+    const client = createRunClient(probe);
+    startRun(client).drop();
+    vi.advanceTimersByTime(1000);
+    tick();
+    const socket = last();
+    socket.open();
+    socket.server({ m: "status", d: { run_id: RUN_ID, status: "running" } });
+    socket.server({
+      m: "attached",
+      d: { run_id: RUN_ID, status: "done", result: { ok: true } },
+    });
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(journal(client).at(-1)).toBe("Завершено");
+  });
+
+  it("a runner that never had the run is asked what it is doing", () => {
+    const client = createRunClient(probe);
+    startRun(client).drop();
+    tick();
+    client.stop();
+    client.giveUp();
+    tick();
+    client.recover("ws://other/run");
+    tick();
+    last().open();
+    tick();
+    // the tunnel may have moved: the id goes first
+    expect(last().sent[0]?.d).toEqual({ run_id: RUN_ID });
+    last().server({
+      m: "error",
+      id: 1,
+      d: { message: "unknown run_id", failure: { code: "unknown_run" } },
+    });
+    tick();
+    expect(last().sent[1]).toMatchObject({ m: "status", d: {} });
+    expect(last().sent[1]?.d).toEqual({});
+    last().server({
+      m: "status",
+      id: 2,
+      d: { run_id: "theirs", status: "running" },
+    });
+    tick();
+    expect(last().sent[2]).toMatchObject({
+      m: "attach",
+      d: { run_id: "theirs" },
+    });
+    expect(client.troubles()).toEqual([]);
+    expect(client.record()).toEqual({ url: "ws://other/run", runId: "theirs" });
+  });
+
+  it("takes no run from a runner that says it is not ours", () => {
+    const client = createRunClient(probe);
+    startRun(client).drop();
+    tick();
+    client.stop();
+    client.giveUp();
+    tick();
+    client.recover("ws://other/run");
+    last().open();
+    last().server({ m: "error", d: { message: "unknown run_id", own: false } });
+    expect(last().methods()).toEqual(["status"]);
+  });
+
+  /** The link is gone for good: the client stops waiting for its run. */
+  const loseLink = async (client: RunClient) => {
+    verdict = "expired";
+    last().drop();
+    tick();
+    await vi.advanceTimersByTimeAsync(1000);
+    last().drop();
+    tick();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(client.phase()).toBe("idle");
+  };
+
+  it.each([
+    [
+      "found at a new address",
+      async () => {
+        const d = { run_id: RUN_ID, status: "running" };
+        last().open();
+        last().server({ m: "status", d });
+        last().server({ m: "attached", d });
+        tick();
+      },
+    ],
+    [
+      "started after a new address was given up on",
+      async (client: RunClient) => {
+        await loseLink(client);
+        startRun(client);
+      },
+    ],
+  ])(
+    "does not swap a run %s for another one when the runner restarts",
+    async (_name, follow) => {
+      const client = createRunClient(probe);
+      startRun(client);
+      await loseLink(client);
+      client.recover("ws://moved/run");
+      tick();
+      await follow(client);
+      expect(client.phase()).toBe("running");
+
+      last().drop();
+      tick();
+      vi.advanceTimersByTime(1000);
+      last().open();
+      last().server({
+        m: "error",
+        id: 1,
+        d: { message: "unknown run_id", failure: { code: "unknown_run" } },
+      });
+      tick();
+      expect(last().sent.map(({ m, d }) => [m, d])).toEqual([
+        ["status", { run_id: RUN_ID }],
+      ]);
+      expect(client.phase()).toBe("idle");
+      expect(journal(client).at(-1)).toBe(t("failure.code.unknown_run.title"));
+    },
+  );
+
+  it("leaves a run behind until it learns how the run ended", async () => {
+    const client = createRunClient(probe);
+    startRun(client);
+    expect(client.leftBehind()).toBe(false);
+    await loseLink(client);
+    expect(client.leftBehind()).toBe(true);
+    client.recover("ws://runner/run");
+    tick();
+    last().open();
+    last().server({
+      m: "status",
+      d: { run_id: RUN_ID, status: "done", result: { ok: true } },
+    });
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(client.leftBehind()).toBe(false);
+  });
+
+  it("asks about any run when it knows of none", () => {
+    const client = createRunClient(probe);
+    client.recover("ws://runner/run");
+    tick();
+    last().open();
+    tick();
+    expect(last().sent).toMatchObject([{ m: "status", d: {} }]);
+    last().server({ m: "status", id: 1, d: { status: "idle" } });
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(journal(client).at(-1)).toBe("На сервере нет активного прогона");
+  });
+
+  it("resumes the run it gave up on by its id", async () => {
+    verdict = "expired";
+    const client = createRunClient(probe);
+    startRun(client).drop();
+    tick();
+    await vi.advanceTimersByTimeAsync(1000);
+    last().drop();
+    tick();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(client.phase()).toBe("idle");
+
+    // the tunnel has a new address, the runner behind it is the same
+    client.recover("ws://moved/run");
+    tick();
+    last().open();
+    tick();
+    expect(last().url).toBe("ws://moved/run");
+    expect(last().sent).toMatchObject([{ m: "status", d: { run_id: RUN_ID } }]);
+    expect(client.record()).toEqual({
+      url: "ws://moved/run",
+      runId: RUN_ID,
+      config: PIPELINE,
+    });
+  });
+});
+
+describe("a runner that may be out of date", () => {
+  beforeEach(() => {
+    FakeSocket.upToDate = false;
+  });
+
+  const answer = (socket: FakeSocket, protocol: number) => {
+    socket.server({ m: "version", d: { protocol } });
+    tick();
+  };
+
+  const dial = (client: RunClient): FakeSocket => {
+    client.start("ws://runner/run", PIPELINE);
+    last().open();
+    tick();
+    return last();
+  };
+
+  const redial = async (socket: FakeSocket): Promise<FakeSocket> => {
+    socket.drop();
+    await vi.advanceTimersByTimeAsync(2000);
+    last().open();
+    tick();
+    return last();
+  };
+
+  it.each([PROTOCOL_VERSION, PROTOCOL_VERSION + 1])(
+    "is asked for its version before the run starts: %i is enough",
+    (protocol) => {
+      const client = createRunClient(probe);
+      const socket = dial(client);
+      expect(socket.methods()).toEqual(["version"]);
+      expect(client.phase()).toBe("connecting");
+      answer(socket, protocol);
+      expect(socket.methods()).toEqual(["version", "start"]);
+      expect(client.phase()).toBe("running");
+    },
+  );
+
+  it.each([
+    [
+      "does not know the question",
+      { m: "error", d: { message: "unknown method 'version'" } },
+    ],
+    [
+      "refuses it with a code",
+      { m: "error", d: { failure: { code: "unknown_method" } } },
+    ],
+    [
+      "has a lower number",
+      { m: "version", d: { protocol: PROTOCOL_VERSION - 1 } },
+    ],
+    ["names no number", { m: "version", d: {} }],
+  ])("gets no run when it %s", (_name, frame) => {
+    const client = createRunClient(probe);
+    const outcomes: RunOutcome[] = [];
+    client.onFinish((outcome) => outcomes.push(outcome));
+    const socket = dial(client);
+    socket.server(frame);
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(journal(client)).toEqual([t("run.oldRunner")]);
+    expect(client.troubles()).toMatchObject([{ kind: "error" }]);
+    expect(hints(client)).toEqual([t("run.oldRunnerHint")]);
+    expect(outcomes).toMatchObject([{ ok: false, cancelled: false }]);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(socket.methods()).toEqual(["version"]);
+  });
+
+  it("is asked again after a drop and at a new address", async () => {
+    const client = createRunClient(probe);
+    const first = await redial(dial(client));
+    expect(first.methods()).toEqual(["version"]);
+    answer(first, PROTOCOL_VERSION);
+    const second = await redial(first);
+    expect(second.methods()).toEqual(["version"]);
+    answer(second, PROTOCOL_VERSION);
+    expect(second.sent[1]).toMatchObject({ m: "start", d: first.sent[1].d });
+    client.stop();
+    client.giveUp();
+
+    dial(client);
+    client.recover("ws://moved/run");
+    last().open();
+    expect(last().url).toBe("ws://moved/run");
+    expect(last().methods()).toEqual(["version"]);
+  });
+
+  it("may have taken the place of one that has our run", async () => {
+    const client = createRunClient(probe);
+    const first = dial(client);
+    answer(first, PROTOCOL_VERSION);
+    const second = await redial(first);
+    second.server({ m: "error", d: { message: "unknown method 'version'" } });
+    tick();
+    client.recover();
+    last().open();
+    const { run_id } = first.sent[1].d ?? {};
+    expect(last().sent).toMatchObject([{ m: "status", d: { run_id } }]);
+  });
+
+  it("is not asked about a run that is already going", () => {
+    const client = createRunClient(probe);
+    client.recover("ws://runner/run", RUN_ID);
+    last().open();
+    expect(last().methods()).toEqual(["status"]);
+  });
+
+  it("starts nothing when the run is called off before it has answered", async () => {
+    const client = createRunClient(probe);
+    const first = dial(client);
+    client.stop();
+    answer(first, PROTOCOL_VERSION);
+    expect(first.methods()).toEqual(["version"]);
+    expect(journal(client)).toEqual([t("run.cancelledEarly")]);
+
+    // the first `start` may have been taken up: that cannot be called off
+    const second = dial(client);
+    answer(second, PROTOCOL_VERSION);
+    const third = await redial(second);
+    client.stop();
+    answer(third, PROTOCOL_VERSION);
+    expect(third.methods()).toEqual(["version"]);
+    expect(journal(client).at(-1)).toBe(t("run.stopNotSent"));
+  });
+
+  it("is given up on when the link dies on every start", async () => {
+    FakeSocket.upToDate = true;
+    const client = createRunClient(probe);
+    dial(client);
+    for (let i = 0; i < 20 && client.phase() !== "idle"; i += 1) {
+      last().drop();
+      await vi.advanceTimersByTimeAsync(10_000);
+      if (client.phase() !== "idle") last().open();
+      tick();
+    }
+    expect(client.phase()).toBe("idle");
+    expect(FakeSocket.all.length).toBeLessThan(8);
+  });
+});
+
+describe("a stop the runner has not confirmed", () => {
+  /** Lose the socket and let the next one open. */
+  const redial = (socket: FakeSocket): FakeSocket => {
+    socket.drop();
+    tick();
+    vi.advanceTimersByTime(1000);
+    last().open();
+    tick();
+    return last();
+  };
+
+  /** The run is still going, and the client is back on it. */
+  const reattach = (socket: FakeSocket) => {
+    const d = { run_id: RUN_ID, status: "running" };
+    socket.server({ m: "status", d });
+    socket.server({ m: "attached", d });
+    tick();
+  };
+
+  /** Dial and send `start`; the runner has not answered yet. */
+  const dial = (client: RunClient): FakeSocket => {
+    client.start("ws://runner/run", PIPELINE);
+    tick();
+    last().open();
+    tick();
+    return last();
+  };
+
+  /** Time passes on a link that works: the heartbeat is answered. */
+  const alive = (ms: number) => {
+    for (let left = ms; left > 0; left -= 5000) {
+      vi.advanceTimersByTime(Math.min(left, 5000));
+      last().server({ m: "echo" });
+    }
+    tick();
+  };
+
+  /** A run started after all this is nobody's business but its own. */
+  const expectFreshRun = (client: RunClient) => {
+    expect(client.stopAsked()).toBe(false);
+    const socket = startRun(client);
+    expect(client.phase()).toBe("running");
+    expect(socket.methods()).toEqual(["start"]);
+  };
+
+  it("goes out again once the run is found after a drop", () => {
+    const client = createRunClient(probe);
+    const outcomes: RunOutcome[] = [];
+    client.onFinish((outcome) => outcomes.push(outcome));
+    const first = startRun(client);
+    client.stop();
+    tick();
+    first.drop();
+    tick();
+    // the link is waited for, and the panel can tell what for
+    expect(client.phase()).toBe("recovering");
+    expect(client.stopAsked()).toBe(true);
+
+    vi.advanceTimersByTime(1000);
+    const second = last();
+    second.open();
+    second.server({ m: "status", d: { run_id: RUN_ID, status: "running" } });
+    tick();
+    expect(client.phase()).toBe("stopping");
+    second.server({ m: "attached", d: { run_id: RUN_ID, status: "running" } });
+    tick();
+    expect(second.methods()).toEqual(["status", "attach", "stop"]);
+    expect(second.sent[2]?.d).toEqual({ run_id: RUN_ID });
+    expect(client.phase()).toBe("stopping");
+
+    second.server({ m: "done", d: { ok: false, cancelled: true } });
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(journal(client).at(-1)).toBe("Остановлено");
+    expect(outcomes).toMatchObject([{ ok: false, cancelled: true }]);
+    expectFreshRun(client);
+  });
+
+  it("is waited for anew after the reconnect", async () => {
+    const client = createRunClient(probe);
+    const first = startRun(client);
+    client.stop();
+    first.drop();
+    tick();
+    // the link is away for longer than a stop may go unconfirmed
+    await vi.advanceTimersByTimeAsync(1000);
+    last().drop();
+    tick();
+    await vi.advanceTimersByTimeAsync(2000);
+    last().drop();
+    tick();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(client.phase()).toBe("recovering");
+    // the wait that began on the first socket has not cut a dial short
+    expect(FakeSocket.all).toHaveLength(4);
+    expect(journal(client)).not.toContain(t("run.noStopAck"));
+
+    last().open();
+    reattach(last());
+    vi.advanceTimersByTime(4999);
+    expect(client.phase()).toBe("stopping");
+  });
+
+  it("goes out however late the runner takes the run up", () => {
+    const client = createRunClient(probe);
+    const first = dial(client);
+    client.stop();
+    alive(20_000);
+    expect(client.phase()).toBe("stopping");
+    first.server({ m: "accepted", id: 1, d: { run_id: RUN_ID } });
+    tick();
+    expect(first.methods()).toEqual([
+      "start",
+      ...Array(4).fill("echo"),
+      "stop",
+    ]);
+
+    // the same with a reconnect: `status` is answered, `attached` takes its time
+    const second = redial(first);
+    second.server({ m: "status", d: { run_id: RUN_ID, status: "running" } });
+    alive(20_000);
+    second.server({ m: "attached", d: { run_id: RUN_ID, status: "running" } });
+    tick();
+    expect(second.methods().at(-1)).toBe("stop");
+    expect(client.phase()).toBe("stopping");
+  });
+
+  it.each([
+    ["`start`", (client: RunClient) => void dial(client)],
+    ["`status`", (client: RunClient) => void redial(startRun(client))],
+    [
+      "`status` on a new link",
+      (client: RunClient) => {
+        const socket = startRun(client);
+        client.stop();
+        redial(socket);
+      },
+    ],
+  ])(
+    "does not wait forever for a runner that answers echo but not %s",
+    (_name, begin) => {
+      const client = createRunClient(probe);
+      begin(client);
+      client.stop();
+      alive(55_000);
+      expect(client.phase()).toBe("stopping");
+      alive(5000);
+      expect(client.phase()).toBe("idle");
+      expect(last().methods()).not.toContain("stop");
+      expect(journal(client).at(-1)).toBe(t("run.noStopAck"));
+    },
+  );
+
+  it("dials again when the runner does not answer it", () => {
+    const client = createRunClient(probe);
+    const first = startRun(client);
+    client.stop();
+    // the socket is open and dead: nothing says so but the silence
+    vi.advanceTimersByTime(5000);
+    tick();
+    expect(client.phase()).toBe("recovering");
+    expect(client.stopAsked()).toBe(true);
+    vi.advanceTimersByTime(1000);
+    const second = last();
+    expect(second).not.toBe(first);
+    second.open();
+    reattach(second);
+    expect(second.methods()).toEqual(["status", "attach", "stop"]);
+
+    // a link that works each time but for this answer is not the link's fault
+    vi.advanceTimersByTime(6000);
+    last().open();
+    reattach(last());
+    vi.advanceTimersByTime(5000);
+    tick();
+    expect(FakeSocket.all).toHaveLength(3);
+    expect(client.phase()).toBe("idle");
+    expect(journal(client).at(-1)).toBe(t("run.noStopAck"));
+    expectFreshRun(client);
+  });
+
+  it("waits for the end as long as it takes once the runner has answered", () => {
+    const client = createRunClient(probe);
+    const socket = startRun(client);
+    client.stop();
+    socket.server({ m: "ok", id: 2 });
+    // one step can take minutes, and the run stops after it
+    alive(180_000);
+    expect(client.phase()).toBe("stopping");
+    expect(FakeSocket.all).toHaveLength(1);
+    socket.server({ m: "done", d: { ok: false, cancelled: true } });
+    tick();
+    expect(journal(client).at(-1)).toBe("Остановлено");
+  });
+
+  it("survives a reload, for the run it was about", () => {
+    const before = createRunClient(probe);
+    startRun(before);
+    before.stop();
+
+    const client = createRunClient(probe);
+    client.recover("ws://runner/run");
+    tick();
+    expect(client.stopAsked()).toBe(true);
+    last().open();
+    reattach(last());
+    expect(last().methods()).toEqual(["status", "attach", "stop"]);
+    expect(last().sent[2]?.d).toEqual({ run_id: RUN_ID });
+
+    // another run is not the one that was stopped
+    const other = createRunClient(probe);
+    other.recover("ws://runner/run", "other");
+    tick();
+    expect(other.stopAsked()).toBe(false);
+
+    last().server({ m: "error", id: 1, d: { message: "unknown run_id" } });
+    tick();
+    const later = createRunClient(probe);
+    later.recover("ws://runner/run", RUN_ID);
+    tick();
+    expect(later.stopAsked()).toBe(false);
+  });
+
+  it("pressed while the link is down goes out when it is back", () => {
+    const client = createRunClient(probe);
+    const first = startRun(client);
+    first.drop();
+    client.stop();
+    // asking twice is asking once
+    client.stop();
+    tick();
+    expect(client.phase()).toBe("recovering");
+    // and a reload in the meantime does not forget it
+    const reloaded = createRunClient(probe);
+    reloaded.recover("ws://runner/run");
+    expect(reloaded.stopAsked()).toBe(true);
+    reloaded.giveUp();
+
+    vi.advanceTimersByTime(1000);
+    last().open();
+    reattach(last());
+    expect(last().methods()).toEqual(["status", "attach", "stop"]);
+    expect(client.phase()).toBe("stopping");
+  });
+
+  it.each([
+    [
+      "before `status` is answered",
+      "run.noStopAck",
+      (client: RunClient) => {
+        redial(startRun(client));
+        client.stop();
+      },
+    ],
+    [
+      "after the runner has taken it",
+      "run.stopHeard",
+      (client: RunClient) => {
+        const socket = startRun(client);
+        client.stop();
+        socket.server({ m: "ok", id: 2 });
+      },
+    ],
+    [
+      "after the runner has taken it and the link dropped",
+      "run.stopHeard",
+      (client: RunClient) => {
+        const socket = startRun(client);
+        client.stop();
+        socket.server({ m: "ok", id: 2 });
+        socket.drop();
+      },
+    ],
+  ] as const)(
+    "is told as it is when nobody waits for it %s",
+    (_name, line, begin) => {
+      const client = createRunClient(probe);
+      const outcomes: RunOutcome[] = [];
+      client.onFinish((outcome) => outcomes.push(outcome));
+      begin(client);
+      client.giveUp();
+      tick();
+      expect(client.phase()).toBe("idle");
+      expect(journal(client).at(-1)).toBe(t(line));
+      expect(hints(client)).toEqual([t(`${line}Hint`)]);
+      // a queue of runs must not go on to the next one
+      expect(outcomes).toMatchObject([{ ok: false, cancelled: true }]);
+    },
+  );
+
+  it.each([
+    ["stopped", "cancelled", { ok: false, cancelled: true }, "Остановлено"],
+    ["finished", "done", { ok: true }, "Завершено"],
+  ])(
+    "is not repeated to a run that has %s meanwhile",
+    (_name, status, result, line) => {
+      const client = createRunClient(probe);
+      const first = startRun(client);
+      client.stop();
+      const second = redial(first);
+      second.server({ m: "status", d: { run_id: RUN_ID, status, result } });
+      tick();
+      expect(client.phase()).toBe("idle");
+      expect(second.methods()).toEqual(["status"]);
+      expect(journal(client).at(-1)).toBe(line);
+      expect(client.troubles()).toEqual([]);
+    },
+  );
+
+  it("waits for the run to get its number", () => {
+    const client = createRunClient(probe);
+    const socket = dial(client);
+    client.stop();
+    tick();
+    expect(client.phase()).toBe("stopping");
+    // a `stop` without a number ends whatever the runner is busy with
+    expect(socket.methods()).toEqual(["start"]);
+
+    socket.server({ m: "accepted", id: 1, d: { run_id: RUN_ID } });
+    tick();
+    expect(client.phase()).toBe("stopping");
+    expect(socket.methods()).toEqual(["start", "stop"]);
+    expect(socket.sent[1]?.d).toEqual({ run_id: RUN_ID });
+  });
+
+  it("does not start the run again when the link dropped before its number", () => {
+    const client = createRunClient(probe);
+    const socket = dial(client);
+    client.stop();
+    socket.drop();
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(journal(client).at(-1)).toBe(t("run.stopNotSent"));
+    expect(hints(client)).toEqual([t("run.stopNotSentHint")]);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.all).toHaveLength(1);
+    expectFreshRun(client);
+  });
+
+  it.each([
+    [
+      "before",
+      (client: RunClient, drop: () => void) => (client.stop(), drop()),
+    ],
+    ["after", (client: RunClient, drop: () => void) => (drop(), client.stop())],
+  ])(
+    "does not start it again when only a frame has brought the number, pressed %s the drop",
+    (_name, both) => {
+      const client = createRunClient(probe);
+      const socket = dial(client);
+      // `progress` overtook `accepted`
+      socket.server({ m: "progress", d: { percent: 1, run_id: RUN_ID } });
+      both(client, () => socket.drop());
+      tick();
+      expect(client.phase()).toBe("idle");
+      expect(journal(client).at(-1)).toBe(t("run.stopNotSent"));
+      vi.advanceTimersByTime(60_000);
+      expect(FakeSocket.all).toHaveLength(1);
+    },
+  );
+
+  it("leaves alone a run of somebody else", () => {
+    const client = createRunClient(probe);
+    const socket = dial(client);
+    client.stop();
+    const failure = { code: "busy" };
+    socket.server({ m: "error", id: 1, d: { failure, run_id: "theirs" } });
+    tick();
+    expect(socket.methods()).toEqual(["start"]);
+    expect(journal(client).at(-1)).toBe(t("failure.code.busy.title"));
+  });
+
+  it("is not passed on to another run at a new address", () => {
+    const client = createRunClient(probe);
+    startRun(client).drop();
+    client.stop();
+    client.giveUp();
+    client.recover("ws://moved/run");
+    last().open();
+    reattach(last());
+    client.stop();
+    const socket = redial(last());
+    // restarted meanwhile: whatever it is doing now, it is not our run
+    socket.server({
+      m: "error",
+      id: 1,
+      d: { message: "unknown run_id", failure: { code: "unknown_run" } },
+    });
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(socket.methods()).toEqual(["status"]);
+    expect(journal(client).at(-1)).toBe(t("failure.code.unknown_run.title"));
+  });
+
+  it("says that the runner may not know when the link never came back", async () => {
+    const client = createRunClient(probe);
+    const socket = startRun(client);
+    client.stop();
+    socket.drop();
+    for (let i = 0; i < 70 && client.phase() !== "idle"; i += 1) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      if (client.phase() !== "idle") last().drop();
+      tick();
+    }
+    expect(client.phase()).toBe("idle");
+    expect(journal(client).at(-1)).toBe(t("run.stopLost"));
+    expect(hints(client)).toEqual([t("run.stopLostHint")]);
+    expectFreshRun(client);
+  });
+
+  it("says the same when the link is gone for good, and what to do about it", async () => {
+    verdict = "expired";
+    const client = createRunClient(probe);
+    const socket = startRun(client);
+    client.stop();
+    socket.drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    last().drop();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(client.phase()).toBe("idle");
+    expect(journal(client).at(-1)).toBe(t("run.stopLost"));
+    expect(hints(client)).toEqual([t("link.hint.expired")]);
+  });
+
+  it.each([
+    [
+      "forgot the run",
+      { m: "error", d: { message: "?", failure: { code: "unknown_run" } } },
+      "failure.code.unknown_run.title",
+    ],
+    ["is idle", { m: "status", d: { status: "idle" } }, "run.nothingToRecover"],
+    [
+      "failed the run",
+      { m: "done", d: { ok: false, failure: { code: "no_images" } } },
+      "failure.code.no_images.title",
+    ],
+  ] as const)(
+    "ends a sequence too when the runner %s meanwhile",
+    (_name, answer, text) => {
+      const client = createRunClient(probe);
+      const outcomes: RunOutcome[] = [];
+      client.onFinish((outcome) => outcomes.push(outcome));
+      const socket = startRun(client);
+      client.stop();
+      redial(socket).server(answer);
+      tick();
+      expect(client.phase()).toBe("idle");
+      expect(journal(client).at(-1)).toBe(t(text));
+      expect(outcomes).toMatchObject([{ ok: false, cancelled: true }]);
+    },
+  );
+
+  it("ends a sequence too when the run completed all the same", () => {
+    const client = createRunClient(probe);
+    const outcomes: RunOutcome[] = [];
+    client.onFinish((outcome) => outcomes.push(outcome));
+    const socket = startRun(client);
+    socket.drop();
+    client.stop();
+    vi.advanceTimersByTime(1000);
+    last().open();
+    const d = { run_id: RUN_ID, status: "done", result: { ok: true } };
+    last().server({ m: "status", d });
+    tick();
+    expect(outcomes).toMatchObject([{ ok: true, cancelled: true }]);
+    expect(journal(client).at(-1)).toBe(t("run.done"));
+    expect(client.troubles()).toEqual([]);
+
+    // the next run was not stopped: a sequence goes on after it
+    startRun(client).server({ m: "done", d: { ok: true } });
+    tick();
+    expect(outcomes[1]).toMatchObject({ ok: true, cancelled: false });
+  });
+
+  it("can be given up on while the link is down", () => {
+    const client = createRunClient(probe);
+    const outcomes: RunOutcome[] = [];
+    client.onFinish((outcome) => outcomes.push(outcome));
+    const socket = startRun(client);
+    client.stop();
+    socket.drop();
+    client.giveUp();
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(journal(client).at(-1)).toBe(t("run.stopLost"));
+    expect(outcomes).toMatchObject([{ ok: false, cancelled: true }]);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+});
+
+describe("what went wrong", () => {
+  const FAILURE = {
+    code: "path_not_found",
+    params: { path: "/content/raws" },
+    at: { section: "nodes", index: 0, node: "folder_reader" },
+    detail: "Traceback …",
+    env: { version: "0.2.0" },
+  };
+  const NOT_FOUND = "Папка или файл не найдены: /content/raws";
+  const SKIPPED = {
+    code: "images_skipped",
+    params: { path: "/content/raws", count: 1, names: ["ch01/003.png"] },
+    at: { section: "nodes", index: 0, node: "folder_reader" },
+  };
+  const TAKEN = {
+    code: "output_exists",
+    params: { path: "/content/raws/out", result: "/content/raws/out_1" },
+    at: { section: "nodes", index: 1, node: "folder_writer" },
+  };
+  const REDIRECTED = "Папка out уже есть, результат будет записан в out_1";
+
+  /** Dial and stop short of `accepted`: the runner has the config, no more. */
+  const dial = (client: RunClient): FakeSocket => {
+    client.start("ws://runner/run", PIPELINE);
+    tick();
+    last().open();
+    tick();
+    return last();
+  };
+
+  it("explains a failed run by the runner's code", () => {
+    const client = createRunClient(probe);
+    const outcomes: RunOutcome[] = [];
+    client.onFinish((outcome) => outcomes.push(outcome));
+    startRun(client).server({
+      m: "done",
+      id: 1,
+      d: { ok: false, error: "path not found", failure: FAILURE },
+    });
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(journal(client).at(-1)).toBe(NOT_FOUND);
+    expect(client.troubles()).toMatchObject([
+      { kind: "error", failure: { ...FAILURE, said: "path not found" } },
+    ]);
+    expect(hints(client)).toEqual([t("failure.code.path_not_found.hint")]);
+    // the config and the id stay for the report, though the run is forgotten
+    expect(client.runId()).toBeUndefined();
+    expect(client.record()).toEqual({
+      url: "ws://runner/run",
+      runId: RUN_ID,
+      config: PIPELINE,
+    });
+    expect(outcomes).toMatchObject([{ ok: false, cancelled: false }]);
+  });
+
+  it("repeats what an older runner says and asks to update it", () => {
+    const client = createRunClient(probe);
+    startRun(client).server({
+      m: "done",
+      id: 1,
+      d: { ok: false, error: "No such file: /x" },
+    });
+    tick();
+    expect(journal(client).at(-1)).toBe("Ошибка: No such file: /x");
+    expect(hints(client)).toEqual([t("failure.legacyHint")]);
+  });
+
+  it("tells what a finished run left out, and still ends with the outcome", () => {
+    const client = createRunClient(probe);
+    startRun(client).server({
+      m: "done",
+      id: 1,
+      d: { ok: true, warnings: [SKIPPED, "garbage", { params: {} }] },
+    });
+    tick();
+    expect(client.messages().slice(-2)).toMatchObject([
+      { kind: "warn" },
+      { kind: "ok" },
+    ]);
+    expect(journal(client).at(-1)).toBe("Завершено. Предупреждений: 1");
+    expect(client.troubles()).toMatchObject([
+      { kind: "warn", failure: { code: "images_skipped" } },
+    ]);
+  });
+
+  it("tells of a warning at once and does not repeat it at the end", () => {
+    const client = createRunClient(probe);
+    const outcomes: RunOutcome[] = [];
+    client.onFinish((outcome) => outcomes.push(outcome));
+    const socket = startRun(client);
+    socket.server({ m: "warning", id: 1, d: { ...TAKEN, run_id: RUN_ID } });
+    tick();
+    expect(client.messages().at(-1)?.kind).toBe("warn");
+    expect(journal(client).at(-1)).toBe(REDIRECTED);
+    expect(client.troubles()).toMatchObject([{ kind: "warn", failure: TAKEN }]);
+    expect(client.phase()).toBe("running");
+    socket.server({
+      m: "done",
+      id: 1,
+      d: { ok: true, warnings: [TAKEN, SKIPPED] },
+    });
+    tick();
+    expect(journal(client).slice(-3)).toEqual([
+      REDIRECTED,
+      "Пропущены изображения: ch01/003.png",
+      "Завершено. Предупреждений: 2",
+    ]);
+    expect(client.troubles()).toMatchObject([
+      { failure: TAKEN },
+      { failure: SKIPPED },
+    ]);
+    expect(outcomes).toMatchObject([{ warnings: [TAKEN, SKIPPED] }]);
+  });
+
+  it("catches up on the warnings sent while the link was down", () => {
+    const client = createRunClient(probe);
+    const outcomes: RunOutcome[] = [];
+    client.onFinish((outcome) => outcomes.push(outcome));
+    const socket = startRun(client);
+    socket.server({ m: "warning", id: 1, d: { ...TAKEN, run_id: RUN_ID } });
+    // cleared by the user: what was there does not come back
+    client.clearMessages();
+    socket.drop();
+    tick();
+    vi.advanceTimersByTime(1000);
+    last().open();
+    const state = { run_id: RUN_ID, status: "running" };
+    const warnings = [TAKEN, SKIPPED];
+    last().server({ m: "status", id: 2, d: { ...state, warnings } });
+    last().server({ m: "attached", id: 3, d: { ...state, warnings } });
+    tick();
+    expect(client.troubles()).toMatchObject([{ failure: SKIPPED }]);
+    expect(journal(client).at(-1)).toBe("Пропущены изображения: ch01/003.png");
+    last().server({ m: "done", id: 3, d: { ok: true, warnings } });
+    expect(outcomes).toMatchObject([{ warnings }]);
+  });
+
+  it("does not take a run that was lost for a warning of the runner", () => {
+    const client = createRunClient(probe);
+    const outcomes: RunOutcome[] = [];
+    client.onFinish((outcome) => outcomes.push(outcome));
+    startRun(client).drop();
+    tick();
+    vi.advanceTimersByTime(1000);
+    last().open();
+    last().server({
+      m: "error",
+      id: 2,
+      d: { message: "unknown run_id", failure: { code: "unknown_run" } },
+    });
+    tick();
+    expect(client.troubles()).toMatchObject([{ kind: "warn" }]);
+    expect(outcomes).toMatchObject([{ ok: false, warnings: [] }]);
+  });
+
+  it("tells of the warnings of every run anew", () => {
+    const client = createRunClient(probe);
+    // the second one on a runner that lists them only at the end
+    for (const old of [false, true]) {
+      const socket = startRun(client);
+      if (!old) socket.server({ m: "warning", id: 1, d: TAKEN });
+      socket.server({ m: "done", id: 1, d: { ok: true, warnings: [TAKEN] } });
+      tick();
+      expect(client.troubles()).toMatchObject([{ failure: TAKEN }]);
+    }
+    client.recover("ws://runner/run", RUN_ID);
+    tick();
+    last().open();
+    last().server({
+      m: "status",
+      id: 1,
+      d: {
+        run_id: RUN_ID,
+        status: "done",
+        result: { ok: true, warnings: [TAKEN] },
+      },
+    });
+    tick();
+    expect(client.troubles()).toMatchObject([{ failure: TAKEN }]);
+  });
+
+  it("does not count the warnings when the run was stopped", () => {
+    const client = createRunClient(probe);
+    const socket = startRun(client);
+    socket.server({ m: "warning", id: 1, d: TAKEN });
+    socket.server({
+      m: "done",
+      id: 1,
+      d: { ok: false, cancelled: true, warnings: [TAKEN] },
+    });
+    tick();
+    expect(journal(client).at(-1)).toBe("Остановлено");
+  });
+
+  it("puts the failure before the warnings", () => {
+    const client = createRunClient(probe);
+    startRun(client).server({
+      m: "done",
+      id: 1,
+      d: { ok: false, failure: FAILURE, warnings: [SKIPPED] },
+    });
+    tick();
+    expect(client.troubles().map(({ kind }) => kind)).toEqual([
+      "error",
+      "warn",
+    ]);
+    expect(journal(client).at(-1)).toBe(NOT_FOUND);
+  });
+
+  it("finds the same in the snapshot of a run that failed while we were away", () => {
+    const client = createRunClient(probe);
+    startRun(client).drop();
+    tick();
+    vi.advanceTimersByTime(1000);
+    last().open();
+    tick();
+    last().server({
+      m: "status",
+      id: 2,
+      d: {
+        run_id: RUN_ID,
+        status: "failed",
+        result: { ok: false, failure: FAILURE, warnings: [SKIPPED] },
+      },
+    });
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(client.troubles()).toMatchObject([
+      { kind: "error", failure: FAILURE },
+      { kind: "warn", failure: SKIPPED },
+    ]);
+  });
+
+  it("does not wait for the end of a run that was refused", () => {
+    const client = createRunClient(probe);
+    const socket = dial(client);
+    // not fatal: the socket stays, but no `done` ever follows a refused start
+    socket.server({
+      m: "error",
+      id: 1,
+      d: { message: "path not found", fatal: false, failure: FAILURE },
+    });
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(journal(client).at(-1)).toBe(NOT_FOUND);
+    expect(client.troubles()).toHaveLength(1);
+
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it("keeps an error inside a run as a line until the run ends", () => {
+    const client = createRunClient(probe);
+    const socket = startRun(client);
+    socket.server({ m: "error", id: 1, d: { message: "one image failed" } });
+    tick();
+    expect(client.phase()).toBe("running");
+    expect(journal(client).at(-1)).toBe("Ошибка раннера: one image failed");
+    expect(client.troubles()).toEqual([]);
+
+    // but not when the runner hangs up right after it
+    socket.server({ m: "error", id: 1, d: { message: "bye", fatal: true } });
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(client.troubles()).toHaveLength(1);
+  });
+
+  it("leaves somebody else's run alone", () => {
+    const client = createRunClient(probe);
+    const socket = dial(client);
+    setLinkReport({
+      state: "online",
+      url: "ws://runner/run",
+      busy: false,
+      at: 0,
+    });
+    const failure = { code: "busy" };
+    socket.server({ m: "error", id: 1, d: { failure, run_id: "theirs" } });
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(client.runId()).toBeUndefined();
+    expect(socket.methods()).toEqual(["start"]);
+    expect(journal(client).at(-1)).toBe(t("failure.code.busy.title"));
+    // the report must not call it ours either
+    expect(client.record()?.runId).toBeUndefined();
+    expect(linkReport()).toMatchObject({ busy: true, runId: "theirs" });
+  });
+
+  it.each([
+    ["with a code", { message: "?", failure: { code: "unknown_run" } }],
+    ["of an older runner", { message: "unknown run_id" }],
+  ])("a run the runner forgot is not a failed one: %s", (_name, refusal) => {
+    const client = createRunClient(probe);
+    client.recover("ws://runner/run", "deadbeef");
+    tick();
+    last().open();
+    tick();
+    last().server({ m: "error", id: 1, d: refusal });
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(client.messages().at(-1)?.kind).toBe("warn");
+    expect(hints(client)).toEqual([t("failure.code.unknown_run.hint")]);
+  });
+
+  it("asking about the run again keeps the config it was sent with", () => {
+    const client = createRunClient(probe);
+    startRun(client);
+    client.stop();
+    client.giveUp();
+    tick();
+    expect(journal(client).at(-1)).toBe(t("run.noStopAck"));
+    expect(hints(client)).toEqual([t("run.noStopAckHint")]);
+
+    const resume = (runId: string, asked: Record<string, unknown>) => {
+      client.recover("ws://runner/run");
+      tick();
+      expect(client.troubles()).toEqual([]);
+      last().open();
+      tick();
+      expect(last().sent[0]?.d).toEqual(asked);
+      last().server({
+        m: "status",
+        id: 1,
+        d: { run_id: runId, status: "done", result: { ok: true } },
+      });
+      tick();
+    };
+    resume(RUN_ID, { run_id: RUN_ID });
+    expect(client.record()?.config).toBe(PIPELINE);
+    // that run is over, so the next question is about any run — and the one the
+    // runner is on by now is not what we sent
+    resume("other", {});
+    expect(client.record()).toEqual({ url: "ws://runner/run", runId: "other" });
+  });
+
+  it("clears the last run's troubles with its journal", () => {
+    const client = createRunClient(probe);
+    dial(client).server({ m: "error", id: 1, d: { failure: FAILURE } });
+    tick();
+    expect(client.troubles()).toHaveLength(1);
+    client.clearMessages();
+    expect(client.troubles()).toEqual([]);
+
+    dial(client).server({ m: "error", id: 1, d: { failure: FAILURE } });
+    tick();
+    client.start("ws://runner/run", PIPELINE);
+    tick();
+    expect(client.troubles()).toEqual([]);
+    client.stop();
+  });
+
+  it.each([
+    [
+      "a malformed address",
+      new DOMException("invalid URL", "SyntaxError"),
+      "Некорректный адрес раннера: nonsense",
+      "badAddress",
+    ],
+    [
+      "an address the page may not dial",
+      new DOMException("insecure", "SecurityError"),
+      "Браузер блокирует адрес",
+      "blocked",
+    ],
+  ] as const)("says what is wrong with %s", (_name, thrown, line, state) => {
+    vi.stubGlobal(
+      "WebSocket",
+      class {
+        constructor() {
+          throw thrown;
+        }
+      },
+    );
+    const client = createRunClient(probe);
+    client.start("nonsense", PIPELINE);
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(journal(client)).toEqual([line]);
+    expect(hints(client)).toEqual([t(`link.hint.${state}`)]);
+  });
+
+  it("says that something else answers at the address", () => {
+    const client = createRunClient(probe);
+    dial(client).onmessage?.({
+      data: new TextEncoder().encode("hello").buffer as ArrayBuffer,
+    });
+    tick();
+    expect(client.phase()).toBe("idle");
+    expect(journal(client).at(-1)).toBe(t("run.badFrame"));
+    expect(hints(client)).toEqual([t("run.badFrameHint")]);
   });
 });

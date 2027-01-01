@@ -3,21 +3,31 @@ import type { Component } from "~/types/component";
 import { sanitizeNodes } from "~/lib/node-shape";
 import { storage } from "~/lib/storage";
 import { seedModelNames } from "~/lib/model-db";
-import { STORAGE_KEY } from "~/constants";
+import { CHANGED_AT_KEY, SAVED_AT_KEY, STORAGE_KEY } from "~/constants";
 import { createDefaultNodes } from "~/lib/nodes";
 import { locale } from "~/lib/i18n";
 import { RUN_ID_KEY, runClient } from "~/lib/run-client";
 import { faviconStatusFor, syncFavicon } from "~/lib/favicon-status";
 import type { StackNode } from "~/types/node";
+import { NodesActionType } from "~/types/actions";
 import { createNodesDispatch } from "~/context/reducer";
 import { pluginRuntime } from "~/lib/plugins/runtime";
 import { bindStore } from "~/context/store-bridge";
+import { persist } from "~/hooks/use-persist";
 import {
   AnalysisContext,
   NodesContext,
   NodesDispatchContext,
 } from "~/context/contexts";
 import { analyze } from "~/lib/config";
+import { endpoint, endpointConfigured } from "~/lib/ws";
+import {
+  diskDraft,
+  presetsDisk,
+  refreshPresets,
+  saveDraft,
+  syncPresets,
+} from "~/lib/presets";
 import { Errored } from "~/components/errored/errored";
 import { Crash } from "~/components/crash/crash";
 import {
@@ -35,9 +45,17 @@ const loadNodes = (): StackNode[] => {
   // truncated by a full quota or hand-edited carries shapes the forms read
   // during render, and a throw there would break the render.
   // Unreadable storage and corrupt JSON both come back as `undefined`.
-  const nodes = sanitizeNodes(storage.getJson(STORAGE_KEY));
-  return nodes.length > 0 ? nodes : createDefaultNodes();
+  const saved = storage.getJson(STORAGE_KEY);
+  const nodes = sanitizeNodes(saved);
+  const emptied = Array.isArray(saved) && saved.length === 0;
+  return nodes.length > 0 || emptied ? nodes : createDefaultNodes();
 };
+
+/** What a change is judged by: folding a card is not one. */
+const contentOf = (nodes: readonly StackNode[]): string =>
+  JSON.stringify(
+    nodes.map((node) => ({ ...node, uid: undefined, collapsed: undefined })),
+  );
 
 export const App: Component = () => {
   const nodes = store(loadNodes());
@@ -119,18 +137,85 @@ export const App: Component = () => {
   // persist the initial state. The write is debounced: serialisation subscribes
   // to every option leaf, so typing in a number field would otherwise block the
   // main thread once per keystroke.
-  let saveTimer: number | undefined;
+  persist(STORAGE_KEY, () => nodes);
+
+  const refresh = window.setInterval(() => {
+    if (!document.hidden) void refreshPresets();
+  }, 5000);
+  onCleanup(() => clearInterval(refresh));
+
+  // The stack on the runner's disk is opened, unless this browser has a later
+  // change that no disk has yet.
+  const initial = contentOf(nodes);
+  const stack = computed(contentOf(nodes));
+  let dated = initial;
+  let changedAt = signal(Number(storage.get(CHANGED_AT_KEY)) || -1);
+  let savedAt = signal(Number(storage.get(SAVED_AT_KEY)) || -1);
+  persist(CHANGED_AT_KEY, () => changedAt);
+  persist(SAVED_AT_KEY, () => savedAt);
   effect(() => {
-    const json = JSON.stringify(nodes);
-    untrack(() => {
-      clearTimeout(saveTimer);
-      saveTimer = window.setTimeout(() => {
-        // a full or blocked storage keeps the app usable: the write is lost
-        storage.set(STORAGE_KEY, json);
-      }, 300);
-    });
+    if (stack === dated) return;
+    dated = stack;
+    // the draft may come from a computer whose clock is ahead
+    const draftAt = diskDraft()?.changedAt ?? 0;
+    changedAt = Math.max(Date.now(), changedAt + 1, draftAt + 1);
   });
-  onCleanup(() => clearTimeout(saveTimer));
+
+  // Never send the browser's saved presets to an arbitrary ?api= URL.
+  const current = () => ({ at: changedAt, stack });
+  let asked = untrack(current);
+  let opened = false;
+  effect(() => {
+    const url = endpoint();
+    const disk = presetsDisk();
+    const auto =
+      endpointConfigured() &&
+      /^(wss:\/\/[a-f0-9]{16}\.kuma\.pics|wss?:\/\/(127\.0\.0\.1|localhost)(:\d+)?)\/run$/.test(
+        url,
+      );
+    const draft = diskDraft();
+    // the draft is opened as soon as it is there: the presets may take long
+    const waiting = disk !== "synced" && (opened || !draft);
+    // what is typed while it is being read gives way to a later one
+    if (waiting && draft !== null) asked = untrack(current);
+    if (auto && (disk === "idle" || disk === "failed")) {
+      const retry = window.setTimeout(
+        () => void syncPresets(),
+        disk === "idle" ? 0 : 10000,
+      );
+      onCleanup(() => clearTimeout(retry));
+      return;
+    }
+    if (waiting) return;
+    let draftAt = draft ? (draft.changedAt ?? 0) : -1;
+    // one that cannot be read is replaced only by a change made after that
+    if (draft === null) draftAt = asked.at;
+    const isNew = (at: number) => at > draftAt && (!draft || at > savedAt);
+    if (!opened) {
+      opened = true;
+      if (
+        draft?.nodes.length &&
+        !isNew(asked.at) &&
+        contentOf(draft.nodes) !== asked.stack
+      ) {
+        untrack(() =>
+          dispatch({ type: NodesActionType.IMPORT, payload: draft.nodes }),
+        );
+        dated = stack;
+        changedAt = draftAt;
+      }
+    }
+    // opened just now, or saved by a page that did not get the answer
+    if (draft && draftAt === changedAt) savedAt = draftAt;
+    const at = changedAt;
+    if (!isNew(at)) return;
+    const timer = window.setTimeout(() => {
+      void saveDraft(JSON.parse(JSON.stringify(nodes)), at).then((ok) => {
+        if (ok) savedAt = at;
+      });
+    }, 750);
+    onCleanup(() => clearTimeout(timer));
+  });
 
   return (
     <NodesContext value={nodes}>

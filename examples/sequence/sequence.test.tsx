@@ -80,6 +80,7 @@ const endRun = (outcome: Partial<RunOutcome> = {}) => {
       ok: true,
       cancelled: false,
       text: "run.done",
+      warnings: [],
       ...outcome,
     } as never);
 };
@@ -287,6 +288,42 @@ describe("Config sequence plugin", () => {
       "cancelled",
       "pending",
     ]);
+  });
+
+  it("a step reads the folder the runner gave to an earlier one", async () => {
+    const { view, api } = await boot();
+    for (const [from, to] of [
+      ["raws", "stage/"],
+      ["stage", "final"],
+      ["stage", "small"],
+    ]) {
+      const config = {
+        nodes: [
+          {
+            type: "folder_reader",
+            options: { path: from, mode: "gray", recursive: false },
+          },
+          { type: "folder_writer", options: { path: to, format: "png" } },
+        ],
+        preprocess: [],
+      };
+      api.config!.replaceStack(api.config!.parse(JSON.stringify(config)));
+      tick();
+      fire(button(view, /Add current stack/), "click");
+      tick();
+    }
+    fire(button(view, /Run sequence/), "click");
+    await drain();
+    const params = { path: "/data/stage", result: "/data/stage_1" };
+    endRun({ warnings: [{ code: "output_exists", params, at: { index: 1 } }] });
+    await drain();
+    endRun();
+    await drain();
+    expect(
+      (fakeRun.started as PureConfig[]).map(
+        ({ nodes }) => nodes[0].options.path,
+      ),
+    ).toEqual(["raws", "/data/stage_1", "/data/stage_1"]);
   });
 
   it("a step that is no longer valid is not sent to the runner", async () => {

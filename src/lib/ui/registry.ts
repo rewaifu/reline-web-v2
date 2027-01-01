@@ -66,7 +66,7 @@ interface SlotEntry {
 }
 
 export interface PanelTabDef {
-  /** Unique; `instructions`, `code`, `presets`, `run`, `settings`, `plugins` are the host's. */
+  /** Unique; `instructions`, `code`, `presets`, `run`, `plugins` are the host's. */
   id: string;
   label: LocalText;
   Component: Component<{ selectedUid: () => string | null }>;

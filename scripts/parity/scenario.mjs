@@ -32,14 +32,7 @@ const VIEWPORTS = [
   { name: "844x390", width: 844, height: 390, isMobile: true, hasTouch: true },
 ];
 
-const CONFIG_TABS = [
-  "Instructions",
-  "Code",
-  "Presets",
-  "Run",
-  "Settings",
-  "Plugins",
-];
+const CONFIG_TABS = ["Instructions", "Code", "Presets", "Run", "Plugins"];
 
 // Sleep never exceeds 600 ms.
 const sleep = (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 600)));
@@ -729,14 +722,15 @@ export async function collect(page, origin, options = {}) {
         (j) =>
           document
             .querySelectorAll("section[data-node-id]")
-            [j].querySelector("input[type=number]")?.value ?? null,
+            [j].querySelector("input[type=number], input[inputmode]")?.value ??
+          null,
         i,
       );
     const typeNum = async (i, text) => {
       await page.evaluate((j) => {
         const el = document
           .querySelectorAll("section[data-node-id]")
-          [j].querySelector("input[type=number]");
+          [j].querySelector("input[type=number], input[inputmode]");
         el?.focus();
         el?.select();
       }, i);
@@ -837,7 +831,7 @@ export async function collect(page, origin, options = {}) {
     };
   });
 
-  // ---- i18n (Settings via overflow, ru <-> en) ----
+  // ---- i18n (the button after the tabs, ru <-> en) ----
   const snapshotText = async () => ({
     panel: await page.evaluate(READ_TABPANEL),
     tabs: await page.evaluate(READ_TABS),
@@ -845,7 +839,7 @@ export async function collect(page, origin, options = {}) {
   });
 
   await run("i18n", "english", async () => {
-    const via = await openTab(page, "Settings");
+    const via = await openTab(page, "Presets");
     return {
       ok: via.found,
       details: { via: via.via, ...(await snapshotText()) },
@@ -853,7 +847,7 @@ export async function collect(page, origin, options = {}) {
   });
 
   await run("i18n", "toRussian", async () => {
-    await pressIn(page, { sel: "[role=tabpanel] button", text: "English" });
+    await pressIn(page, { sel: "button", label: "Язык · Language" });
     await sleep(300);
     const picked = await pressIn(page, {
       sel: "[role=option]",
@@ -864,7 +858,7 @@ export async function collect(page, origin, options = {}) {
   });
 
   await run("i18n", "toEnglish", async () => {
-    await pressIn(page, { sel: "[role=tabpanel] button", text: "Русский" });
+    await pressIn(page, { sel: "button", label: "Язык · Language" });
     await sleep(300);
     const picked = await pressIn(page, {
       sel: "[role=option]",

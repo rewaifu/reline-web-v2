@@ -1,0 +1,71 @@
+// Why the run failed and what it warned about: the answer to the coloured lines in
+// the journal, so it is drawn as one block and not as more log.
+.troubles {
+  --tone: var(--color-danger);
+
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, var(--color-border));
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+
+  &[data-kind="warn"] {
+    --tone: var(--color-warning);
+  }
+}
+
+.trouble {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+
+  &[data-kind="error"] {
+    --tone: var(--color-danger);
+  }
+
+  &[data-kind="warn"] {
+    --tone: var(--color-warning);
+  }
+}
+
+.mark {
+  flex: none;
+  width: 1ch;
+  color: var(--tone);
+  font-weight: 700;
+  text-align: center;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  p {
+    margin: 0;
+  }
+}
+
+.title {
+  color: var(--tone);
+  font-weight: 600;
+}
+
+.fact {
+  max-height: 8.5lh;
+  overflow-y: auto;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.hint {
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}

@@ -70,6 +70,25 @@ describe("stage line", () => {
     expect(describeStage(frame({ stage: "read" }))).toBe("Чтение файлов");
   });
 
+  it("tells emptying the output folder from unpacking", () => {
+    const cleaning = frame({
+      stage: "unarchive",
+      node: "cleandir",
+      label: "output",
+    });
+    expect(describeStage(cleaning)).toBe("Очистка папки результата · output");
+    use("en");
+    expect(describeStage(cleaning)).toBe("Cleaning the output folder · output");
+  });
+
+  it("tells the PSDs from the images", () => {
+    const label = "Folder Writer PSD";
+    for (const stage of ["read", "process"] as const)
+      expect(describeStage(frame({ stage, node: "psd_compose", label }))).toBe(
+        "Сборка PSD",
+      );
+  });
+
   it("falls back to the label and then to preparing", () => {
     expect(describeStage(frame({ label: "worker busy" }))).toBe("worker busy");
     expect(describeStage(frame({}))).toBe("Подготовка…");
