@@ -1,19 +1,21 @@
 import { effect, onCleanup } from "reze-js";
 import { storage } from "~/lib/storage";
 
-export const persist = (key: string, value: () => unknown): void => {
-  let unsaved: string | undefined;
+/** An `undefined` value is not written. */
+export const persist = (key: () => string, value: () => unknown): void => {
+  let unsaved: { key: string; text: string | undefined } | undefined;
   let timer: number | undefined;
 
   const save = () => {
-    if (unsaved === undefined) return;
     // a full or blocked storage keeps the app usable: the write is lost
-    storage.set(key, unsaved);
+    if (unsaved?.text !== undefined) storage.set(unsaved.key, unsaved.text);
     unsaved = undefined;
   };
 
   effect(() => {
-    unsaved = JSON.stringify(value());
+    const next = { key: key(), text: JSON.stringify(value()) };
+    if (unsaved?.key !== next.key) save();
+    unsaved = next;
     clearTimeout(timer);
     timer = window.setTimeout(save, 300);
   });

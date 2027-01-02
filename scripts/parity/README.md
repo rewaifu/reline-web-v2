@@ -44,7 +44,7 @@ Determinism check: run `collectReport` twice on the same origin and compare `JSO
 - `tabs`: every config-panel tab opens and shows its headline.
 - `code`: export text, textarea vs highlight measurements, valid edit applies, invalid edit shows error.
 - `presets`: apply the first preset.
-- `persistence`: `reline-web:config` after debounce, reload restores the stack.
+- `persistence`: the stack in `localStorage` after debounce, reload restores it.
 - `plugins`: empty state, catalog, no install without consent.
 
 Origins are normalised to `<origin>` and UUIDs to `uid#N`, so reports from different hosts compare directly.

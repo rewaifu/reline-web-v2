@@ -3,7 +3,12 @@ import type { Component } from "~/types/component";
 import { sanitizeNodes } from "~/lib/node-shape";
 import { storage } from "~/lib/storage";
 import { seedModelNames } from "~/lib/model-db";
-import { CHANGED_AT_KEY, SAVED_AT_KEY, STORAGE_KEY } from "~/constants";
+import {
+  openStack,
+  readStack,
+  stackKey,
+  type StackRecord,
+} from "~/lib/stack-record";
 import { createDefaultNodes } from "~/lib/nodes";
 import { locale } from "~/lib/i18n";
 import { RUN_ID_KEY, runClient } from "~/lib/run-client";
@@ -40,12 +45,11 @@ import {
 import { Workspace } from "~/routes/workspace/workspace";
 import "~/styles/global.scss";
 
-const loadNodes = (): StackNode[] => {
+const loadNodes = (saved: unknown): StackNode[] => {
   // Every entry is parsed, not trusted: a tree written by an older build,
   // truncated by a full quota or hand-edited carries shapes the forms read
   // during render, and a throw there would break the render.
   // Unreadable storage and corrupt JSON both come back as `undefined`.
-  const saved = storage.getJson(STORAGE_KEY);
   const nodes = sanitizeNodes(saved);
   const emptied = Array.isArray(saved) && saved.length === 0;
   return nodes.length > 0 || emptied ? nodes : createDefaultNodes();
@@ -58,7 +62,9 @@ const contentOf = (nodes: readonly StackNode[]): string =>
   );
 
 export const App: Component = () => {
-  const nodes = store(loadNodes());
+  let address = endpoint();
+  const kept = openStack(address);
+  const nodes = store(loadNodes(kept.nodes));
   const dispatch = createNodesDispatch(nodes);
   // code outside the component tree (plugins) reaches the stack through this
   onCleanup(bindStore(nodes, dispatch));
@@ -132,12 +138,22 @@ export const App: Component = () => {
     untrack(() => syncFavicon(faviconStatusFor(phase, percent, last)));
   });
 
+  let changedAt = signal(kept.changedAt);
+  let savedAt = signal(kept.savedAt);
+  /** The change that another tab with this address made: that tab saves it. */
+  let takenAt = signal<number | undefined>(undefined);
   // Single write path for persistence: any store change lands in localStorage.
   // The compute must read through the store: a snapshot taken here would only
   // persist the initial state. The write is debounced: serialisation subscribes
   // to every option leaf, so typing in a number field would otherwise block the
   // main thread once per keystroke.
-  persist(STORAGE_KEY, () => nodes);
+  persist(
+    () => stackKey(endpoint()),
+    () =>
+      changedAt === takenAt
+        ? undefined
+        : { nodes, changedAt, savedAt, usedAt: Date.now() },
+  );
 
   const refresh = window.setInterval(() => {
     if (!document.hidden) void refreshPresets();
@@ -149,10 +165,6 @@ export const App: Component = () => {
   const initial = contentOf(nodes);
   const stack = computed(contentOf(nodes));
   let dated = initial;
-  let changedAt = signal(Number(storage.get(CHANGED_AT_KEY)) || -1);
-  let savedAt = signal(Number(storage.get(SAVED_AT_KEY)) || -1);
-  persist(CHANGED_AT_KEY, () => changedAt);
-  persist(SAVED_AT_KEY, () => savedAt);
   effect(() => {
     if (stack === dated) return;
     dated = stack;
@@ -161,12 +173,38 @@ export const App: Component = () => {
     changedAt = Math.max(Date.now(), changedAt + 1, draftAt + 1);
   });
 
+  /** The change that gave way to the draft: no news when another tab writes it. */
+  let replacedAt: number | undefined;
+  const show = (stored: StackRecord) => {
+    nodes.splice(0, nodes.length, ...loadNodes(stored.nodes));
+    dated = stack;
+    changedAt = stored.changedAt;
+    savedAt = stored.savedAt;
+  };
+  const takeFromOtherTabs = () => {
+    const stored = readStack(endpoint());
+    if (!stored || stored.changedAt <= changedAt) return;
+    if (stored.changedAt === replacedAt) return;
+    show(stored);
+    takenAt = changedAt;
+    asked = current();
+  };
+  window.addEventListener("storage", takeFromOtherTabs);
+  onCleanup(() => window.removeEventListener("storage", takeFromOtherTabs));
+
   // Never send the browser's saved presets to an arbitrary ?api= URL.
   const current = () => ({ at: changedAt, stack });
   let asked = untrack(current);
   let opened = false;
   effect(() => {
     const url = endpoint();
+    if (url !== address) {
+      address = url;
+      opened = false;
+      takenAt = undefined;
+      const own = readStack(url);
+      if (own) untrack(() => show(own));
+    }
     const disk = presetsDisk();
     const auto =
       endpointConfigured() &&
@@ -202,16 +240,17 @@ export const App: Component = () => {
           dispatch({ type: NodesActionType.IMPORT, payload: draft.nodes }),
         );
         dated = stack;
+        replacedAt = changedAt;
         changedAt = draftAt;
       }
     }
     // opened just now, or saved by a page that did not get the answer
     if (draft && draftAt === changedAt) savedAt = draftAt;
     const at = changedAt;
-    if (!isNew(at)) return;
+    if (!isNew(at) || at === takenAt) return;
     const timer = window.setTimeout(() => {
       void saveDraft(JSON.parse(JSON.stringify(nodes)), at).then((ok) => {
-        if (ok) savedAt = at;
+        if (ok && url === address) savedAt = at;
       });
     }, 750);
     onCleanup(() => clearTimeout(timer));

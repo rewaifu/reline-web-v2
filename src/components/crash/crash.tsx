@@ -1,9 +1,10 @@
 import { CopyReport } from "~/components/copy-report/copy-report";
-import { CHANGED_AT_KEY, STORAGE_KEY } from "~/constants";
 import type { Component } from "~/types/component";
 import { crashReport, errorDetail } from "~/lib/error-report";
 import { t } from "~/lib/i18n";
+import { readStack, stackKey } from "~/lib/stack-record";
 import { storage } from "~/lib/storage";
+import { endpoint } from "~/lib/ws";
 import styles from "./crash.module.scss";
 
 /** Rendered by the workspace error boundary.
@@ -37,11 +38,16 @@ export const BrokenPart: Component<BrokenPartProps> = (props) => (
  * config it loaded, and a plain reload would only crash again. Exported
  * without the reload so a test can check what it clears. */
 export const clearStoredNodes = (): void => {
+  const now = Date.now();
+  const last = readStack(endpoint())?.changedAt ?? 0;
   // storage unavailable (private mode): the reload still gets a fresh tree
-  storage.remove(STORAGE_KEY);
-  // or the same tree would come back from the runner's disk
-  const changedAt = Number(storage.get(CHANGED_AT_KEY)) || 0;
-  storage.set(CHANGED_AT_KEY, String(Math.max(Date.now(), changedAt + 1)));
+  storage.setJson(stackKey(endpoint()), {
+    // or the same tree would come back from the runner's disk
+    changedAt: Math.max(now, last + 1),
+    usedAt: now,
+  });
+  // the page takes it too, or it may still write the old tree on its way out
+  window.dispatchEvent(new Event("storage"));
 };
 
 export const Crash: Component<CrashProps> = (props) => {

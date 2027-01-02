@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { STORAGE_KEY } from "~/constants";
 import { crashReport, errorDetail, runReport } from "~/lib/error-report";
 import { failureHint, failureLine, readFailure } from "~/lib/failure";
 import { message, setLocale } from "~/lib/i18n";
 import { setLinkReport } from "~/lib/link-status";
 import type { RunMessage, RunTrouble } from "~/lib/run-client";
+import { stackKey } from "~/lib/stack-record";
+import { endpoint } from "~/lib/ws";
 import type { PureConfig } from "~/types/node";
 
 const CONFIG: PureConfig = {
@@ -202,13 +203,17 @@ describe("crashReport", () => {
   it("carries the error and the nodes that were on screen", () => {
     vi.stubGlobal("localStorage", {
       getItem: (key: string) =>
-        key === STORAGE_KEY ? '[{"uid":"a","type":"level"}]' : null,
+        key === stackKey(endpoint())
+          ? '{"nodes":[{"uid":"a","type":"level"}]}'
+          : null,
     });
     const report = crashReport("TypeError: x is undefined\n    at Form");
     expect(report).toContain(
       "## interface error\nTypeError: x is undefined\n    at Form",
     );
-    expect(report).toContain('## nodes as saved\n[{"uid":"a","type":"level"}]');
+    expect(report).toContain(
+      '## nodes as saved\n{"nodes":[{"uid":"a","type":"level"}]}',
+    );
   });
 });
 

@@ -1,9 +1,11 @@
 import { cleanup, fire, mount, tick } from "@rezejs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "~/App";
-import { LAYOUT_STORAGE_KEY, STORAGE_KEY } from "~/constants";
+import { LAYOUT_STORAGE_KEY } from "~/constants";
 import { dispatchAction, stackNodes } from "~/context/store-bridge";
 import { setLocale, t } from "~/lib/i18n";
+import { stackKey } from "~/lib/stack-record";
+import { endpoint } from "~/lib/ws";
 import { NodesActionType } from "~/types/actions";
 
 // jsdom has no layout, and placing a menu in it takes seconds
@@ -32,7 +34,8 @@ const close = () => window.dispatchEvent(new Event("pagehide"));
 const goToBackground = () =>
   document.dispatchEvent(new Event("visibilitychange"));
 
-const savedStack = () => localStorage.getItem(STORAGE_KEY);
+const STACK_KEY = stackKey(endpoint());
+const savedStack = () => localStorage.getItem(STACK_KEY);
 const savedLayout = () => localStorage.getItem(LAYOUT_STORAGE_KEY);
 
 beforeEach(() => {
@@ -74,7 +77,7 @@ it.each([
 });
 
 it("a page where nothing was changed keeps what another tab has saved", () => {
-  localStorage.setItem(STORAGE_KEY, "another stack");
+  localStorage.setItem(STACK_KEY, "another stack");
   localStorage.setItem(LAYOUT_STORAGE_KEY, "another layout");
   goToBackground();
   close();
@@ -113,7 +116,7 @@ it("several changes in a row are written once", () => {
   vi.advanceTimersByTime(100);
   expect(savedStack()).toContain("/raws/ch06");
   close();
-  const writes = write.mock.calls.filter(([key]) => key === STORAGE_KEY);
+  const writes = write.mock.calls.filter(([key]) => key === STACK_KEY);
   expect(writes).toHaveLength(1);
 });
 

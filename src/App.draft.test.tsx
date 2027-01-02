@@ -11,10 +11,14 @@ vi.mock("~/components/ui/menu-position", () => ({
 
 const HOME = "ws://127.0.0.1:8000/run";
 const OTHER = "ws://127.0.0.1:9000/run";
+/** Nobody answers there. */
+const AWAY = "ws://127.0.0.1:9001/run";
 
 /** The runners' disks. */
 let disks: Record<string, Map<string, string>>;
 let down: boolean;
+/** Whether the runners have a folder for presets. */
+let enabled: boolean;
 /** Methods that do their work and then fail: what each one fails with. */
 let failing: Record<string, string>;
 /** How long a runner takes to answer, and to give one preset. */
@@ -49,7 +53,7 @@ const open = async (runner = HOME) => {
       await new Promise((resolve) => setTimeout(resolve, ms));
       if (down) throw new Error("no link");
       if (method === "config_list")
-        return { entries: [...files.keys()], enabled: true };
+        return { entries: [...files.keys()], enabled };
       if (method === "config_write") {
         const { pipeline, ...file } = JSON.parse(String(data.content));
         const pipeline_sha256 = pipeline === null ? null : "digest";
@@ -89,12 +93,24 @@ const open = async (runner = HOME) => {
 
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
-/** Another browser changes the stack and saves it on the same disk. */
-const changeElsewhere = (path: string, clockAhead = 0) => {
-  const file = draft();
+/** Another browser changes the stack and saves it on the disk of this runner. */
+const changeElsewhere = (path: string, clockAhead = 0, runner = HOME) => {
+  const file = draft() ?? draft(OTHER);
   file.nodes[0].options.path = path;
   const changed_at = Date.now() + clockAhead;
-  disks[HOME].set("draft.json", JSON.stringify({ ...file, changed_at }));
+  disks[runner].set("draft.json", JSON.stringify({ ...file, changed_at }));
+};
+
+const stored = (runner = HOME) =>
+  localStorage.getItem(`reline-web:stack:${runner}`) ?? "";
+
+/** Another tab with the same link changes the stack. */
+const changeInOtherTab = (path: string) => {
+  const record = JSON.parse(stored());
+  record.nodes[0].options.path = path;
+  record.changedAt = Date.now();
+  localStorage.setItem(`reline-web:stack:${HOME}`, JSON.stringify(record));
+  window.dispatchEvent(new StorageEvent("storage"));
 };
 
 /** The stack was changed and saved here, then changed in another browser. */
@@ -112,6 +128,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   disks = { [HOME]: new Map(), [OTHER]: new Map() };
   down = false;
+  enabled = true;
   failing = {};
   delay = 10;
   presetDelay = 10;
@@ -120,6 +137,11 @@ beforeEach(() => {
     getItem: (key: string) => entries.get(key) ?? null,
     setItem: (key: string, value: string) => void entries.set(key, value),
     removeItem: (key: string) => void entries.delete(key),
+    clear: () => entries.clear(),
+    key: (at: number) => [...entries.keys()][at] ?? null,
+    get length() {
+      return entries.size;
+    },
   });
   vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
   vi.stubGlobal("matchMedia", () => new EventTarget());
@@ -170,6 +192,27 @@ it("what was changed without the runner gets to its disk later", async () => {
   const second = await open();
   await wait(1000);
   expect(second.path()).toBe("/raws/ch06");
+  expect(draftPath()).toBe("/raws/ch06");
+});
+
+it("what was changed without the runner gets to its disk when its address is entered", async () => {
+  const home = await open();
+  await wait(1000);
+  home.setPath("/raws/ch05");
+  await wait(1000);
+  down = true;
+  home.setPath("/raws/ch06");
+  await wait(1000);
+  down = false;
+  const other = await open(OTHER);
+  await wait(1000);
+  other.setPath("/raws/ch07");
+  await wait(1000);
+  expect(draftPath()).toBe("/raws/ch05");
+
+  other.setRunner(HOME);
+  await wait(1000);
+  expect(other.path()).toBe("/raws/ch06");
   expect(draftPath()).toBe("/raws/ch06");
 });
 
@@ -324,7 +367,178 @@ it("each runner opens the stack from its own disk", async () => {
   expect(draftPath()).toBe("/raws/ch05");
   again.setRunner(OTHER);
   await wait(1000);
+  expect(again.path()).toBe("/raws/ch06");
   expect(draftPath(OTHER)).toBe("/raws/ch06");
+  again.setRunner(HOME);
+  await wait(1000);
+  expect(again.path()).toBe("/raws/ch05");
+  expect(draftPath()).toBe("/raws/ch05");
+});
+
+it("each link has its own stack, a new one begins with the last", async () => {
+  enabled = false;
+  const home = await open();
+  home.setPath("/raws/ch05");
+  await wait(0);
+  const other = await open(OTHER);
+  expect(other.path()).toBe("/raws/ch05");
+  other.setPath("/raws/ch06");
+  await wait(0);
+
+  expect((await open(OTHER)).path()).toBe("/raws/ch06");
+  const again = await open();
+  expect(again.path()).toBe("/raws/ch05");
+  again.setRunner(OTHER);
+  await wait(0);
+  expect(again.path()).toBe("/raws/ch06");
+  again.setRunner(HOME);
+  await wait(0);
+  expect(again.path()).toBe("/raws/ch05");
+});
+
+it("an address that is entered shows the nodes of its disk", async () => {
+  const tab = await open();
+  await wait(1000);
+  tab.setPath("/raws/ch05");
+  await wait(1000);
+  changeElsewhere("/raws/ch07", -3_600_000, OTHER);
+  tab.setRunner(OTHER);
+  await wait(1000);
+  expect(tab.path()).toBe("/raws/ch07");
+
+  tab.setRunner(HOME);
+  await wait(1000);
+  expect(tab.path()).toBe("/raws/ch05");
+  expect(draftPath(OTHER)).toBe("/raws/ch07");
+});
+
+it("a later draft of the address that is entered is opened", async () => {
+  const other = await open(OTHER);
+  await wait(1000);
+  other.setPath("/raws/ch05");
+  await wait(1000);
+  disks[HOME] = new Map(disks[OTHER]);
+  changeElsewhere("/raws/ch07", 0, OTHER);
+  const home = await open();
+  await wait(1000);
+  home.setPath("/raws/ch06");
+  await wait(1000);
+  home.setRunner(AWAY);
+  await wait(1000);
+  home.setRunner(OTHER);
+  await wait(1000);
+  expect(home.path()).toBe("/raws/ch07");
+});
+
+it("the draft of a runner that was left is not opened at an address whose disk is not asked", async () => {
+  const lan = "ws://192.168.0.5:8000/run";
+  const other = await open(lan);
+  other.setPath("/raws/ch06");
+  await wait(1000);
+  const home = await open();
+  await wait(1000);
+  delay = 500;
+  home.setPath("/raws/ch05");
+  await wait(1000);
+  home.setRunner(lan);
+  await wait(1000);
+  expect(draftPath()).toBe("/raws/ch05");
+  expect(home.path()).toBe("/raws/ch06");
+  expect(JSON.parse(stored(lan)).savedAt).toBe(-1);
+});
+
+it("a change made right before another address is entered stays at the first one", async () => {
+  const tab = await open();
+  await wait(1000);
+  tab.setPath("/raws/ch05");
+  await wait(0);
+  tab.setRunner(OTHER);
+  await wait(0);
+  tab.setPath("/raws/ch06");
+  await wait(1000);
+
+  expect((await open()).path()).toBe("/raws/ch05");
+});
+
+it("a change made in another tab with the same link is shown at once", async () => {
+  const tab = await open();
+  await wait(1000);
+  tab.setPath("/raws/ch05");
+  await wait(1000);
+  const uids = tab.uids();
+  changeInOtherTab("/raws/ch06");
+  const written = stored();
+  expect(tab.path()).toBe("/raws/ch06");
+  expect(tab.uids()).toEqual(uids);
+
+  await wait(1000);
+  expect(stored()).toBe(written);
+  expect(draftPath()).toBe("/raws/ch05");
+
+  tab.setPath("/raws/ch07");
+  await wait(1000);
+  expect(stored()).toContain("/raws/ch07");
+  expect(draftPath()).toBe("/raws/ch07");
+});
+
+it("a change taken from another tab is not replaced by an earlier draft", async () => {
+  const tab = await openAfterAnother(500);
+  await wait(700);
+  changeInOtherTab("/raws/ch08");
+  await wait(3000);
+  expect(tab.path()).toBe("/raws/ch08");
+});
+
+it.each(["opened", "entered"])(
+  "the stack that gave way to the draft of an address that is %s does not come back",
+  async (how) => {
+    const other = await open(OTHER);
+    await wait(1000);
+    other.setPath("/raws/ch05");
+    await wait(1000);
+    changeElsewhere("/raws/ch07", -3_600_000);
+    delay = 500;
+    let tab = await open();
+    if (how === "entered") {
+      await wait(500);
+      const before = await open(OTHER);
+      before.setPath("/raws/ch06");
+      await wait(0);
+      tab = await open(OTHER);
+      tab.setRunner(HOME);
+    }
+    await wait(1100);
+    expect(tab.path()).toBe("/raws/ch07");
+    expect(stored()).toContain("/raws/ch05");
+    window.dispatchEvent(new StorageEvent("storage"));
+    expect(tab.path()).toBe("/raws/ch07");
+  },
+);
+
+it("nodes taken from another tab stay with this one at another address", async () => {
+  enabled = false;
+  const tab = await open();
+  tab.setPath("/raws/ch05");
+  await wait(1000);
+  changeInOtherTab("/raws/ch06");
+  await wait(1000);
+  tab.setRunner(OTHER);
+  await wait(1000);
+  const home = await open();
+  home.setPath("/raws/ch07");
+  await wait(1000);
+  expect((await open(OTHER)).path()).toBe("/raws/ch06");
+});
+
+it("a tab where a later change was made does not take an earlier one", async () => {
+  const tab = await open();
+  await wait(1000);
+  changeInOtherTab("/raws/ch05");
+  await wait(1000);
+  tab.setPath("/raws/ch06");
+  window.dispatchEvent(new StorageEvent("storage"));
+  await wait(1000);
+  expect(tab.path()).toBe("/raws/ch06");
 });
 
 it("what was saved without an answer does not go to another runner", async () => {
@@ -396,4 +610,18 @@ it("nodes that were reset do not come back from the disk", async () => {
   await wait(1000);
   expect(third.path()).not.toBe("/raws/ch07");
   expect(draftPath()).toBe(third.path());
+});
+
+it("nodes that were reset do not come back with the answer to their last save", async () => {
+  const first = await open();
+  await wait(1000);
+  delay = 500;
+  first.setPath("/raws/ch05");
+  await wait(1000);
+  first.clearStoredNodes();
+  await wait(1000);
+
+  const second = await open();
+  await wait(3000);
+  expect(second.path()).not.toBe("/raws/ch05");
 });

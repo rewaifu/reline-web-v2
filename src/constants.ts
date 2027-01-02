@@ -1,6 +1,3 @@
-export const STORAGE_KEY = "reline-web:config";
-export const CHANGED_AT_KEY = "reline-web:changedAt";
-export const SAVED_AT_KEY = "reline-web:savedAt";
 // v2: the node outline on the left is closed by default now — a stored v1 layout
 // would keep it open for everyone who ever loaded the page
 export const LAYOUT_STORAGE_KEY = "reline-web:layout:v2";

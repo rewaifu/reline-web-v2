@@ -250,9 +250,10 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
   hidden `Switch.Input` checkboxes first (role `switch`).
 - `blur()` only fires on a focused element — `el.focus()` before testing commit paths.
 - `NumberRow` clamps typed values on commit (`min`/`max`); the stepper buttons clamp too.
-- localStorage (`reline-web:config`) holds the raw `StackNode[]`; it is written debounced
-  (300 ms), so poll after ~500 ms before asserting persistence. Closing or hiding the page
-  writes at once (`persist` in `src/hooks/use-persist.ts`, the panel layout goes through it too).
+- localStorage (`reline-web:stack:<runner address>`) holds the stack of each address, see
+  `src/lib/stack-record.ts`; it is written debounced (300 ms), so poll after ~500 ms before
+  asserting persistence. Closing or hiding the page writes at once (`persist` in
+  `src/hooks/use-persist.ts`, the panel layout goes through it too).
 - `browser.open({ viewport })` ignores `isMobile`/`hasTouch` and `tab.screenshot({ path })`
   does not always write the file — for phone emulation and screenshots use raw Puppeteer
   inside `tab.run`: `page.setViewport({ …, isMobile: true, hasTouch: true })`,
@@ -632,7 +633,10 @@ gone is deleted here too, unless the whole folder is suddenly empty. Each file i
 which the runner keeps in `pipelines/`.
 
 `draft.json` is the stack on the screen, written 750 ms after a change with the time of the change (`changed_at`; in
-the browser `reline-web:changedAt`, and `reline-web:savedAt` for the last change a disk has). At the first sync of a
-page the draft is read before the presets and opened at once, unless this browser has a later change that no disk has
-yet. Folding a card is not a change.
+the browser the record of the address has `changedAt`, and `savedAt` for the last change a disk has). At the first
+sync of an address the draft is read before the presets and opened at once, unless this browser has a later change that
+no disk has yet. Folding a card is not a change.
+An address seen for the first time begins with the stack changed last in this browser, or with the nodes of the tab
+where it was entered. Tabs with the same address take each other's changes from the `storage` event; the tab where the
+change was made is the one that saves it.
 A later draft, or one that cannot be read, is never overwritten until something is changed here.

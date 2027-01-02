@@ -2,8 +2,10 @@ import { cleanup, mount, settle, tick } from "@rezejs/testing-library";
 import type { Component } from "~/types/component";
 import { signal } from "reze-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { STORAGE_KEY } from "~/constants";
 import { setLocale } from "~/lib/i18n";
+import { openStack, readStack, stackKey } from "~/lib/stack-record";
+import { storage } from "~/lib/storage";
+import { endpoint } from "~/lib/ws";
 import { Errored } from "../errored/errored";
 import { BrokenPart, Crash, clearStoredNodes } from "./crash";
 
@@ -92,18 +94,30 @@ describe("clearStoredNodes", () => {
       getItem: (key: string) => entries.get(key) ?? null,
       setItem: (key: string, value: string) => void entries.set(key, value),
       removeItem: (key: string) => void entries.delete(key),
+      key: (at: number) => [...entries.keys()][at] ?? null,
+      get length() {
+        return entries.size;
+      },
     });
   });
 
   afterEach(() => vi.unstubAllGlobals());
 
   it("drops the saved tree and leaves everything else alone", () => {
-    localStorage.setItem(STORAGE_KEY, '[{"uid":"a","type":"level"}]');
+    const nodes = [{ uid: "a", type: "level" }];
+    const usedAt = Date.now();
+    const changedAt = usedAt + 1000;
+    for (const address of [endpoint(), "ws://other/run"])
+      storage.setJson(stackKey(address), { nodes, changedAt, usedAt });
     localStorage.setItem("reline-web:runEndpoint", "ws://runner/run");
 
     clearStoredNodes();
 
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(openStack("ws://new/run").nodes).toBeUndefined();
+    const own = readStack(endpoint());
+    expect(own?.nodes).toBeUndefined();
+    expect(own?.changedAt).toBeGreaterThan(changedAt);
+    expect(readStack("ws://other/run")?.nodes).toEqual(nodes);
     // a crash screen must not take the run address or presets with it
     expect(localStorage.getItem("reline-web:runEndpoint")).toBe(
       "ws://runner/run",

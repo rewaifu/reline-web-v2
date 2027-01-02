@@ -176,7 +176,7 @@ export const presetsDisk = (): PresetsDisk =>
   disk === "syncing" || diskAddress === endpoint() ? disk : "idle";
 /** `null`: the file is there, but it cannot be read. */
 let draft = signal<ConfigPreset | null | undefined>(undefined);
-export const diskDraft = () => draft;
+export const diskDraft = () => (diskAddress === endpoint() ? draft : undefined);
 
 /** Why the disk is `failed`. */
 let diskProblem = signal<LocalText | undefined>(undefined);
@@ -239,7 +239,10 @@ export const refreshPresets = async (): Promise<void> => {
 export const syncPresets = async (): Promise<void> => {
   if (disk === "syncing") return;
   const address = endpoint();
-  if (address !== diskAddress) knownFiles.clear();
+  if (address !== diskAddress) {
+    knownFiles.clear();
+    draft = undefined;
+  }
   diskAddress = address;
   disk = "syncing";
   diskProblem = undefined;

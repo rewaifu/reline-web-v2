@@ -1,9 +1,9 @@
-import { STORAGE_KEY } from "~/constants";
 import type { Failure } from "~/lib/failure";
 import { locale, render, type LocalText } from "~/lib/i18n";
 import { linkReport } from "~/lib/link-status";
 import { pluginStore } from "~/lib/plugins/store";
 import type { RunMessage, RunRecord, RunTrouble } from "~/lib/run-client";
+import { stackKey } from "~/lib/stack-record";
 import { storage } from "~/lib/storage";
 import { endpoint } from "~/lib/ws";
 import type { PureConfig } from "~/types/node";
@@ -195,5 +195,5 @@ export const crashReport = (error: unknown): string =>
   report([
     section("interface error", errorDetail(error)),
     environment(endpoint().trim()),
-    section("nodes as saved", storage.get(STORAGE_KEY) ?? "none"),
+    section("nodes as saved", storage.get(stackKey(endpoint())) ?? "none"),
   ]);

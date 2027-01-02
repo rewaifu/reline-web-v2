@@ -7,7 +7,7 @@
 // structure. Every step returns {ok, details}; a thrown error is recorded as
 // {ok:false, details:{error}} and the run continues.
 
-const CONFIG_KEY = "reline-web:config";
+const CONFIG_KEY = "reline-web:stack:ws://127.0.0.1:8000/run";
 const LAYOUT_KEY = "reline-web:layout:v2";
 const UUID_RE =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
@@ -256,6 +256,8 @@ const SET_TEXTAREA = (value) => {
 };
 
 const READ_STORAGE = (key) => localStorage.getItem(key);
+const READ_NODES = (key) =>
+  JSON.stringify(JSON.parse(localStorage.getItem(key))?.nodes ?? null);
 const LIST_STORAGE_KEYS = () => Object.keys(localStorage).sort();
 
 // ---- node-side helpers ----
@@ -1022,24 +1024,24 @@ export async function collect(page, origin, options = {}) {
       waitMs,
     );
     await sleep(550);
-    const raw = await page.evaluate(READ_STORAGE, CONFIG_KEY);
+    const raw = await page.evaluate(READ_NODES, CONFIG_KEY);
     const cards = await cardsNow();
     return {
-      ok: raw !== null,
+      ok: raw !== "null",
       details: {
-        raw: raw === null ? null : JSON.parse(raw),
+        raw: JSON.parse(raw),
         cards: cards.map((c) => c.name),
       },
     };
   });
 
   await run("persistence", "reload", async () => {
-    const rawBefore = await page.evaluate(READ_STORAGE, CONFIG_KEY);
+    const rawBefore = await page.evaluate(READ_NODES, CONFIG_KEY);
     const beforeCards = (await cardsNow()).map((c) => c.name);
     const ready = await reloadApp();
     await sleep(400);
     const afterCards = (await cardsNow()).map((c) => c.name);
-    const rawAfter = await page.evaluate(READ_STORAGE, CONFIG_KEY);
+    const rawAfter = await page.evaluate(READ_NODES, CONFIG_KEY);
     return {
       ok: ready && JSON.stringify(beforeCards) === JSON.stringify(afterCards),
       details: {

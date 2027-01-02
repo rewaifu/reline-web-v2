@@ -87,7 +87,10 @@ export const createColumnsLayout = () => {
 
   // Layout changes stream in per pointermove frame during a column drag —
   // a synchronous localStorage write per frame would stutter the gesture.
-  persist(LAYOUT_STORAGE_KEY, () => layout);
+  persist(
+    () => LAYOUT_STORAGE_KEY,
+    () => layout,
+  );
 
   let active: ActiveResize | null = null;
 
