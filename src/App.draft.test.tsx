@@ -272,6 +272,45 @@ it("a draft that the editor opens is told from what the user imports", async () 
   ]);
 });
 
+it("nodes of another address are told from it too, those of another tab are not", async () => {
+  enabled = false;
+  const other = await open(OTHER);
+  other.setPath("/raws/ch05");
+  await wait(1000);
+  const tab = await open();
+  const { onStoreAction } = await import("~/context/actions");
+  const seen: unknown[] = [];
+  onStoreAction(({ type, origin }) => seen.push([type, origin, tab.path()]));
+  tab.setPath("/raws/ch06");
+  await wait(1000);
+  changeInOtherTab("/raws/ch07");
+  tab.setRunner(OTHER);
+  await wait(1000);
+  expect(seen).toEqual([
+    ["CHANGE", undefined, "/raws/ch06"],
+    ["IMPORT", "disk", "/raws/ch05"],
+  ]);
+});
+
+it("what a plugin does with the nodes of another address does not replace a later draft", async () => {
+  const other = await open(OTHER);
+  await wait(1000);
+  other.setPath("/raws/ch05");
+  await wait(1000);
+  disks[HOME] = new Map(disks[OTHER]);
+  changeElsewhere("/raws/ch07", 0, OTHER);
+  const tab = await open();
+  await wait(1000);
+  const { onStoreAction } = await import("~/context/actions");
+  onStoreAction(({ origin }) => {
+    if (origin === "disk") tab.setPath(`${tab.path()}/fixed`);
+  });
+  tab.setRunner(OTHER);
+  await wait(1000);
+  expect(tab.path()).toBe("/raws/ch07/fixed");
+  expect(draftPath(OTHER)).toBe("/raws/ch07");
+});
+
 it.each(["timeout", "storage_lost"])(
   "a draft that was not given (%s) is asked for again",
   async (code) => {

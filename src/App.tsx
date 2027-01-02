@@ -15,6 +15,7 @@ import { RUN_ID_KEY, runClient } from "~/lib/run-client";
 import { faviconStatusFor, syncFavicon } from "~/lib/favicon-status";
 import type { StackNode } from "~/types/node";
 import { NodesActionType } from "~/types/actions";
+import { notifyObservers } from "~/context/actions";
 import { createNodesDispatch } from "~/context/reducer";
 import { pluginRuntime } from "~/lib/plugins/runtime";
 import { bindStore } from "~/context/store-bridge";
@@ -203,7 +204,16 @@ export const App: Component = () => {
       opened = false;
       takenAt = undefined;
       const own = readStack(url);
-      if (own) untrack(() => show(own));
+      if (own)
+        untrack(() => {
+          show(own);
+          notifyObservers({
+            type: NodesActionType.IMPORT,
+            payload: own.nodes,
+            origin: "disk",
+          });
+          dated = stack;
+        });
     }
     const disk = presetsDisk();
     const auto =

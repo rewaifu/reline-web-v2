@@ -26,7 +26,7 @@ export const storeActions = {
 export interface ObservedAction {
   type: string;
   payload?: unknown;
-  /** `disk`: an import that the editor made by itself, from the runner's disk. */
+  /** `disk`: an import that the editor made by itself, not the user. */
   origin?: string;
 }
 type Observer = (action: ObservedAction) => void;
