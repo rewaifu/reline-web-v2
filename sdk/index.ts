@@ -41,7 +41,7 @@ export type { Diagnostic } from "../src/lib/pipeline/types";
 export type { Frame } from "../src/lib/ws/codec";
 export type { StageHooks, Stage, HookOptions } from "../src/lib/pipeline/hooks";
 export type { AnyAction } from "../src/types/actions";
-export type { RunOutcome } from "../src/lib/run-client";
+export type { RunOutcome, RunProgress, RunRecord } from "../src/lib/run-client";
 export type { Failure } from "../src/lib/failure";
 export type {
   PureConfig,
@@ -50,6 +50,7 @@ export type {
   NodeOptions,
 } from "../src/types/node";
 export type { Analysis } from "../src/lib/config";
+export type { ConfigPreset } from "../src/lib/presets";
 export type { LocalText, MessageParams } from "../src/lib/i18n";
 
 /** The namespaces of the permissions a plugin was written for are present — not

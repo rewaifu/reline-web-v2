@@ -1,6 +1,7 @@
 import { signal } from "reze-js";
 import type { Component } from "~/types/component";
 import type { LocalText } from "~/lib/i18n";
+import type { ConfigPreset } from "~/lib/presets";
 import type { StackNode } from "~/types/node";
 import type { NodeCardProps } from "~/components/node-card/node-card";
 import type { AddNodeMenuProps } from "~/components/nodes-list/add-node-menu";
@@ -20,13 +21,20 @@ type Dispose = () => void;
 /** What each slot's host passes to its contributions. */
 export interface SlotContext {
   topbar: Record<string, never>;
+  "stack.summary": Record<string, never>;
   "stack.footer": Record<string, never>;
+  /** The address typed on the Run tab: whether it is complete, and putting it to use. */
+  "run.controls": { addressReady: () => boolean; applyAddress: () => void };
+  "preset.actions": { preset: ConfigPreset };
+  /** `text` is the config as it is shown, an edit that is not applied included. */
+  "code.actions": { text: () => string };
   "node.card.header": { node: StackNode };
   "node.card.footer": { node: StackNode };
 }
 
 /** The places a plugin may put a component. A slot gets the context its host
- * passes — `node.card.*` get `{ node }`, the others get nothing. */
+ * passes — `node.card.*` get `{ node }`, `preset.actions` gets `{ preset }`,
+ * `code.actions` gets `{ text }`, `run.controls` gets the address, the others get nothing. */
 export type SlotName = keyof SlotContext;
 
 /** The props of each host component a plugin may replace or wrap. */

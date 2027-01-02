@@ -26,6 +26,7 @@ import {
 import { endpointConfigured } from "~/lib/ws";
 import { render as localText, t, type LocalText } from "~/lib/i18n";
 import { errorText } from "~/lib/local-error";
+import { Slot } from "~/components/slot/slot";
 import { Icon } from "~/components/ui";
 import styles from "../config-panel.module.scss";
 
@@ -147,6 +148,7 @@ export const PresetsTab: Component = () => {
                 {localText(preset.description)}
               </span>
             </button>
+            <Slot name="preset.actions" context={{ preset }} />
             <button
               type="button"
               class={styles.presetDelete}

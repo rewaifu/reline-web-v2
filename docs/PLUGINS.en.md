@@ -185,7 +185,9 @@ brought to its schema.
 ### `api.ui`
 
 - `slot(name, Component, {order})` — `topbar` (the toolbar above the stack, its right side:
-  badges and small buttons), `stack.footer` (below the node list), `node.card.header` and
+  badges and small buttons), `stack.summary` (the same toolbar, after the number of nodes), `stack.footer` (below the node list), `run.controls` (the Run tab, under its
+  buttons; receives `{ addressReady, applyAddress }`: whether the address is complete, and putting it to use), `preset.actions` (a preset's row, before its ×; receives `{ preset }`),
+  `code.actions` (the buttons of the Code tab; receives `{ text }`, a function that returns the config shown), `node.card.header` and
   `node.card.footer` (the last two receive `{ node }`). Every contribution has its own error boundary.
 - `override(id, wrap)` — replace or wrap `NodeCard`, `NodeBody`, `AddNodeMenu`: `wrap` receives the
   previous component and returns the new one. If the new one throws while rendering, the previous
@@ -211,7 +213,7 @@ your hooks.
 ### `api.store`
 
 `nodes()` (the live stack, reactive), `dispatch(action)`, `action(type, reducer)` — your own
-actions, `observe(fn)`. A node can carry data: `CHANGE` with `ext: { "<id>": … }` (merged by key);
+actions, `observe(fn)` (an import with `origin: "disk"` was made by the editor, not the user). A node can carry data: `CHANGE` with `ext: { "<id>": … }` (merged by key);
 it travels with the node into the storage, the export (`meta.ext`) and the import.
 
 ### `api.ws`
@@ -224,7 +226,8 @@ it travels with the node into the storage, the export (`meta.ext`) and the impor
 ### `api.i18n`
 
 `add(locale, {key: string})`, `text(key, params)` — a `LocalText` for labels, diagnostics and tabs,
-`t(key, params)` — a string now (reactive in JSX). Lookup order: interface language → en → any → the key.
+`t(key, params)` — a string now (reactive in JSX), `render(text)` — the same for any `LocalText` of the
+editor: how a run ended, a diagnostic. Lookup order: interface language → en → any → the key.
 
 ### `api.storage`
 
@@ -232,13 +235,16 @@ it travels with the node into the storage, the export (`meta.ext`) and the impor
 
 ### `api.run` and `api.config`
 
-`run.start(config)` → `Promise<{ok, cancelled, text, warnings}>` when the run ends (rejects if a run
-is already going), `run.stop()`, `run.phase()`, `run.progress()`, `run.onFinish(fn)`.
+`run.start(config)` → `Promise<{ok, cancelled, text, warnings, lost, forgotten}>` when the run ends (rejects if a run
+is already going), `run.stop()`, `run.stopAsked()`, `run.phase()`, `run.progress()`, `run.record()` (the current or the last run: `runId`, and
+`startId` until the runner answers; if this page started it, also `config`, and for a start from the editor `uids`, the nodes of the stack it was made of), `run.recover(number)` (watch a run again), `run.onFinish(fn)`.
 `config.analyze(nodes)` → `{config, text, diagnostics, errors}`, `toPure`, `fromPure`,
-`parse(text)`, `replaceStack(nodes)`.
+`parse(text)`, `sanitize(nodes)` (stored nodes, a preset for one, as an import would take them), `replaceStack(nodes)`.
 
 In the result of a run `cancelled` is `true` whenever the run was asked to stop, together with
-`ok: true` if it completed all the same: do not start the next run after it.
+`ok: true` if it completed all the same: do not start the next run after it. `lost: true` means that the
+editor stopped watching before it learned how the run ended: the runner may be busy with it still and
+refuse the next one. `forgotten: true` means that the runner does not know this run: it was restarted, for one.
 
 ### The worker tier (`"sandbox": "worker"`)
 
@@ -313,7 +319,7 @@ and run inside a `memo`, which cannot wait for a message.
   Reze update run `pnpm sdk:exports` (`sdk/sdk.test.ts` fails when the list is stale).
 - A built plugin must not be formatted or edited by hand: the hash is pinned byte for byte
   (`public/plugins/**` is excluded from `oxfmt` and `oxlint`).
-- In this repository: `pnpm plugin:build` builds Config sequence and refreshes the catalog
+- In this repository: `pnpm plugin:build` builds Queue and refreshes the catalog
   `public/plugins/index.json`; `pnpm plugin:pin` publishes the no-build Writer suffix example to
   `public/plugins/examples/writer-suffix/` (**outside the catalog**); `pnpm plugin:catalog` only
   rebuilds the catalog. CI rebuilds everything and requires `public/plugins` to stay unchanged.
@@ -326,7 +332,7 @@ and run inside a `memo`, which cannot wait for a message.
 A deployer can ship plugins preinstalled instead of asking each user to install them. After `pnpm build`:
 
 ```bash
-pnpm plugin:bundle dist/client ../my-plugin/dist public/plugins/sequence
+pnpm plugin:bundle dist/client ../my-plugin/dist public/plugins/queue
 ```
 
 Each directory holds a pinned `plugin.json` and its entry (a `vite build` output with `relinePlugin()`, or
@@ -371,35 +377,46 @@ where samples that must not be recommended live.
 
 ## Examples
 
-### Config sequence (in the catalog)
+### Queue (in the catalog)
 
-`examples/sequence/` (built into `public/plugins/sequence/`, installed with the link
-`./plugins/sequence/plugin.json`). Builds a pipeline out of several configs and runs them one after
-another.
+`examples/queue/` (built into `public/plugins/queue/`, installed with the link
+`./plugins/queue/plugin.json`). Queues several configs and runs them one after another.
 
-Permissions: `ui` (a "Sequence" tab and a "Sequence 2/4" badge in the toolbar above the stack, visible
-from any tab), `storage` (steps survive a reload), `run` (starting a step and waiting for its end),
-`config` (reading, validating and building the steps' configs), `store` (take the current stack as a
-step), `i18n` (ru/en).
+Permissions: `ui` (the "Queue" tab and buttons on the Run, Presets and Code tabs), `storage` (steps survive a
+reload), `run` (starting a step and waiting for its end), `config` (reading, validating and opening the
+steps' configs), `store` (take the current stack and follow it while a step is open), `i18n` (ru/en).
 
-- **A step** = a full config. Sources: "Add current stack", "Import configs…" (several files; read
-  by the same import as the Code tab, so the legacy format works too), "Replace with the current
-  stack".
-- **Order and content**: ↑↓, a switch per step, renaming, "Load into the editor" (the step becomes
-  the stack for editing), removal.
-- **Running**: only enabled steps run, strictly one at a time — the next starts when the previous
-  has ended. Before starting, every step passes the same checks as a normal run
-  (`config.analyze`); with an error the step is `failed` and is not sent to the runner. "Stop at the
-  first failure" (on by default) or carry on. "Stop" stops the current run and drops the rest.
+- **A step** = a full config. Sources: the queue icon above the stack, next to "+" (the current stack), the queue icon of a preset and of
+  the Code tab (takes the text shown, even if the edit is not applied), "Import configs…" (several files; read by the same import as the Code tab, so the legacy format works too).
+- **Editing**: a click on a step opens it in the editor, and every change of the stack is saved into the
+  step. The stack that was there is set aside. The name of the open step is shown
+  above the stack; the × beside it, a click on an empty place of the Queue tab, removing the open step
+  and switching the plugin off give your stack back.
+  When the stack changed without the plugin (a later draft was opened from the runner's disk, for one), the
+  step is closed as it was, and the plugin asks before it replaces such a stack.
+- **Order and content**: a step is dragged by the grip on its left, like a node card: with the mouse, a
+  finger or ↑/↓; a switch per step, removal, "Clear queue" (removes the steps that were not run),
+  the name is edited in the open step.
+- **Running**: the queue's buttons are on both the Run tab and the Queue tab. Only enabled steps run, strictly one at a time. Steps added or moved
+  meanwhile count. Before starting, a step is validated (`config.analyze`); with an error it is `failed`
+  and is not sent to the runner. "Stop at the first failure" (on by default) or carry on. "Skip" stops the
+  step and begins the next one, "Stop" stops the whole queue. The queue also ends when the runner may be
+  busy with a step still (`lost`). A step's row tells how many images are done: `7/20`.
+- **Going on**: "Resume queue" is enabled when something is done and something is left. It waits for what the runner is
+  doing and goes on: the done and the skipped steps are not repeated, the failed and the stopped ones start anew. It
+  works after a reload of the page and after a lost link, too.
+- **One step**: the play button in its row. A step gets its status that way, and also when it is open in the editor and
+  started from the Run tab. "Reset queue", next to "Resume queue", makes every step waiting again.
 - When the runner puts the result of a step into `output_1` (`output` had files already), the steps
   after it read `output_1`. For the same reason steps do not gather their results in one folder: give
   each its own, `output/ch1` and `output/ch2`, and read them one by one as well.
-- If a run is already going (started from the Run tab), the step does not queue behind it but fails.
+- While a run started from the Run tab is going, the queue cannot be started from the beginning, and "Resume queue" waits for that run to end.
 
 The UI is built from `ui.kit`, so it looks like the native tabs.
 
-The source is a model for your own plugins: it uses `store`, `effect` with `untrack` for the side effect,
-`ui.slot`, `ui.panelTab`, `ui.styles` and an ru/en dictionary.
+The source is a model for your own plugins: it uses `store`, `ui.slot`, `ui.panelTab`, `ui.styles`,
+`store.observe` and an ru/en dictionary. Dragging comes from the editor's `src/hooks`: outside this
+repository you have to write your own.
 
 ### Writer suffix (example only)
 
@@ -410,7 +427,7 @@ The source is a model for your own plugins: it uses `store`, `effect` with `untr
 ## Testing a plugin
 
 The contract is checked against the real API: `createPluginApi` plus a real stack; only `runClient`
-is replaced (see `examples/sequence/sequence.test.tsx`). For install checks there are
+is replaced (see `examples/queue/queue.test.tsx`). For install checks there are
 `setModuleLoader` and `setWorkerFactory` (jsdom cannot import a Blob and has no Worker).
 
 ## Author checklist

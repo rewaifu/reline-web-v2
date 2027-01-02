@@ -33,7 +33,7 @@ pnpm typecheck           # tsc --noEmit
 pnpm test                # vitest, jsdom
 pnpm build               # static site into dist/client
 pnpm format              # oxfmt (ignores public/plugins/** and sdk/host-exports.json)
-pnpm plugin:build        # build examples/sequence and regenerate public/plugins/index.json
+pnpm plugin:build        # build examples/queue and regenerate public/plugins/index.json
 pnpm plugin:pin          # publish examples/writer-suffix to public/plugins/examples/
 pnpm plugin:bundle <site> <plugin-dir>...   # embed plugins into a built site (Tauri, company builds)
 pnpm plugin:catalog      # regenerate the catalog only
@@ -124,5 +124,5 @@ src/lib/ws/             codec, connection, hub, protocol
 src/lib/plugins/        manifest, loader, runtime, catalog, api, worker host
 src/lib/ui/registry.ts  slots, overrides, panel tabs
 sdk/                    @reline/plugin-sdk (definePlugin, relinePlugin Vite helper)
-examples/               sequence (in the catalog), writer-suffix (example only)
+examples/               queue (in the catalog), writer-suffix (example only)
 ```

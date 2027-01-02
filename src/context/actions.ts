@@ -23,7 +23,13 @@ export const storeActions = {
   get: (type: string): ActionReducer | undefined => reducers.get(type),
 };
 
-type Observer = (action: { type: string; payload?: unknown }) => void;
+export interface ObservedAction {
+  type: string;
+  payload?: unknown;
+  /** `disk`: an import that the editor made by itself, from the runner's disk. */
+  origin?: string;
+}
+type Observer = (action: ObservedAction) => void;
 const observers = new Set<Observer>();
 
 /** Told after every action that went through, in order. */
@@ -34,10 +40,7 @@ export const onStoreAction = (observer: Observer): Dispose => {
   };
 };
 
-export const notifyObservers = (action: {
-  type: string;
-  payload?: unknown;
-}): void => {
+export const notifyObservers = (action: ObservedAction): void => {
   for (const observer of observers) {
     try {
       observer(action);

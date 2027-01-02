@@ -73,6 +73,8 @@ const PATHS = {
     "M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4",
   ],
   play: ["M7 4v16l13 -8z"],
+  // a list with a play mark, as music players draw their queue
+  queue: ["M4 5h16", "M4 11h8", "M4 17h8", "M15 11v8l5 -4z"],
   stop: [
     "M5 5m0 2a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2z",
   ],

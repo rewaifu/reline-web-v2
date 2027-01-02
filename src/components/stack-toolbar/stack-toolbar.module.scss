@@ -9,7 +9,7 @@
 }
 
 .summary {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   margin: 0;
   overflow: hidden;
@@ -17,6 +17,13 @@
   font-size: var(--font-size-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+// takes the room the summary leaves, with or without a contribution
+.about {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 // plugin contributions and the right panel toggle stay together at the end,

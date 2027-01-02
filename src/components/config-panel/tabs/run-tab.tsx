@@ -18,6 +18,7 @@ import {
   type MessageDescriptor,
 } from "~/lib/i18n";
 import { errorText } from "~/lib/local-error";
+import { Slot } from "~/components/slot/slot";
 import { Icon } from "~/components/ui";
 import { runClient, type RunMessage } from "~/lib/run-client";
 import { healthUrl, isFinalLinkState, type LinkState } from "~/lib/link-probe";
@@ -192,7 +193,8 @@ export const RunTab: Component = () => {
       // last word to plugins: they may rewrite the config on its way out
       const config = await pipeline.applyAsync(checked.config, list);
       if (cancelled.aborted) return;
-      if (!run.start(url, config)) {
+      const uids = list.map(({ uid }) => uid);
+      if (!run.start(url, config, uids)) {
         run.report("error", "run.overtaken");
         return;
       }
@@ -361,6 +363,10 @@ export const RunTab: Component = () => {
           {run.stopAsked() ? t("panel.run.giveUp") : t("panel.run.stop")}
         </button>
       </div>
+      <Slot
+        name="run.controls"
+        context={{ addressReady: complete, applyAddress }}
+      />
       <div
         class={styles.runLink}
         data-tone={link() === undefined ? "none" : linkTone(link()!.state)}

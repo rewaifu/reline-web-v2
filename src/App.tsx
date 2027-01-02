@@ -237,7 +237,11 @@ export const App: Component = () => {
         contentOf(draft.nodes) !== asked.stack
       ) {
         untrack(() =>
-          dispatch({ type: NodesActionType.IMPORT, payload: draft.nodes }),
+          dispatch({
+            type: NodesActionType.IMPORT,
+            payload: draft.nodes,
+            origin: "disk",
+          }),
         );
         dated = stack;
         replacedAt = changedAt;

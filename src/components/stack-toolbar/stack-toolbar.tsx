@@ -72,6 +72,9 @@ export const StackToolbar: Component<StackToolbarProps> = (props) => {
           on: enabledCount(),
         })}
       </p>
+      <div class={styles.about}>
+        <Slot name="stack.summary" />
+      </div>
       <button
         type="button"
         class={styles.tool}

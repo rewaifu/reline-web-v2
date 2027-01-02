@@ -12,6 +12,7 @@ import { createNode, defaultOptions } from "~/lib/nodes";
 import { pipeline } from "~/lib/pipeline/hooks";
 import { restoreStockPresets, saveUserPreset } from "~/lib/presets";
 import type { StackNode } from "~/types/node";
+import { uiRegistry } from "~/lib/ui/registry";
 import { CodeTab, codeEdited } from "./code-tab";
 
 const clipboard = vi.hoisted(() => ({ copyText: vi.fn() }));
@@ -500,4 +501,24 @@ describe("an import while the runner is silent", () => {
     cleanup();
     expect(show().lines()).toEqual([]);
   });
+});
+
+it("gives plugins the text that is shown, an edit that is not applied too", async () => {
+  const seen: string[] = [];
+  const dispose = uiRegistry.slot("code.actions", (props) => (
+    <button
+      type="button"
+      aria-label="plugin"
+      onClick={() => seen.push(props.text())}
+    />
+  ));
+  const tab = show();
+  await tab.press("plugin");
+  await tab.press("Edit code");
+  await tab.type("{ not yet");
+  await tab.press("plugin");
+  await tab.press("Discard edit");
+  dispose();
+  expect(JSON.parse(seen[0]).nodes[0].type).toBe("folder_reader");
+  expect(seen[1]).toBe("{ not yet");
 });

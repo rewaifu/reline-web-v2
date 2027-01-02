@@ -62,7 +62,7 @@ runner that is too old for the editor gets no runs: the editor asks to update it
 | `pnpm typecheck`      | `tsc --noEmit`                                                         |
 | `pnpm test`           | Vitest (jsdom)                                                         |
 | `pnpm format`         | `oxfmt`                                                                |
-| `pnpm plugin:build`   | Build the Config sequence plugin and refresh the plugin catalog        |
+| `pnpm plugin:build`   | Build the Queue plugin and refresh the plugin catalog                  |
 | `pnpm plugin:pin`     | Publish the no-build example plugin to `public/plugins/examples/`      |
 | `pnpm plugin:bundle`  | Embed plugins into a built site (preinstalled, see docs/PLUGINS.en.md) |
 | `pnpm plugin:catalog` | Rebuild `public/plugins/index.json`                                    |
@@ -124,7 +124,7 @@ code hash before anything is installed. The catalog is `public/plugins/index.jso
 the manifests in `public/plugins/*/`.
 
 To write one, start with [docs/PLUGINS.en.md](docs/PLUGINS.en.md) (Russian:
-[docs/PLUGINS.ru.md](docs/PLUGINS.ru.md)). Examples: `examples/sequence` (in the catalog: run several
+[docs/PLUGINS.ru.md](docs/PLUGINS.ru.md)). Examples: `examples/queue` (in the catalog: run several
 configs one after another) and `examples/writer-suffix` (a sandboxed worker plugin, not in the
 catalog).
 

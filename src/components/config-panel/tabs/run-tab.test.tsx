@@ -12,13 +12,18 @@ import { createNode, nodeRegistry } from "~/lib/nodes";
 import type { LinkReport } from "~/lib/link-probe";
 import type { NodeDef } from "~/lib/nodes/types";
 import type { RunMessage, RunTrouble } from "~/lib/run-client";
+import { uiRegistry } from "~/lib/ui/registry";
 import { endpoint, setEndpoint } from "~/lib/ws";
 import type { StackNode } from "~/types/node";
 import { RunTab } from "./run-tab";
 
 /** What the tab asked of the client, in order. */
 const asked = vi.hoisted(() => [] as unknown[][]);
-const sent = vi.hoisted(() => ({ url: "", config: undefined as unknown }));
+const sent = vi.hoisted(() => ({
+  url: "",
+  config: undefined as unknown,
+  uids: [] as readonly string[],
+}));
 /** Whether the client takes a run on, or has another one already. */
 const free = vi.hoisted(() => ({ now: true }));
 /** Where the client's run is. */
@@ -40,9 +45,9 @@ vi.mock("~/lib/run-client", () => ({
     troubles: () => run.troubles,
     record: () => ({ url: "ws://runner/run" }),
     clearMessages: () => asked.push(["clear"]),
-    start: (url: string, config: unknown) => {
+    start: (url: string, config: unknown, uids: readonly string[]) => {
       asked.push(["start"]);
-      Object.assign(sent, { url, config });
+      Object.assign(sent, { url, config, uids });
       return free.now;
     },
     recover: () => asked.push(["recover", endpoint()]),
@@ -126,6 +131,13 @@ it("an edit of the code that is not applied is named before a run, not during it
   expect(show().el.textContent).toContain(text);
   run.phase = "running";
   expect(show().el.textContent).not.toContain(text);
+});
+
+it("has a place for plugins between its buttons and the link", () => {
+  undo.push(uiRegistry.slot("run.controls", () => <b>more</b>));
+  const more = show().el.querySelector("b")!.parentElement!;
+  expect(more.previousElementSibling?.textContent).toContain("Stop");
+  expect(more.nextElementSibling?.getAttribute("role")).toBe("status");
 });
 
 describe("stopping a run", () => {
@@ -343,9 +355,12 @@ describe("starting a run", () => {
     fire(button("▶ Start"), "click");
     stack[0].options.model = "typed";
     stack[1].options.gamma = 2;
+    const uids = stack.map(({ uid }) => uid);
+    stack.splice(1, 1, createNode("level")!);
     resolve({ model: "found" });
     await settle();
     expect(asked).toEqual([["clear"], ["start"]]);
+    expect(sent.uids).toEqual(uids);
     expect(sent.config).toMatchObject({
       nodes: [{ options: { model: "found" } }, { options: { gamma: 1 } }],
     });
@@ -455,6 +470,28 @@ describe("the address", () => {
       expect(button("⟳ Resume").disabled).toBe(true);
     },
   );
+
+  it("is told to the plugins beside the buttons", () => {
+    undo.push(
+      uiRegistry.slot("run.controls", (props) => (
+        <button
+          type="button"
+          disabled={!props.addressReady()}
+          onClick={() => props.applyAddress()}
+        >
+          more
+        </button>
+      )),
+    );
+    const { el, button } = show();
+    type(el, "ws://half");
+    expect(button("more").disabled).toBe(true);
+    type(el, "ws://whole/run");
+    expect(button("more").disabled).toBe(false);
+    expect(endpoint()).toBe("ws://before/run");
+    fire(button("more"), "click");
+    expect(endpoint()).toBe("ws://whole/run");
+  });
 
   it("is not chosen by a visit to the field", () => {
     const setItem = vi.fn();

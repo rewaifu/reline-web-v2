@@ -21,6 +21,7 @@ import { unlinkedModels } from "~/lib/convert/upscale";
 import { sanitizeNodes } from "~/lib/node-shape";
 import type { PureConfig, PureNode } from "~/types/node";
 import { message, render as localText, t, type LocalText } from "~/lib/i18n";
+import { Slot } from "~/components/slot/slot";
 import { Icon, UiSelect } from "~/components/ui";
 import styles from "../config-panel.module.scss";
 
@@ -386,6 +387,7 @@ export const CodeTab: Component = () => {
           >
             <Icon name="download" size={16} />
           </button>
+          <Slot name="code.actions" context={{ text: shownText }} />
         </div>
       </div>
       <Show
