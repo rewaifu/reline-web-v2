@@ -15,7 +15,7 @@ vi.mock("notepack.io", async (original) => {
 
 /** The runner address is one setting, not a field only `start()` reads: the
  * reported bug was the app behaving as if the address came from the URL alone —
- * `ls` kept dialling `resolveEndpoint()` and a typed value that was never used
+ * `ls` kept dialling it and a typed value that was never used
  * in a run was lost on the next tab switch. The frames below are also checked
  * once, because "the UI sends its config and nothing else" is the contract the
  * deployment relies on. */
@@ -43,18 +43,8 @@ const useStorage = (): FakeStorage => {
   return storage;
 };
 
-/** Only `location.search` is read by the module under test. */
-const useUrl = (search: string) => {
-  Object.defineProperty(window, "location", {
-    value: {
-      search,
-      href: `http://localhost/${search}`,
-      origin: "http://localhost",
-    },
-    configurable: true,
-    writable: true,
-  });
-};
+const useUrl = (search: string) =>
+  window.history.replaceState({}, "", `/${search}`);
 
 class StubSocket {
   static readonly CONNECTING = 0;
@@ -116,37 +106,42 @@ describe("run endpoint", () => {
     expect(reloaded.endpoint()).toBe("ws://stored/run");
   });
 
-  it("stores every keystroke, not just a run", async () => {
-    storage.setItem("reline-web:runEndpoint", "ws://stored/run");
+  it("a run does not take the address out of the link", async () => {
+    useUrl("?api=wss://from-url/run");
     const run = await loadRun();
-    expect(run.endpoint()).toBe("ws://stored/run");
+    run.setEndpoint(run.endpoint());
+    expect(window.location.search).toBe("?api=wss://from-url/run");
+  });
 
-    run.setEndpoint("wss://typed/run");
-    tick();
+  it("a tab opened without a link keeps its address when another is used", async () => {
+    storage.setItem("reline-web:runEndpoint", "wss://first/run");
+    await loadRun();
+    storage.setItem("reline-web:runEndpoint", "wss://second/run");
+    expect((await loadRun()).endpoint()).toBe("wss://first/run");
+  });
+
+  it("an entered address takes the place of the one in the link", async () => {
+    useUrl("?api=wss://from-url/run&plugins=off#top");
+    const run = await loadRun();
+    run.setEndpoint(" https://typed/run ");
     expect(run.endpoint()).toBe("wss://typed/run");
-    expect(storage.getItem("reline-web:runEndpoint")).toBe("wss://typed/run");
-  });
+    expect(window.location.href).toMatch(
+      /\/\?api=wss:\/\/typed\/run&plugins=off#top$/,
+    );
 
-  it("keeps a typed address across a reload", async () => {
-    useUrl("?api=wss://from-url/run");
-    const run = await loadRun();
-    run.setEndpoint("wss://typed/run");
-    tick();
-
-    // a reload drops ?api= (the user opened a plain URL) and re-reads storage
     useUrl("");
-    const reloaded = await loadRun();
-    expect(reloaded.endpoint()).toBe("wss://typed/run");
+    expect((await loadRun()).endpoint()).toBe("wss://typed/run");
   });
 
-  it("stops ?api= from overriding an address the user typed", async () => {
-    useUrl("?api=wss://from-url/run");
+  it("the built-in address counts as chosen only once it is used", async () => {
     const run = await loadRun();
-    const replaceState = vi.spyOn(window.history, "replaceState");
-    run.setEndpoint("wss://typed/run");
-    tick();
-    expect(replaceState).toHaveBeenCalled();
-    replaceState.mockRestore();
+    storage.setItem("reline-web:runEndpoint", "wss://second/run");
+    expect(run.endpoint()).toBe("ws://127.0.0.1:8000/run");
+    expect(run.endpointConfigured()).toBe(false);
+    expect(window.location.search).toBe("");
+    run.setEndpoint(run.endpoint());
+    expect(run.endpointConfigured()).toBe(true);
+    expect(window.location.search).toBe("?api=ws://127.0.0.1:8000/run");
   });
 });
 

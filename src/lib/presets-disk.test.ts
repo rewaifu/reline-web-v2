@@ -144,6 +144,7 @@ beforeEach(() => {
   runner.pipelines.clear();
   runner.calls = [];
   vi.stubGlobal("localStorage", new MemoryStorage());
+  window.history.replaceState({}, "", "/");
 });
 afterEach(() => vi.unstubAllGlobals());
 

@@ -12,13 +12,13 @@ import { createNode, nodeRegistry } from "~/lib/nodes";
 import type { LinkReport } from "~/lib/link-probe";
 import type { NodeDef } from "~/lib/nodes/types";
 import type { RunMessage, RunTrouble } from "~/lib/run-client";
-import { endpoint } from "~/lib/ws";
+import { endpoint, setEndpoint } from "~/lib/ws";
 import type { StackNode } from "~/types/node";
 import { RunTab } from "./run-tab";
 
 /** What the tab asked of the client, in order. */
 const asked = vi.hoisted(() => [] as unknown[][]);
-const sent = vi.hoisted(() => ({ config: undefined as unknown }));
+const sent = vi.hoisted(() => ({ url: "", config: undefined as unknown }));
 /** Whether the client takes a run on, or has another one already. */
 const free = vi.hoisted(() => ({ now: true }));
 /** Where the client's run is. */
@@ -40,11 +40,12 @@ vi.mock("~/lib/run-client", () => ({
     troubles: () => run.troubles,
     record: () => ({ url: "ws://runner/run" }),
     clearMessages: () => asked.push(["clear"]),
-    start: (_url: string, config: unknown) => {
+    start: (url: string, config: unknown) => {
       asked.push(["start"]);
-      sent.config = config;
+      Object.assign(sent, { url, config });
       return free.now;
     },
+    recover: () => asked.push(["recover", endpoint()]),
     stop: () => asked.push(["stop"]),
     giveUp: () => asked.push(["giveUp"]),
     report: (kind: string, text: LocalText) =>
@@ -390,6 +391,79 @@ describe("starting a run", () => {
     await settle();
     expect(asked).toEqual([["clear"], ["start"]]);
     expect(prepare).not.toHaveBeenCalled();
+  });
+});
+
+describe("the address", () => {
+  const field = (el: HTMLElement) => el.querySelector("input")!;
+  const type = (el: HTMLElement, text: string, inputType = "insertText") => {
+    field(el).focus();
+    field(el).value = text;
+    field(el).dispatchEvent(
+      new InputEvent("input", { bubbles: true, inputType }),
+    );
+    tick();
+  };
+  beforeEach(() => setEndpoint("ws://before/run"));
+
+  it("is used once the field is left", () => {
+    const { el } = show();
+    type(el, "ws://left/run");
+    expect(endpoint()).toBe("ws://before/run");
+    field(el).blur();
+    expect(endpoint()).toBe("ws://left/run");
+  });
+
+  it("is used on Enter", () => {
+    const { el } = show();
+    type(el, "ws://entered/run");
+    field(el).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    expect(endpoint()).toBe("ws://entered/run");
+  });
+
+  it("is used as soon as it is pasted", () => {
+    const { el } = show();
+    type(el, " https://pasted/run ", "insertFromPaste");
+    expect(endpoint()).toBe("wss://pasted/run");
+    expect(field(el).value).toBe("wss://pasted/run");
+  });
+
+  it("is used by a button pressed with the keyboard open", async () => {
+    run.leftBehind = true;
+    const { el, button } = show(createNode("level")!);
+    type(el, "ws://started/run");
+    fire(button("▶ Start"), "click");
+    await settle();
+    expect(sent.url).toBe("ws://started/run");
+    type(el, "ws://resumed/run");
+    fire(button("⟳ Resume"), "click");
+    expect(asked.at(-1)).toEqual(["recover", "ws://resumed/run"]);
+  });
+
+  it.each(["", "ws://half", "half/run"])(
+    "is not used half entered: “%s”",
+    (text) => {
+      run.leftBehind = true;
+      const { el, button } = show();
+      type(el, text, "insertFromPaste");
+      field(el).blur();
+      expect(field(el).value).toBe(text);
+      expect(endpoint()).toBe("ws://before/run");
+      expect(button("▶ Start").disabled).toBe(true);
+      expect(button("⟳ Resume").disabled).toBe(true);
+    },
+  );
+
+  it("is not chosen by a visit to the field", () => {
+    const setItem = vi.fn();
+    vi.stubGlobal("localStorage", { setItem });
+    const { el } = show();
+    field(el).focus();
+    field(el).blur();
+    expect(setItem).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });
 

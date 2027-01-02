@@ -356,9 +356,10 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
   old configs keep working). The client sends `{pipeline, run_id}` and nothing else — no `root`/
   `models` in `start`, no `root` in `ls`. The run tab has exactly one setting: the address.
 - That address lives in `src/lib/ws/endpoint.ts` as a module signal both clients read
-  (`endpoint()`, `setEndpoint()`): every keystroke is stored at once, `run` and `ls` dial the
-  same value, an edit closes the `ls` socket still pointing at the previous host, and the
-  first edit drops `?api=` from the URL so a shared link cannot override what was typed.
+  (`endpoint()`, `setEndpoint()`): `run` and `ls` dial the same value, a change closes the
+  `ls` socket still pointing at the previous host. Every browser tab keeps its own in
+  `?api=`; localStorage has the last one used, for a page opened without `?api=`. What is
+  typed in the field counts once it is a whole address and is pasted, entered or left.
 - Path completion asks for `./name` when the field holds a bare name
   (`queryPath` in `forms/shared.tsx`): the runner splits the resolved path into
   directory + prefix, so a bare name gives an _empty_ directory, and a runner

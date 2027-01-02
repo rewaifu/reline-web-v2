@@ -20,7 +20,7 @@ import {
 import { errorText } from "~/lib/local-error";
 import { Icon } from "~/components/ui";
 import { runClient, type RunMessage } from "~/lib/run-client";
-import { isFinalLinkState, type LinkState } from "~/lib/link-probe";
+import { healthUrl, isFinalLinkState, type LinkState } from "~/lib/link-probe";
 import {
   checkLink,
   linkChecking,
@@ -96,12 +96,17 @@ export const RunTab: Component = () => {
     });
   };
 
+  let typed = signal(endpoint());
+  const complete = () => healthUrl(typed) !== undefined;
+  const applyAddress = () => {
+    if (!complete()) return;
+    setEndpoint(typed);
+    typed = endpoint();
+  };
+
   const connect = async () => {
-    const url = endpoint().trim();
-    if (!url) return;
-    // the setter persists it: the address outlives a reload, and `ls` dials
-    // the same one, so the field is the single place an address is entered
-    setEndpoint(url);
+    applyAddress();
+    const url = endpoint();
     // what the last run left behind says nothing about this one
     run.clearMessages();
     const mine = new AbortController();
@@ -226,12 +231,12 @@ export const RunTab: Component = () => {
   const taken = () => preparing !== undefined || busy();
   const canMoveToNewAddress = () =>
     (phase() === "connecting" || phase() === "recovering") &&
-    endpoint().trim() !== run.record()?.url;
+    typed.trim() !== run.record()?.url;
   // The link is asked about while the tab is open: when it opens, as the
   // address is typed (after a pause — a keystroke is not a question), and when
   // a run ends. While a run is going the client asks it itself, on every retry.
   effect(() => {
-    const url = endpoint().trim();
+    const url = typed.trim();
     if (!url || (busy() && !canMoveToNewAddress())) return;
     const timer = window.setTimeout(() => void checkLink(url), 700);
     onCleanup(() => window.clearTimeout(timer));
@@ -241,7 +246,7 @@ export const RunTab: Component = () => {
   const onReturn = () => {
     window.clearTimeout(returned);
     returned = window.setTimeout(() => {
-      const url = endpoint().trim();
+      const url = typed.trim();
       if (url && !taken() && !document.hidden) void refreshLink(url);
     }, 700);
   };
@@ -253,7 +258,7 @@ export const RunTab: Component = () => {
   /** The newest report, if it is about the address in the field. */
   const link = () => {
     const report = linkReport();
-    return report !== undefined && report.url === endpoint().trim()
+    return report !== undefined && report.url === typed.trim()
       ? report
       : undefined;
   };
@@ -309,15 +314,24 @@ export const RunTab: Component = () => {
       <input
         id="run-endpoint"
         class={styles.runInput}
-        value={endpoint()}
-        onInput={(e) => setEndpoint(e.currentTarget.value)}
+        value={typed}
+        onInput={(e) => {
+          typed = e.currentTarget.value;
+          if (e.inputType === "insertFromPaste") applyAddress();
+        }}
+        onBlur={() => {
+          if (typed.trim() !== endpoint()) applyAddress();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
         spellcheck={false}
       />
       <div class={styles.runControls}>
         <button
           type="button"
           class={styles.runBtn}
-          disabled={taken() || !endpoint().trim()}
+          disabled={taken() || !complete()}
           onClick={connect}
         >
           {t("panel.run.start")}
@@ -325,8 +339,11 @@ export const RunTab: Component = () => {
         <button
           type="button"
           class={styles.runBtn}
-          disabled={!canResume() || !endpoint().trim()}
-          onClick={() => run.recover()}
+          disabled={!canResume() || !complete()}
+          onClick={() => {
+            applyAddress();
+            run.recover();
+          }}
         >
           {t("panel.run.resume")}
         </button>
@@ -385,10 +402,10 @@ export const RunTab: Component = () => {
         <button
           type="button"
           class={styles.runLinkCheck}
-          disabled={linkChecking() || !endpoint().trim()}
+          disabled={linkChecking() || !typed.trim()}
           aria-label={t("link.check")}
           title={t("link.check")}
-          onClick={() => void checkLink(endpoint().trim())}
+          onClick={() => void checkLink(typed.trim())}
         >
           <Icon name="refresh" size={14} />
         </button>
