@@ -22,6 +22,7 @@ export const ru = {
     field: "Поле «{field}»: {detail}",
     required: "Заполните «{field}»",
     tooSmall: "«{field}»: нужно значение больше {min}",
+    notWhole: "«{field}»: нужно целое число",
     badCharacter: "«{field}»: путь содержит недопустимый символ «{character}»",
     sameFolder: "Чтение и запись идут в одну папку",
     writeInside: "Писать в output внутри неё",
@@ -57,6 +58,7 @@ export const en: typeof ru = {
     field: "Field “{field}”: {detail}",
     required: "Fill in “{field}”",
     tooSmall: "“{field}” has to be greater than {min}",
+    notWhole: "“{field}” has to be a whole number",
     badCharacter:
       "“{field}”: the path contains an invalid character “{character}”",
     sameFolder: "Reading and writing use the same folder",

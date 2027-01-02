@@ -15,6 +15,7 @@ export const HystNormForm: Component<FormProps> = (props) => {
       <div class={styles.grid2}>
         <SliderRow
           label={t("form.hyst_norm.blurN")}
+          option="blur_n"
           value={options().blur_n}
           min={0}
           max={32}
@@ -22,6 +23,7 @@ export const HystNormForm: Component<FormProps> = (props) => {
         />
         <SliderRow
           label={t("form.hyst_norm.windowRadius")}
+          option="window_radius"
           value={options().window_radius}
           min={1}
           max={64}
@@ -39,6 +41,7 @@ export const HystNormForm: Component<FormProps> = (props) => {
         />
         <SliderRow
           label={t("form.hyst_norm.minDistance")}
+          option="min_distance"
           value={options().min_distance}
           min={1}
           max={64}

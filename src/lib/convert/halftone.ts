@@ -1,4 +1,5 @@
-import type { FromPure, ToPure } from "~/lib/nodes/types";
+import type { FromPure } from "~/lib/nodes/types";
+import type { StackNode } from "~/types/node";
 import type { ScreentoneNodeOptions } from "~/types/options";
 import { HalftoneMode, PureNodeType } from "~/types/enums";
 
@@ -11,7 +12,7 @@ const unwrap = (value: unknown) =>
 const first = <T>(value: T | T[]): T =>
   Array.isArray(value) ? (value[0] as T) : value;
 
-export const convertScreentoneToPure: ToPure = (node) => {
+export const convertScreentoneToPure = (node: StackNode) => {
   const options = node.options as ScreentoneNodeOptions;
   const single =
     options.halftone_mode === HalftoneMode.GRAY ||

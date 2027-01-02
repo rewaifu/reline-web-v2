@@ -117,6 +117,12 @@ describe("built-in rules", () => {
     ["resize", { width: 0 }, "width", "“Width (px)” has to be greater than 0"],
     [
       "resize",
+      { width: 100.5 },
+      "width",
+      "“Width (px)” has to be a whole number",
+    ],
+    [
+      "resize",
       { resize_type: "height", width: undefined },
       "height",
       "Fill in “Height (px)”",

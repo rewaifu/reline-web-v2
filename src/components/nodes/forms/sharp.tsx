@@ -17,6 +17,7 @@ export const SharpForm: Component<FormProps> = (props) => {
       <div class={styles.grid3}>
         <SliderRow
           label={t("form.sharp.lowInput")}
+          option="low_input"
           value={options().low_input}
           min={0}
           max={255}
@@ -32,6 +33,7 @@ export const SharpForm: Component<FormProps> = (props) => {
         />
         <SliderRow
           label={t("form.sharp.gamma")}
+          option="gamma"
           value={options().gamma}
           min={0.1}
           max={10}

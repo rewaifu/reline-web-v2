@@ -57,8 +57,10 @@ import type {
   ResizeNodeOptions,
 } from "~/types/options";
 import {
+  hystNormRules,
   readerRules,
   resizeRules,
+  screentoneRules,
   thresholdRules,
   upscaleRules,
   writerRules,
@@ -274,6 +276,7 @@ const BUILTINS: NodeDef[] = [
     runnerDefaults: { ssaa_scale: 0 },
     toPure: convertScreentoneToPure,
     fromPure: convertHalftoneToStack,
+    validate: screentoneRules,
   },
   {
     type: NodeType.LEVEL,
@@ -306,6 +309,7 @@ const BUILTINS: NodeDef[] = [
       min_distance: 10,
       percentage: 0.22,
     }),
+    validate: hystNormRules,
   },
   {
     type: NodeType.NOISE,

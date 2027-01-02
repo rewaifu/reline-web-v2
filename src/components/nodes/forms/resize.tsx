@@ -150,6 +150,7 @@ export const ResizeForm: Component<FormProps> = (props) => {
       <Show when={type() === ResizeType.BY_WIDTH && options().spread}>
         <NumberRow
           label={t("form.resize.spreadSize")}
+          option="spread_size"
           value={options().spread_size}
           min={MIN_SIDE}
           max={MAX_WIDTH}

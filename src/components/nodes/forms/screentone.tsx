@@ -171,6 +171,7 @@ export const ScreentoneForm: Component<FormProps> = (props) => {
               </p>
               <SliderRow
                 label={t("form.screentone.dotSize")}
+                option={`dot_size.${i}`}
                 value={num("dot_size", i)}
                 min={1}
                 max={128}
@@ -179,6 +180,7 @@ export const ScreentoneForm: Component<FormProps> = (props) => {
               />
               <SliderRow
                 label={t("form.screentone.angle")}
+                option={`angle.${i}`}
                 value={num("angle", i)}
                 min={0}
                 max={180}

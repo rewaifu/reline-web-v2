@@ -1,3 +1,4 @@
+import { convertScreentoneToPure } from "~/lib/convert/halftone";
 import { message, type MessageKey } from "~/lib/i18n";
 import { isUnlisted } from "~/lib/model-db";
 import type { NodeDef } from "~/lib/nodes/types";
@@ -17,8 +18,8 @@ import {
 } from "~/types/options/resize";
 
 /**
- * What a form lets through and the runner refuses. Caught here, the answer is on
- * the card while the node is being filled in, not in the journal after a start.
+ * What a form or an old config lets through and the runner refuses. Caught here,
+ * the answer is on the card before the start, not in the journal after it.
  * A value of the wrong type is the schema's finding, not repeated here.
  */
 type Rules = NonNullable<NodeDef["validate"]>;
@@ -86,6 +87,18 @@ const above = (
           severity: "error",
           path,
           message: message("diag.tooSmall", { field: message(label), min }),
+        },
+      ]
+    : [];
+
+const whole = (path: string, label: MessageKey, value: unknown): Finding[] =>
+  typeof value === "number" && !Number.isInteger(value)
+    ? [
+        {
+          code: "node.notWhole",
+          severity: "error",
+          path,
+          message: message("diag.notWhole", { field: message(label) }),
         },
       ]
     : [];
@@ -193,12 +206,19 @@ export const upscaleRules: Rules = ({ options }) => {
     ...ownModelOff,
     ...notListed,
     ...(tiler === TilerType.EXACT
-      ? above(
-          TILE_OVERLAP,
-          "exact_tiler_size",
-          "form.upscale.exactSize",
-          exact_tiler_size,
-        )
+      ? [
+          ...above(
+            TILE_OVERLAP,
+            "exact_tiler_size",
+            "form.upscale.exactSize",
+            exact_tiler_size,
+          ),
+          ...whole(
+            "exact_tiler_size",
+            "form.upscale.exactSize",
+            exact_tiler_size,
+          ),
+        ]
       : []),
     // times the source: the node only enlarges, resize is there for the rest
     ...above(1, "target_scale", "form.upscale.targetScale", target_scale),
@@ -212,14 +232,41 @@ export const resizeRules: Rules = ({ options }) => {
     return [
       ...filled(key, label, resize[key]),
       ...above(0, key, label, resize[key]),
+      ...(key === "percent" ? [] : whole(key, label, resize[key])),
     ];
   };
-  return (RESIZE_MODE_PARAMS[resize.resize_type as ResizeType] ?? []).flatMap(
-    size,
-  );
+  const type = resize.resize_type as ResizeType;
+  return [
+    ...(RESIZE_MODE_PARAMS[type] ?? []).flatMap(size),
+    ...(type === ResizeType.BY_WIDTH && resize.spread
+      ? whole("spread_size", "form.resize.spreadSize", resize.spread_size)
+      : []),
+  ];
 };
 
-/** Only a warning: a negative can be wanted. */
+export const screentoneRules: Rules = (node) => {
+  const [{ options }] = convertScreentoneToPure(node);
+  return [
+    ...[options.dot_size]
+      .flat()
+      .flatMap((size, i) =>
+        whole(`dot_size.${i}`, "form.screentone.dotSize", size),
+      ),
+    // the runner takes fractions in a list of angles
+    ...whole("angle.0", "form.screentone.angle", options.angle),
+  ];
+};
+
+export const hystNormRules: Rules = ({ options }) => [
+  ...whole("blur_n", "form.hyst_norm.blurN", options.blur_n),
+  ...whole(
+    "window_radius",
+    "form.hyst_norm.windowRadius",
+    options.window_radius,
+  ),
+  ...whole("min_distance", "form.hyst_norm.minDistance", options.min_distance),
+];
+
 export const thresholdRules: Rules = ({ options }) => {
   // “sharp” has no output thresholds
   const {
@@ -227,13 +274,15 @@ export const thresholdRules: Rules = ({ options }) => {
     high_input = 255,
     low_output = 0,
     high_output = 255,
+    gamma,
   } = options as Partial<LevelNodeOptions>;
   const inputTurned = low_input > high_input;
   // turned twice, the page is as it was
   const negative = inputTurned
     ? low_output < high_output
     : low_output > high_output;
-  return negative
+  // only a warning: a negative can be wanted
+  const turned: Finding[] = negative
     ? [
         {
           code: "node.negative",
@@ -243,4 +292,12 @@ export const thresholdRules: Rules = ({ options }) => {
         },
       ]
     : [];
+  return [
+    ...whole("low_input", "form.level.lowInput", low_input),
+    ...whole("high_input", "form.level.highInput", high_input),
+    ...whole("low_output", "form.level.lowOutput", low_output),
+    ...whole("high_output", "form.level.highOutput", high_output),
+    ...above(0, "gamma", "form.level.gamma", gamma),
+    ...turned,
+  ];
 };
