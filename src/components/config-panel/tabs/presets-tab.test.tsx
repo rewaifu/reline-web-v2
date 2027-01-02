@@ -4,6 +4,7 @@ import { NodesContext, NodesDispatchContext } from "~/context/contexts";
 import { setLocale } from "~/lib/i18n";
 import { createNode } from "~/lib/nodes";
 import { allPresets } from "~/lib/presets";
+import { uiRegistry } from "~/lib/ui/registry";
 import { wsHub } from "~/lib/ws";
 import type { StackNode } from "~/types/node";
 import { PresetsTab } from "./presets-tab";
@@ -41,6 +42,20 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   cleanup();
+});
+
+it("has a place for plugins before the button that removes a preset", () => {
+  const dispose = uiRegistry.slot("preset.actions", (props) => (
+    <b>{props.preset.name}</b>
+  ));
+  const added = [...show().el.querySelectorAll("b")];
+  dispose();
+  expect(added.map((b) => b.textContent)).toEqual(
+    allPresets().map(({ name }) => name),
+  );
+  expect(
+    added[0].parentElement?.nextElementSibling?.getAttribute("aria-label"),
+  ).toContain(allPresets()[0].name);
 });
 
 it("a taken name is overwritten only after a question", async () => {

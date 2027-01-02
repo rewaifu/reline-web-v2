@@ -12,7 +12,7 @@ description: >
 
 A plugin = **one ES module + `plugin.json`**, installed by link. Reactivity is **Reze** (`reze-js`) —
 read the `reline-web` skill before writing reactive code. Canonical human doc:
-`docs/PLUGINS.en.md`. Working samples: `examples/sequence` (page tier, UI + run + storage),
+`docs/PLUGINS.en.md`. Working samples: `examples/queue` (page tier, UI + run + storage),
 `examples/writer-suffix` (worker tier, no build).
 
 ## 1. Pick the tier first
@@ -98,20 +98,20 @@ failing field resets to its default), `normalize?(options)` (in place), `Form?: 
 journal; a rejection is a warning there, the run goes on). `validate` and `prepare` are not called for a switched-off
 node. Nodes of a type with no definition are kept as-is ("orphans") and re-checked when a definition appears.
 
-**`ui`** — `slot(name, Component, { order? })` with names `topbar` (stack toolbar, right side), `stack.footer`,
-`node.card.header` / `node.card.footer` (context `{ node }`); `override("NodeCard" | "NodeBody" | "AddNodeMenu", wrap)`
+**`ui`** — `slot(name, Component, { order? })` with names `topbar` (stack toolbar, right side), `stack.summary` (same toolbar, after the node count), `stack.footer`,
+`run.controls` (Run tab, under its buttons, context `{ addressReady, applyAddress }`), `preset.actions` (preset row, context `{ preset }`), `code.actions` (Code tab buttons, context `{ text: () => string }`), `node.card.header` / `node.card.footer` (context `{ node }`); `override("NodeCard" | "NodeBody" | "AddNodeMenu", wrap)`
 (`wrap(previous) => Component`; a throwing override falls back to the previous one);
 `panelTab({ id, label: LocalText, Component, order?, scroll? })` (right panel; built-ins use orders 10–50; `scroll`
 defaults to `true` for plugin tabs: the panel scrolls the content); `styles(css)` (global CSS after the host's);
 `kit: { Button, IconButton, Switch, Input, Icon }` — **use these instead of your own controls**:
 `<Button variant="primary">`, `<IconButton icon="trash" label="Remove" onClick/>` (label = aria-label + title),
 `<Switch checked onChange ariaLabel label?/>`, `<Input …/>`, `<Icon name size?/>` (`IconName`: plus, trash, pencil, x,
-check, upload, download, copy, swap, search, refresh, play, stop, arrow-up, arrow-down, chevron-_, chevrons-_, menu-2).
+check, upload, download, copy, swap, search, refresh, play, queue, stop, arrow-up, arrow-down, chevron-_, chevrons-_, menu-2).
 
 **`pipeline`** — `use(stage, fn, { id?, before?, after?, timeoutMs? })`, `failures()`.
 
 **`store`** — `nodes()` (live reactive stack), `dispatch(action)`, `action(type, reducer)` (type `<id>:<name>`),
-`observe(listener)`. Built-in actions (type strings): `ADD {payload: StackNode, index?}`, `DELETE {payload: uid}`,
+`observe(listener)` (an import with `origin: "disk"` was made by the editor, not the user). Built-in actions (type strings): `ADD {payload: StackNode, index?}`, `DELETE {payload: uid}`,
 `CHANGE {payload: { uid, options?: Partial, name?, enabled?, collapsed?, ext? }}`, `MOVE {from, to}`, `IMPORT
 {payload: StackNode[]}`, `SWAP {uid, nodeType}`, `NORMALIZE {payload: type}`. Per-plugin node data: `CHANGE` with
 `ext: { "<your id>": … }` (merged by key; exported as `meta.ext`).
@@ -120,15 +120,15 @@ check, upload, download, copy, swap, search, refresh, play, stop, arrow-up, arro
 `request(method, data, opts)`, `on(method, handler)` (server pushes), `open()`. Frames: hooks `ws.send`/`ws.receive`.
 
 **`i18n`** — `add(locale, flatKeys)`, `text(key, params) → LocalText` (labels, diagnostics, tab labels),
-`t(key, params) → string` (reactive in JSX). Lookup: UI language → en → any → key.
+`t(key, params) → string` (reactive in JSX), `render(text: LocalText) → string` (the host's texts: a run's `text`, a diagnostic). Lookup: UI language → en → any → key.
 
 **`storage`** — `get/set/remove/getJson/setJson` under the plugin prefix; 256 KB quota; `set` returns `false` on overflow.
 
-**`run`** — `start(config) → Promise<{ ok, cancelled, text, warnings }>` (rejects if a run is going), `stop()`,
+**`run`** — `start(config) → Promise<{ ok, cancelled, text, warnings, lost, forgotten }>` (rejects if a run is going), `stop()`, `stopAsked()`, `record()` (`runId`, `startId` before the runner answers, `config`, `uids` of the stack), `recover(runId)`,
 `phase()`, `progress()`, `endpoint()`, `onFinish(fn)`.
 
 **`config`** — `analyze(nodes) → { config, text, diagnostics, errors }`, `toPure(nodes)`, `fromPure(config)`,
-`parse(text)`, `replaceStack(nodes)`.
+`parse(text)`, `sanitize(nodes)` (stored nodes as an import takes them), `replaceStack(nodes)`.
 
 ## 5. Pipeline stages
 
@@ -214,14 +214,14 @@ export default definePlugin<"nodes" | "store" | "ui" | "i18n">({
 });
 ```
 
-(Add the `tooWide` key to both dictionaries.) Other recipes live in the samples: persistence + effect + panel tab +
-toolbar badge + sequential runs → `examples/sequence/src/index.tsx`; worker rewrite → `examples/writer-suffix/`.
+(Add the `tooWide` key to both dictionaries.) Other recipes live in the samples: persistence + panel tab +
+Run tab buttons + runs one after another → `examples/queue/src/index.tsx`; worker rewrite → `examples/writer-suffix/`.
 
 ## 8. Build, publish, catalog
 
 - Build: `relinePlugin({ manifest: { id, name, version, caps, description?, descriptions? } })` in `vite.config.ts` (see
-  `examples/sequence/vite.config.ts`); `vite build` writes the module and `plugin.json` with `integrity`.
-- In this repo: `pnpm plugin:build` (sequence + catalog), `pnpm plugin:pin` (no-build example →
+  `examples/queue/vite.config.ts`); `vite build` writes the module and `plugin.json` with `integrity`.
+- In this repo: `pnpm plugin:build` (queue + catalog), `pnpm plugin:pin` (no-build example →
   `public/plugins/examples/writer-suffix/`, **outside the catalog**), `pnpm plugin:catalog`, `pnpm sdk:exports` after a Reze
   upgrade. CI rebuilds and `git diff --exit-code -- public/plugins`.
 - **Catalog** = `public/plugins/index.json`, generated from `public/plugins/<name>/plugin.json` (top level only). Each entry
@@ -235,7 +235,7 @@ toolbar badge + sequential runs → `examples/sequence/src/index.tsx`; worker re
 ## 9. Testing
 
 Run the real plugin source against the real API: `createPluginApi` + a real stack; replace only `runClient` (see
-`examples/sequence/sequence.test.tsx`). Tests that need a fresh module graph use `vi.resetModules()` and a stubbed
+`examples/queue/queue.test.tsx`). Tests that need a fresh module graph use `vi.resetModules()` and a stubbed
 `localStorage`; jsdom cannot import Blob URLs or create Workers — use `setModuleLoader` / `setWorkerFactory`.
 `@rezejs/testing-library` does not auto-clean: call `cleanup()` in `afterEach`; call `tick()` after
 signal writes. Popover components need `@floating-ui/dom` mocked in jsdom.

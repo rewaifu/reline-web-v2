@@ -6,7 +6,7 @@
 //
 //   node scripts/pin-plugin.mjs writer-suffix
 //
-// (Built plugins — like the sequence one — get their plugin.json from the SDK's
+// (Built plugins — like the queue one — get their plugin.json from the SDK's
 // Vite helper instead.)
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

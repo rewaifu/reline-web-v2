@@ -1,5 +1,5 @@
 import type { Component } from "~/types/component";
-import type { ActionReducer } from "~/context/actions";
+import type { ActionReducer, ObservedAction } from "~/context/actions";
 import { onStoreAction, storeActions } from "~/context/actions";
 import { dispatchAction, stackNodes } from "~/context/store-bridge";
 import { analyze, stringToNodes, type Analysis } from "~/lib/config";
@@ -13,6 +13,7 @@ import {
   type MessageParams,
 } from "~/lib/i18n";
 import { modelUrl } from "~/lib/model-db";
+import { readImport } from "~/lib/node-shape";
 import { createNode, nodeRegistry, type NodeDef } from "~/lib/nodes";
 import { pipeline } from "~/lib/pipeline/hooks";
 import type {
@@ -26,6 +27,7 @@ import {
   type RunOutcome,
   type RunPhase,
   type RunProgress,
+  type RunRecord,
 } from "~/lib/run-client";
 import { storage } from "~/lib/storage";
 import { Icon, Input, UiButton, UiIconButton, UiSwitch } from "~/components/ui";
@@ -120,9 +122,7 @@ export interface StoreApi {
   /** Define an action. `type` must be `<id>:<name>`. */
   action(type: string, reducer: ActionReducer): Dispose;
   /** Told after every action that went through. */
-  observe(
-    listener: (action: { type: string; payload?: unknown }) => void,
-  ): Dispose;
+  observe(listener: (action: ObservedAction) => void): Dispose;
 }
 
 export interface WsApi {
@@ -149,6 +149,8 @@ export interface I18nApi {
   text(key: string, params?: MessageParams): LocalText;
   /** The line as a string now (reactive in JSX). */
   t(key: string, params?: MessageParams): string;
+  /** Any text of the host as a string now: how a run ended, a diagnostic. */
+  render(text: LocalText): string;
 }
 
 export interface StorageApi {
@@ -165,8 +167,14 @@ export interface RunApi {
   /** Start a run and wait for how it ends. Rejects when one is already going. */
   start(config: PureConfig): Promise<RunOutcome>;
   stop(): void;
+  /** A stop was asked for, by anyone, and the run has not ended yet. */
+  stopAsked: () => boolean;
   phase: () => RunPhase;
   progress: () => RunProgress | undefined;
+  /** The current run or the last one: its number, and what it was started with if that was here. */
+  record: () => RunRecord | undefined;
+  /** Watch a run again by its number: one from before a reload or a lost link. */
+  recover(runId: string): void;
   endpoint(): string;
   onFinish(listener: (outcome: RunOutcome) => void): Dispose;
 }
@@ -178,6 +186,8 @@ export interface ConfigApi {
   fromPure(config: PureConfig): StackNode[];
   /** A config's JSON text as nodes. */
   parse(text: string): StackNode[];
+  /** Nodes kept elsewhere (a preset) as an import takes them: migrated, repaired. */
+  sanitize(nodes: unknown): StackNode[];
   /** Replace the editor's stack. */
   replaceStack(nodes: StackNode[]): void;
 }
@@ -391,6 +401,7 @@ export const createPluginApi = (scope: PluginScope): PluginApi => {
         track(pluginDictionary.add(id, language, entries)),
       text,
       t: (key, params) => render(text(key, params)),
+      render,
     };
   }
 
@@ -455,8 +466,11 @@ export const createPluginApi = (scope: PluginScope): PluginApi => {
           }
         }),
       stop: () => runClient.stop(),
+      stopAsked: runClient.stopAsked,
       phase: runClient.phase,
       progress: runClient.progress,
+      record: runClient.record,
+      recover: (runId) => runClient.recover(undefined, runId),
       endpoint: () => endpoint(),
       onFinish: (listener) => track(runClient.onFinish(listener)),
     };
@@ -467,6 +481,7 @@ export const createPluginApi = (scope: PluginScope): PluginApi => {
       toPure: (nodes) => exportConfig(nodes).config,
       fromPure: (config) => convertToStack(config, { urlOf: modelUrl }),
       parse: (text) => stringToNodes(text, { urlOf: modelUrl }),
+      sanitize: (nodes) => readImport(nodes),
       replaceStack: (nodes) =>
         dispatchAction({ type: NodesActionType.IMPORT, payload: nodes }),
     };

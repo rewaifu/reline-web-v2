@@ -62,7 +62,7 @@ http://localhost:3000/?api=ws://127.0.0.1:8000/run
 | `pnpm typecheck`      | `tsc --noEmit`                                                         |
 | `pnpm test`           | Vitest (jsdom)                                                         |
 | `pnpm format`         | `oxfmt`                                                                |
-| `pnpm plugin:build`   | собрать плагин Config sequence и обновить каталог плагинов             |
+| `pnpm plugin:build`   | собрать плагин Queue и обновить каталог плагинов                       |
 | `pnpm plugin:pin`     | опубликовать пример плагина без сборки в `public/plugins/examples/`    |
 | `pnpm plugin:bundle`  | встроить плагины в готовую сборку (ставятся сразу, docs/PLUGINS.ru.md) |
 | `pnpm plugin:catalog` | пересобрать `public/plugins/index.json`                                |
@@ -126,7 +126,7 @@ Actions): `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` (cloud.ru:
 `public/plugins/*/`.
 
 Чтобы написать свой, начните с [docs/PLUGINS.ru.md](docs/PLUGINS.ru.md) (по-английски —
-[docs/PLUGINS.en.md](docs/PLUGINS.en.md)). Примеры: `examples/sequence` (в каталоге: несколько
+[docs/PLUGINS.en.md](docs/PLUGINS.en.md)). Примеры: `examples/queue` (в каталоге: несколько
 конфигов подряд) и `examples/writer-suffix` (плагин в песочнице-воркере, в каталог не входит).
 
 ## Устройство проекта

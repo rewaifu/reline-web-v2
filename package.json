@@ -14,7 +14,7 @@
     "lint": "oxlint --type-aware --type-check",
     "typecheck": "tsc --noEmit",
     "format": "oxfmt",
-    "plugin:build": "vite build --config examples/sequence/vite.config.ts && node scripts/build-catalog.mjs",
+    "plugin:build": "vite build --config examples/queue/vite.config.ts && node scripts/build-catalog.mjs",
     "plugin:catalog": "node scripts/build-catalog.mjs",
     "plugin:bundle": "node scripts/bundle-plugins.mjs",
     "plugin:pin": "node scripts/pin-plugin.mjs writer-suffix",

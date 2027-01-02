@@ -5,7 +5,7 @@ import {
 } from "~/types/actions";
 import { notifyObservers, storeActions } from "~/context/actions";
 import { defaultOptions } from "~/lib/nodes";
-import { sanitizeNode, sanitizeNodes } from "~/lib/node-shape";
+import { readImport, sanitizeNode } from "~/lib/node-shape";
 import { pipeline } from "~/lib/pipeline/hooks";
 import { withFreshUids } from "~/lib/uid";
 import type { StackNode } from "~/types/node";
@@ -134,9 +134,7 @@ const processAction = (nodes: StackNode[], action: NodesAction): void => {
       // and legacy files all land here
       // a plugin may migrate what an import carries first (renamed types, old
       // option shapes); the built-in check still runs on whatever it returns
-      const imported = sanitizeNodes(
-        pipeline.apply("import.sanitize", payload),
-      );
+      const imported = readImport(payload);
       if (imported.length === 0) break;
       replaceAll(nodes, withFreshUids(imported));
       break;

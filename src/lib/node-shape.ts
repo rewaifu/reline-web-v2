@@ -3,6 +3,7 @@ import { DEFAULT_COLLAPSED } from "~/constants";
 import { newUid } from "~/lib/uid";
 import { nodeRegistry } from "~/lib/nodes";
 import type { NodeDef } from "~/lib/nodes";
+import { pipeline } from "~/lib/pipeline/hooks";
 import { asOptionsBag, type NodeOptions, type StackNode } from "~/types/node";
 
 /**
@@ -108,3 +109,7 @@ export const sanitizeNodes = (value: unknown): StackNode[] => {
   }
   return nodes;
 };
+
+/** What an import makes of nodes: a plugin may migrate them before the check. */
+export const readImport = (value: unknown): StackNode[] =>
+  sanitizeNodes(pipeline.apply("import.sanitize", value as unknown[]));

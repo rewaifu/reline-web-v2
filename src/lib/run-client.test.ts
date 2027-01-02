@@ -310,6 +310,25 @@ describe("reconnect", () => {
     expect(last().sent[0]?.d?.run_id).not.toBe(runId);
   });
 
+  it("tells its number and its nodes before the runner answers", () => {
+    const client = createRunClient(probe);
+    client.start("ws://runner/run", PIPELINE, ["n1", "n2"]);
+    const startId = client.record()?.startId;
+    expect(startId).toEqual(expect.any(String));
+    expect(client.record()?.runId).toBeUndefined();
+    expect(client.record()?.uids).toEqual(["n1", "n2"]);
+    tick();
+    last().open();
+    last().server({ m: "accepted", id: 1, d: { run_id: startId } });
+    tick();
+    expect(client.record()).toEqual({
+      url: "ws://runner/run",
+      runId: startId,
+      config: PIPELINE,
+      uids: ["n1", "n2"],
+    });
+  });
+
   it("does not take over somebody else's run for its own", () => {
     const client = createRunClient(probe);
     const [, second] = repeatStart(client);
@@ -1052,7 +1071,9 @@ describe("a runner that may be out of date", () => {
     expect(journal(client)).toEqual([t("run.oldRunner")]);
     expect(client.troubles()).toMatchObject([{ kind: "error" }]);
     expect(hints(client)).toEqual([t("run.oldRunnerHint")]);
-    expect(outcomes).toMatchObject([{ ok: false, cancelled: false }]);
+    expect(outcomes).toMatchObject([
+      { ok: false, cancelled: false, lost: false },
+    ]);
     vi.advanceTimersByTime(60_000);
     expect(FakeSocket.all).toHaveLength(1);
     expect(socket.methods()).toEqual(["version"]);
@@ -1594,7 +1615,9 @@ describe("a stop the runner has not confirmed", () => {
     const d = { run_id: RUN_ID, status: "done", result: { ok: true } };
     last().server({ m: "status", d });
     tick();
-    expect(outcomes).toMatchObject([{ ok: true, cancelled: true }]);
+    expect(outcomes).toMatchObject([
+      { ok: true, cancelled: true, lost: false },
+    ]);
     expect(journal(client).at(-1)).toBe(t("run.done"));
     expect(client.troubles()).toEqual([]);
 
@@ -1615,7 +1638,9 @@ describe("a stop the runner has not confirmed", () => {
     tick();
     expect(client.phase()).toBe("idle");
     expect(journal(client).at(-1)).toBe(t("run.stopLost"));
-    expect(outcomes).toMatchObject([{ ok: false, cancelled: true }]);
+    expect(outcomes).toMatchObject([
+      { ok: false, cancelled: true, lost: true },
+    ]);
     vi.advanceTimersByTime(60_000);
     expect(FakeSocket.all).toHaveLength(1);
   });

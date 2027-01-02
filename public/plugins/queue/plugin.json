@@ -1,0 +1,21 @@
+{
+  "id": "reline.queue",
+  "name": "Queue",
+  "version": "1.0.0",
+  "api": 2,
+  "description": "Queue several configs and run them one after another.",
+  "descriptions": {
+    "ru": "Собирает несколько конфигов в очередь и запускает их один за другим.",
+    "en": "Queue several configs and run them one after another."
+  },
+  "entry": "queue.js",
+  "integrity": "sha384-0JUSQw0rv6axz9dwrqg1g1y5c0Hl5Ukgj/XfTdi8reYHkYjLNYzM6dY6PZr84r0V",
+  "caps": [
+    "ui",
+    "storage",
+    "run",
+    "config",
+    "store",
+    "i18n"
+  ]
+}

@@ -93,8 +93,12 @@ export interface RunTrouble {
 export interface RunRecord {
   url: string;
   runId?: string;
+  /** The number it was asked for with, until the runner has answered. */
+  startId?: string;
   /** The config as it was sent; absent for a run this page only watched. */
   config?: PureConfig;
+  /** The nodes of the editor's stack it was made of; absent for any other config. */
+  uids?: readonly string[];
 }
 
 /** Newest journal lines kept; older ones are dropped so a long session (or a
@@ -133,6 +137,11 @@ export interface RunOutcome {
   text: LocalText;
   /** What the runner warned about on the way. */
   warnings: Failure[];
+  /** We stopped watching before the runner told how it ended: it may be busy
+   * with this run still, and refuse the next one. */
+  lost: boolean;
+  /** The runner does not know this run (any more), so nobody knows how it ended. */
+  forgotten: boolean;
 }
 
 export interface RunClient {
@@ -151,7 +160,7 @@ export interface RunClient {
   /** We stopped watching a run without learning how it ended. */
   readonly leftBehind: () => boolean;
   /** Begin a run. `false` when one is already going or there is no address. */
-  start(url: string, pipeline: PureConfig): boolean;
+  start(url: string, pipeline: PureConfig, uids?: readonly string[]): boolean;
   /** Asking again changes nothing. */
   stop(): void;
   /** Do not wait any longer for a run that was asked to stop. */
@@ -245,6 +254,7 @@ const PAGES_READY = "pages_ready";
 interface Ending extends Omit<RunTrouble, "kind"> {
   kind: RunMessage["kind"];
   cancelled?: boolean;
+  forgotten?: boolean;
 }
 
 /** The end of a run from its `done` payload. Cancellation is tested first: a run
@@ -419,18 +429,22 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
   let moved = false;
   /** The last run this page started: when it is met again after the watch was
    * lost, its config is still known. */
-  let sent: { id: string; config: PureConfig } | undefined;
+  let sent:
+    | (Pick<RunRecord, "uids"> & { id: string; config: PureConfig })
+    | undefined;
 
   const rememberRun = (id: string | undefined) => {
     runId = id;
     rememberRunId(id);
     if (id === undefined) return;
     // a config still waiting to be accepted: this is the id it got
-    if (runPipeline !== undefined) sent = { id, config: runPipeline };
+    if (runPipeline !== undefined) sent = { ...sent, id, config: runPipeline };
+    const ours = sent?.id === id ? sent : undefined;
     record = {
       url: runUrl,
       runId: id,
-      config: sent?.id === id ? sent.config : undefined,
+      config: ours?.config,
+      uids: ours?.uids,
     };
   };
 
@@ -458,7 +472,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
    * behind it, when the run did not end well. `over` when the runner itself said
    * that there is nothing left to watch. */
   const finish = (
-    { kind, cancelled = false, ...trouble }: Ending,
+    { kind, cancelled = false, forgotten = false, ...trouble }: Ending,
     over = false,
   ) => {
     const { text } = trouble;
@@ -491,6 +505,8 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
       cancelled: cancelled || stopped,
       text,
       warnings: told,
+      lost: leftBehind !== undefined,
+      forgotten,
     };
     for (const listener of finishListeners) {
       try {
@@ -733,7 +749,10 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         moved = false;
         if (named !== undefined) rememberRun(named);
         if (readText(d.status) === "idle") {
-          finish({ kind: "info", text: "run.nothingToRecover" }, true);
+          finish(
+            { kind: "info", text: "run.nothingToRecover", forgotten: true },
+            true,
+          );
           return;
         }
         if (!applySnapshot(d)) return;
@@ -815,6 +834,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
           {
             // a run the runner has forgotten is not known to have failed
             kind: failure?.code === "unknown_run" ? "warn" : "error",
+            forgotten: failure?.code === "unknown_run",
             ...trouble,
           },
           !following,
@@ -923,7 +943,11 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     conn = dialled;
   };
 
-  const start = (url: string, pipeline: PureConfig): boolean => {
+  const start = (
+    url: string,
+    pipeline: PureConfig,
+    uids?: readonly string[],
+  ): boolean => {
     if (phase !== "idle" || !url) return false;
     window.clearTimeout(retryTimer);
     progress = undefined;
@@ -936,11 +960,11 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     rememberRun(undefined);
     leftBehind = undefined;
     moved = false;
-    record = { url, config: pipeline };
     startsSent = 0;
     // as long as the runner's own numbers: the panel shows it
     startId = newUid().slice(-12);
-    sent = { id: startId, config: pipeline };
+    record = { url, startId, config: pipeline, uids };
+    sent = { id: startId, config: pipeline, uids };
     watching = true;
     attempt = 0;
     lastLink = undefined;

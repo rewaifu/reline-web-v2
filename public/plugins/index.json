@@ -3,13 +3,13 @@
   "name": "Reline plugins",
   "plugins": [
     {
-      "id": "reline.sequence",
-      "name": "Config sequence",
-      "version": "1.4.0",
-      "description": "Build a pipeline out of several configs and run them one after another.",
+      "id": "reline.queue",
+      "name": "Queue",
+      "version": "1.0.0",
+      "description": "Queue several configs and run them one after another.",
       "descriptions": {
-        "ru": "Собирает пайплайн из нескольких конфигов и запускает их по очереди.",
-        "en": "Build a pipeline out of several configs and run them one after another."
+        "ru": "Собирает несколько конфигов в очередь и запускает их один за другим.",
+        "en": "Queue several configs and run them one after another."
       },
       "caps": [
         "ui",
@@ -19,8 +19,8 @@
         "store",
         "i18n"
       ],
-      "manifest": "sequence/plugin.json",
-      "integrity": "sha384-bkRTh73FLCNeL8PZWRtUdrLjfKnzD24EqilzPxEuNqIQTc54ziBtSE4WzAG0iR93"
+      "manifest": "queue/plugin.json",
+      "integrity": "sha384-0JUSQw0rv6axz9dwrqg1g1y5c0Hl5Ukgj/XfTdi8reYHkYjLNYzM6dY6PZr84r0V"
     }
   ]
 }

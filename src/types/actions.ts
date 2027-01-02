@@ -41,6 +41,8 @@ interface MoveNodeActionType {
 interface ImportNodeActionType {
   type: NodesActionType.IMPORT;
   payload: StackNode[];
+  /** The editor opened a later draft by itself: the user imported nothing. */
+  origin?: "disk";
 }
 
 interface SwapNodeActionType {

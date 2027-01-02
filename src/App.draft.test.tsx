@@ -216,6 +216,19 @@ it("a draft changed later in another browser is opened", async () => {
   expect(draft().changed_at).toBe(changed_at);
 });
 
+it("a draft that the editor opens is told from what the user imports", async () => {
+  const second = await openAfterAnother();
+  const { onStoreAction } = await import("~/context/actions");
+  const seen: unknown[] = [];
+  onStoreAction(({ type, origin }) => seen.push([type, origin]));
+  await wait(1000);
+  second.setPath("/raws/ch08");
+  expect(seen).toEqual([
+    ["IMPORT", "disk"],
+    ["CHANGE", undefined],
+  ]);
+});
+
 it.each(["timeout", "storage_lost"])(
   "a draft that was not given (%s) is asked for again",
   async (code) => {

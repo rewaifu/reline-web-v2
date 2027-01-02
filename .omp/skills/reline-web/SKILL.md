@@ -163,8 +163,8 @@ sight. Pieces:
   user's own same-id install alone. `fetchManifest(..., { shipped: true })` requires the page's own scheme+host (compare `protocol`+`host`;
   `URL.origin` is `"null"` for `tauri://`), skips https/pin rules and checks only the shape of the manifest: a refused one leaves
   the old record running with what it was granted. `remove()` refuses a bundled plugin.
-- Example plugins: `examples/sequence` (built with `relinePlugin()` → `public/plugins/sequence`, contract test
-  `examples/sequence/sequence.test.tsx` runs the real source against the real API), `examples/writer-suffix`
+- Example plugins: `examples/queue` (built with `relinePlugin()` → `public/plugins/queue`, contract test
+  `examples/queue/queue.test.tsx` runs the real source against the real API), `examples/writer-suffix`
   (worker tier, pinned by `scripts/pin-plugin.mjs` into `public/plugins/examples/` — **not in the catalog**). `public/plugins/**` is excluded from oxfmt/oxlint — the hash
   pins bytes; CI rebuilds and `git diff --exit-code`s it. After a reze-js upgrade run `pnpm sdk:exports`.
 - Tests that need a fresh module graph use `vi.resetModules()` + stubbed `localStorage`; jsdom cannot import Blob
@@ -465,7 +465,7 @@ Rules that the implementation depends on:
 ## Workspace layout (no top bar)
 
 There is no bar across the window. `StackToolbar` (`components/stack-toolbar`) is the first row _inside_ the
-stack panel: left outline toggle (desktop only), `N nodes · M enabled`, fold-all/unfold-all (one button, the icon
+stack panel: left outline toggle (desktop only), `N nodes · M enabled`, the `stack.summary` plugin slot, fold-all/unfold-all (one button, the icon
 shows the next action); the **`+` add-node button** (`AddNode`, the overridable `AddNodeMenu`: an icon button that opens a `UiSearchMenu` — a
 popover whose search field takes focus as it opens; `createMenuPosition`'s `onPlaced` is the moment focus can move);
 right: the `topbar` plugin slot, settings toggle (desktop only). The left outline has the same `+` in its header.
