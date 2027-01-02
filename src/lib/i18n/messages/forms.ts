@@ -67,6 +67,7 @@ export const ru = {
       dotType: "Тип точки",
       disableAutoDot: "Отключить авто-точку",
       ssaaScale: "Масштаб SSAA",
+      ssaaFilter: "Фильтр SSAA",
     },
     cvt_color: {
       conversion: "Преобразование",
@@ -155,6 +156,7 @@ export const en: typeof ru = {
       dotType: "Dot type",
       disableAutoDot: "Disable auto dot",
       ssaaScale: "SSAA scale",
+      ssaaFilter: "SSAA filter",
     },
     cvt_color: {
       conversion: "Conversion",

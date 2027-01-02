@@ -23,7 +23,10 @@ bring the screentone back after descreentone models.
   - `invline` — like the lines, but rotated −45°.
 - **Disable auto dot** (flag) — disables automatic dot size adjustment for SSAA.
 - **SSAA scale** (number) — the image is processed at an enlarged scale and
-  downsized back with the `shamming4` filter: it smooths the edges of the dots.
+  downsized back: it smooths the edges of the dots.
+- **SSAA filter** (typed input, combobox) — which filter to downsize back with,
+  `shamming4` by default. Shown when the scale is set. The filters are those of the
+  “Resize” node, without `i*` and `dpid_*`.
 
 ## Notes
 

@@ -1,7 +1,7 @@
 import type { StackNode } from "~/types/node";
 import { For, Show } from "reze-js";
 import type { Component } from "~/types/component";
-import { DotType, HalftoneMode } from "~/types/enums";
+import { DotType, FilterType, HalftoneMode } from "~/types/enums";
 import {
   useNodeForm,
   SelectRow,
@@ -20,6 +20,10 @@ type FormProps = { node: StackNode };
 /** Shapes offered per channel. Derived from the enum: a new member appears on
  * its own, and its order in the enum is the order in the menu. */
 const DOT_TYPES = Object.values(DotType);
+
+const SSAA_FILTERS = Object.values(FilterType).filter(
+  (filter) => !/^(i|dpid_)/.test(filter),
+);
 
 /** Channels per halftone mode: gray and hsv drive one dot grid (hsv works
  * the V channel only), the other color modes drive one grid per channel. */
@@ -200,6 +204,14 @@ export const ScreentoneForm: Component<FormProps> = (props) => {
         fractions
         onInput={(ssaa_scale) => form.set({ ssaa_scale })}
       />
+      <Show when={options().ssaa_scale}>
+        <ComboboxRow
+          label={t("form.screentone.ssaaFilter")}
+          value={options().ssaa_filter ?? FilterType.SHAMMING4}
+          items={SSAA_FILTERS}
+          onChange={(filter) => form.set({ ssaa_filter: filter as FilterType })}
+        />
+      </Show>
       <CheckRow
         label={t("form.screentone.disableAutoDot")}
         checked={options().disable_auto_dot ?? false}
