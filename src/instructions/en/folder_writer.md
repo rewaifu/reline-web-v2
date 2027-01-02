@@ -21,9 +21,15 @@ Writes the processed images into a folder.
   got a PSD are deleted from the output folder. The source files stay.
 - **Clean folder before run** (switch) — the output folder is emptied entirely
   before the run starts (a `cleandir` preprocessor), so stale files cannot mix
-  with the new ones. With the switch off, files that are already in the folder stay,
-  and the result goes next to it: to `output_1`, then to `output_2` and so on. A
-  warning in the run journal names the folder.
+  with the new ones. With this switch and the next one off, files that are already in
+  the folder stay, and the result goes next to it: to `output_1`, then to `output_2`
+  and so on. A warning in the run journal names the folder.
+- **Skip finished pages** (switch) — finish an interrupted run: the result goes to the
+  same folder, and only the pages that are not there yet are processed. If the
+  interrupted run wrote to `output_1`, enter this folder in the path. A finished page is
+  known by its file name, so a page made with other settings or from another volume, but
+  with the same name, counts as finished too. This switch and the cleaning do not work
+  together: turning one on turns the other off.
 - **Fit method** (select next to the PSD switch) — how the source layer lands on the
   processed canvas (the canvas is always the processed file's size):
   - `original` — no scaling, centred; what does not fit is cropped.

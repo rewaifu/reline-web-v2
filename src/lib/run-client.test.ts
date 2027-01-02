@@ -1757,6 +1757,38 @@ describe("what went wrong", () => {
     expect(outcomes).toMatchObject([{ warnings }]);
   });
 
+  it("does not take the line about the ready pages for a warning", () => {
+    const READY = {
+      code: "pages_ready",
+      params: { path: "/content/raws/out", count: 120, total: 300 },
+      at: { section: "nodes", index: 1, node: "folder_writer" },
+    };
+    const line = "Уже готово страниц: 120 из 300. Осталось: 180";
+    const client = createRunClient(probe);
+    startRun(client).server({ m: "warning", id: 1, d: READY });
+    tick();
+    expect(client.messages().at(-1)?.kind).toBe("info");
+    expect(journal(client).at(-1)).toBe(line);
+
+    // the page is reloaded in the middle of the run
+    const reloaded = createRunClient(probe);
+    reloaded.recover("ws://runner/run", RUN_ID);
+    last().open();
+    const state = { run_id: RUN_ID, status: "running", warnings: [READY] };
+    last().server({ m: "status", id: 2, d: state });
+    last().server({ m: "attached", id: 3, d: state });
+    const warnings = [READY, SKIPPED];
+    last().server({ m: "done", id: 3, d: { ok: true, warnings } });
+    tick();
+    expect(journal(reloaded).slice(-4)).toEqual([
+      "Подключено к прогону, кадры идут",
+      line,
+      "Пропущены изображения: ch01/003.png",
+      "Завершено. Предупреждений: 1",
+    ]);
+    expect(reloaded.troubles()).toMatchObject([{ failure: SKIPPED }]);
+  });
+
   it("does not take a run that was lost for a warning of the runner", () => {
     const client = createRunClient(probe);
     const outcomes: RunOutcome[] = [];

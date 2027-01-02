@@ -187,6 +187,7 @@ const BUILTINS: NodeDef[] = [
       path: "/content/drive/MyDrive/raws/output",
       format: WriterNodeFormat.PNG,
       clean_before: false,
+      skip_ready: false,
     }),
     runnerDefaults: { format: WriterNodeFormat.PNG },
     normalize: normalizeWriter,

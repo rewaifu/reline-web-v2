@@ -390,7 +390,8 @@ A failure answers three questions on screen — what, where, what to do — and 
   texts are `failure.code.<code>.{title,hint}` in `messages/failure.ts`. Every part but the code is
   optional — the two are deployed apart — and an unknown code is shown in the runner's own words, an
   unknown warning by the code itself. A new code goes into three places: `errors.py` of the runner, the
-  table, the dictionary in both languages (`failure.test.ts` compares the last two).
+  table, the dictionary in both languages (`failure.test.ts` compares the last two). `pages_ready` only looks
+  like a warning: `run-client.ts` writes it as an ordinary line, so it is in neither of them.
 - `attached` and `done` repeat all the warnings of the run; `run-client.ts` tells only the new ones.
 - **What the editor throws for a user is a `LocalError`** (`lib/local-error.ts`; `WsRequestError` is one):
   it carries a `LocalText`, shown through `errorText(error)`. `error.message` is for the console.

@@ -19,7 +19,7 @@ export const ECHO_TIMEOUT_MS = 45000;
 
 /** A runner with a lower number, or without one, gets no run from this editor.
  * When to raise it: `version` in WS_API.md. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** How long a dial may stay in `connecting`. A tunnel or a blocked server can
  * accept the TCP connection and then never finish the upgrade; without a limit

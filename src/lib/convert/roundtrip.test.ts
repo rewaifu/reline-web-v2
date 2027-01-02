@@ -137,6 +137,7 @@ describe("preprocess generation from parent nodes", () => {
           path: "/out",
           format: WriterNodeFormat.PNG,
           clean_before: true,
+          skip_ready: false,
           postprocess: {
             psd: {
               source_path: "/raws",
@@ -332,6 +333,27 @@ describe("preprocess generation from parent nodes", () => {
     });
     expect(pure.preprocess[0].meta?.parents).toEqual(["w1"]);
   });
+
+  it.each([true, false, undefined])(
+    "writer skip_ready goes with the node only when it is on: %s",
+    (skip_ready) => {
+      const options = { path: "/out", format: WriterNodeFormat.PNG };
+      const pure = convertToPure([
+        {
+          uid: "w1",
+          type: NodeType.FOLDER_WRITER,
+          options: { ...options, clean_before: false, skip_ready },
+          collapsed: false,
+        },
+      ]);
+      expect(pure.nodes[0].options).toEqual(
+        skip_ready ? { ...options, skip_ready } : options,
+      );
+      expect(convertToStack(pure)[0].options).toMatchObject({
+        skip_ready: skip_ready === true,
+      });
+    },
+  );
 });
 describe("preprocess import dissolves back into flags", () => {
   it("download section restores is_own_model: false with the bare model name", () => {

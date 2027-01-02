@@ -108,6 +108,7 @@ describe("sanitizeNode old writer flags", () => {
     });
     expect(node?.options).toMatchObject({
       clean_before: false,
+      skip_ready: false,
       postprocess: {
         psd: {
           source_path: "",

@@ -51,6 +51,7 @@ export const ru = {
     badFrameHint:
       "Пришло сообщение не в формате раннера. Проверьте адрес: на этом порту может работать другая программа",
     accepted: "Запуск принят сервером",
+    pagesReady: "Уже готово страниц: {count} из {total}. Осталось: {left}",
     cancelledEarly: "Отменено до подключения",
     stopNotSent: "Прогон не остановлен: нет связи с раннером",
     stopNotSentHint:
@@ -205,6 +206,7 @@ export const en: typeof ru = {
     badFrameHint:
       "The message is not in the runner's format. Check the address: another program may be using this port",
     accepted: "The server accepted the run",
+    pagesReady: "Already finished: {count} of {total} pages. Left: {left}",
     cancelledEarly: "Cancelled before connecting",
     stopNotSent: "The run was not stopped: no link to the runner",
     stopNotSentHint:

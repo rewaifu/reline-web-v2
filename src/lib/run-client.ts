@@ -238,6 +238,9 @@ const troubleOf = (
     ? { text: spoken, hint: "failure.legacyHint" }
     : { text: failureLine(failure), hint: failureHint(failure), failure };
 
+/** Comes like a warning, but nothing is wrong: an ordinary line of the journal. */
+const PAGES_READY = "pages_ready";
+
 /** How a run ended, as the journal and the panel tell it. */
 interface Ending extends Omit<RunTrouble, "kind"> {
   kind: RunMessage["kind"];
@@ -500,6 +503,13 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
 
   const warn = (warnings: Failure[]) => {
     for (const warning of warnings) {
+      if (warning.code === PAGES_READY) {
+        const count = Number(warning.params.count);
+        const total = Number(warning.params.total);
+        const left = total - count;
+        log("info", message("run.pagesReady", { count, total, left }));
+        continue;
+      }
       const trouble = troubleOf(warning, "run.unknown");
       log("warn", trouble.text);
       troubles = [...troubles, { kind: "warn", ...trouble }];
@@ -519,7 +529,8 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     const warnings = readWarnings(d.warnings);
     warn(warnings.slice(told.length));
     noteRunner({ busy: false });
-    finish(endingOf(d, warnings.length), true);
+    const troubling = warnings.filter(({ code }) => code !== PAGES_READY);
+    finish(endingOf(d, troubling.length), true);
   };
 
   /** A snapshot (`status` / `attached`) places the bar at once: the progress

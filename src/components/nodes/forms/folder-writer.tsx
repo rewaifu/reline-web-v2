@@ -95,7 +95,22 @@ export const FolderWriterForm: Component<FormProps> = (props) => {
       <CheckRow
         label={t("form.folder_writer.cleanBefore")}
         checked={options().clean_before}
-        onChange={(clean_before) => form.set({ clean_before })}
+        onChange={(clean_before) =>
+          form.set({
+            clean_before,
+            skip_ready: !clean_before && options().skip_ready,
+          })
+        }
+      />
+      <CheckRow
+        label={t("form.folder_writer.skipReady")}
+        checked={options().skip_ready}
+        onChange={(skip_ready) =>
+          form.set({
+            skip_ready,
+            clean_before: !skip_ready && options().clean_before,
+          })
+        }
       />
     </div>
   );

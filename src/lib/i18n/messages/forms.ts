@@ -23,6 +23,7 @@ export const ru = {
       psdSource: "Папка исходников",
       psdDelete: "Удалять обработанные файлы после PSD",
       cleanBefore: "Очищать папку перед запуском",
+      skipReady: "Пропускать готовые страницы",
     },
     upscale: {
       own: "Своя модель",
@@ -112,6 +113,7 @@ export const en: typeof ru = {
       psdSource: "Source folder",
       psdDelete: "Delete processed files after PSD",
       cleanBefore: "Clean folder before run",
+      skipReady: "Skip finished pages",
     },
     upscale: {
       own: "Own model",

@@ -16,6 +16,7 @@ export const convertFolderWriterToPure: ToPure = (
   const stored = node.options as Record<string, unknown>;
   const {
     clean_before,
+    skip_ready,
     postprocess: psdBlock,
     ...pureOptions
     // old stores predate these flags: backfill, don't crash the whole page
@@ -46,7 +47,8 @@ export const convertFolderWriterToPure: ToPure = (
       meta: node.uid ? { parents: [node.uid] } : undefined,
     });
   }
-  return [{ type: PureNodeType.FOLDER_WRITER, options: pureOptions }];
+  const options = skip_ready ? { ...pureOptions, skip_ready } : pureOptions;
+  return [{ type: PureNodeType.FOLDER_WRITER, options }];
 };
 
 // Import: the serialized writer carries neither UI flag — `clean_before` comes

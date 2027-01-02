@@ -24,6 +24,8 @@ export const folderWriterOptionsSchema = v.object({
   ),
   /** Empty the output folder in a `cleandir` preprocessor before the run. */
   clean_before: v.boolean(),
+  /** Keep what is in the output folder and make only the pages it lacks. */
+  skip_ready: v.optional(v.boolean(), false),
 });
 
 export type FolderWriterNodeOptions = v.InferOutput<
