@@ -20,7 +20,7 @@
         "i18n"
       ],
       "manifest": "queue/plugin.json",
-      "integrity": "sha384-0JUSQw0rv6axz9dwrqg1g1y5c0Hl5Ukgj/XfTdi8reYHkYjLNYzM6dY6PZr84r0V"
+      "integrity": "sha384-lIW9gsAR7vt/LbtwlHJcs4cpH2EgEIwQECrtF2jXWgykqyQIJ+QhgoG6f2TTH+xP"
     }
   ]
 }

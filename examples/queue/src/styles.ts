@@ -41,7 +41,7 @@ export const STYLES = `
 .rq-muted { color: var(--color-text-muted); }
 .rq-run { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 /* between the editor's own buttons and the state of the link */
-.rq-apart { padding: var(--space-2) 0; border: solid var(--color-border); border-width: 1px 0; }
+.rq-apart { padding: var(--space-2) 0; border: solid var(--color-border); border-width: 1px 0 0 0; }
 .rq-actions > button { font-size: inherit; font-weight: 600; }
 .rq-run .rq-actions > button { border-color: var(--color-primary); }
 .rq-code > svg { width: 16px; height: 16px; }
