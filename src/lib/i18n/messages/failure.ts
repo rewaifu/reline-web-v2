@@ -230,7 +230,7 @@ export const ru = {
       },
       unknown_run: {
         title: "Раннер не помнит этот прогон",
-        hint: "Он закончился давно, раннер перезапускали или запуск до него не дошёл. Проверьте папку с результатом и, если нужно, запустите заново",
+        hint: "Он закончился давно, раннер перезапускали или запуск до него не дошёл. Если результат неполный, укажите его папку в ноде «Запись папки», включите «Пропускать готовые страницы» и запустите снова",
       },
       no_active_run: {
         title: "На раннере ничего не запущено",
@@ -246,7 +246,7 @@ export const ru = {
       },
       output_exists: {
         title: "Папка {folder} уже есть, результат будет записан в {result}",
-        hint: "Чтобы результат всегда был в одной папке, включите «Очищать папку перед запуском»: прежние файлы из неё удалятся",
+        hint: "Чтобы добавить в прежнюю папку недостающие страницы, включите «Пропускать готовые страницы». Чтобы начать заново, включите «Очищать папку перед запуском»: прежние файлы удалятся",
       },
       archive_beside: {
         title: "Рядом с папкой чтения лежит архив",
@@ -512,7 +512,7 @@ export const en: typeof ru = {
       },
       unknown_run: {
         title: "The runner does not remember this run",
-        hint: "It ended long ago, the runner was restarted, or the start never reached it. Check the output folder and start again if needed",
+        hint: "It ended long ago, the runner was restarted, or the start never reached it. If the result is not complete, enter its folder in “Folder Writer”, turn on “Skip finished pages” and start again",
       },
       no_active_run: {
         title: "Nothing is running on the runner",
@@ -529,7 +529,7 @@ export const en: typeof ru = {
       output_exists: {
         title:
           "The folder {folder} already exists, the result will be written to {result}",
-        hint: "To keep the result in one folder, turn on “Clean folder before run”: the old files in it will be deleted",
+        hint: "To add the missing pages to the old folder, turn on “Skip finished pages”. To start over, turn on “Clean folder before run”: the old files will be deleted",
       },
       archive_beside: {
         title: "An archive lies next to the folder you read from",
