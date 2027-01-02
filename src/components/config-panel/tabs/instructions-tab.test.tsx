@@ -45,6 +45,7 @@ describe("InstructionsTab", () => {
   });
 
   it("renders a plugin's own Markdown guide once the parser has loaded", async () => {
+    setLocale("ru");
     const dispose = nodeRegistry.define({
       type: "test.guided",
       label: raw("Guided"),

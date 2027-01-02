@@ -591,6 +591,8 @@ describe("reconnect", () => {
   });
 
   it("asks the link only from the second failed attempt", async () => {
+    setEndpoint("ws://other/run");
+    setLinkReport({ state: "online", url: "ws://other/run", at: 0 });
     const client = createRunClient(probe);
     startRun(client).drop();
     tick();
@@ -601,7 +603,7 @@ describe("reconnect", () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(asked).toEqual(["ws://runner/run"]);
     // the field has another address
-    expect(linkReport()).toBeUndefined();
+    expect(linkReport()?.url).toBe("ws://other/run");
   });
 
   it("shows the link as good again once the runner answers", async () => {
