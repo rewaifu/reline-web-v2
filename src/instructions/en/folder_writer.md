@@ -28,8 +28,9 @@ Writes the processed images into a folder.
   same folder, and only the pages that are not there yet are processed. If the
   interrupted run wrote to `output_1`, enter this folder in the path. A finished page is
   known by its file name, so a page made with other settings or from another volume, but
-  with the same name, counts as finished too. This switch and the cleaning do not work
-  together: turning one on turns the other off.
+  with the same name, counts as finished too. With PSD on, a page is finished even when
+  only its PSD is left. This switch and the cleaning do not work together: turning one on
+  turns the other off.
 - **Fit method** (select next to the PSD switch) — how the source layer lands on the
   processed canvas (the canvas is always the processed file's size):
   - `original` — no scaling, centred; what does not fit is cropped.
