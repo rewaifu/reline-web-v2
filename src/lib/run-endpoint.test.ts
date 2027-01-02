@@ -143,6 +143,19 @@ describe("run endpoint", () => {
     expect(run.endpointConfigured()).toBe(true);
     expect(window.location.search).toBe("?api=ws://127.0.0.1:8000/run");
   });
+
+  it.each([
+    ["wss://0123456789abcdef.kuma.pics/run", true],
+    ["ws://localhost:8000/run", true],
+    ["ws://127.0.0.1/run", true],
+    ["wss://facade.kuma.pics/run", false],
+    ["wss://0123456789abcdef.kuma.pics.example/run", false],
+    ["ws://192.168.0.2:8000/run", false],
+  ])("the page may turn to %s on its own: %s", async (address, trusted) => {
+    expect((await loadRun()).endpointTrusted()).toBe(false);
+    useUrl(`?api=${address}`);
+    expect((await loadRun()).endpointTrusted()).toBe(trusted);
+  });
 });
 
 describe("the run frame", () => {

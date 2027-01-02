@@ -51,6 +51,7 @@ vi.mock("~/lib/run-client", () => ({
       return free.now;
     },
     recover: () => asked.push(["recover", endpoint()]),
+    find: async () => void asked.push(["find", endpoint()]),
     stop: () => asked.push(["stop"]),
     giveUp: () => asked.push(["giveUp"]),
     report: (kind: string, text: LocalText) =>
@@ -445,6 +446,30 @@ describe("the address", () => {
     expect(field(el).value).toBe("wss://pasted/run");
   });
 
+  it("of another runner: its run is looked for, once", () => {
+    const { el } = show();
+    type(el, "ws://another/run");
+    expect(asked).toEqual([]);
+    field(el).blur();
+    field(el).focus();
+    field(el).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    expect(asked).toEqual([["find", "ws://another/run"]]);
+  });
+
+  it("of another runner calls off a run that is being prepared", async () => {
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+    const { el, button } = show(define(() => promise));
+    fire(button("▶ Start"), "click");
+    tick();
+    type(el, "ws://another/run", "insertFromPaste");
+    expect(el.textContent).not.toContain("Preparing…");
+    resolve(undefined);
+    await settle();
+    expect(asked).toEqual([["clear"], ["find", "ws://another/run"]]);
+  });
+
   it("is used by a button pressed with the keyboard open", async () => {
     run.leftBehind = true;
     const { el, button } = show(createNode("level")!);
@@ -507,22 +532,18 @@ describe("the address", () => {
 describe("resuming a run", () => {
   afterEach(() => vi.useRealTimers());
 
-  it.each([
-    ["recovering", "ws://moved/run", true],
-    ["recovering", "ws://runner/run", false],
-    ["running", "ws://moved/run", false],
-  ])("while %s, with %s in the field: %s", (phase, address, possible) => {
+  it.each(["recovering", "running"])("is off while %s", (phase) => {
     vi.useFakeTimers();
     run.phase = phase;
     run.leftBehind = true;
     const { el, button } = show();
     const field = el.querySelector("input")!;
-    field.value = address;
+    field.value = "ws://typed/run";
     fire(field, "input");
     tick();
-    expect(button("⟳ Resume").disabled).toBe(!possible);
+    expect(button("⟳ Resume").disabled).toBe(true);
     vi.advanceTimersByTime(700);
-    expect(asked).toEqual(possible ? [["checkLink", address]] : []);
+    expect(asked).toEqual([]);
   });
 
   it.each<[string, Partial<LinkReport> | undefined, boolean, boolean]>([

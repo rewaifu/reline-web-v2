@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, setLocale, t } from "~/lib/i18n";
 import {
   createRunClient,
+  runKey,
+  stopKey,
   type RunClient,
   type RunOutcome,
 } from "~/lib/run-client";
@@ -131,12 +133,16 @@ const last = (): FakeSocket => FakeSocket.all[FakeSocket.all.length - 1];
 /** Start a run and let the socket open, the way the panel does. The server
  * answers `accepted {run_id}`; every later frame carries the same id. */
 const RUN_ID = "a1b2c3d4e5f6";
-const startRun = (client: RunClient): FakeSocket => {
-  client.start("ws://runner/run", PIPELINE);
+const startRun = (
+  client: RunClient,
+  url = "ws://runner/run",
+  runId = RUN_ID,
+): FakeSocket => {
+  client.start(url, PIPELINE);
   tick();
   const socket = last();
   socket.open();
-  socket.server({ m: "accepted", id: 1, d: { run_id: RUN_ID } });
+  socket.server({ m: "accepted", id: 1, d: { run_id: runId } });
   tick();
   return socket;
 };
@@ -390,7 +396,7 @@ describe("reconnect", () => {
     it("does not take what the runner is doing for a run it never had", () => {
       const client = createRunClient(probe);
       const [, socket] = resume(client);
-      socket.server({ m: "error", id: 1, d: { ...UNKNOWN, own: false } });
+      socket.server({ m: "error", id: 1, d: UNKNOWN });
       tick();
       expect(client.phase()).toBe("idle");
       expect(socket.methods()).toEqual(["status"]);
@@ -563,55 +569,7 @@ describe("reconnect", () => {
     );
   });
 
-  it("follows a run to a new address, and takes no other run there for it", () => {
-    const client = createRunClient(probe);
-    startRun(client).drop();
-    tick();
-    client.recover("ws://moved/run");
-    // the retry of the old address was due by now
-    vi.advanceTimersByTime(1000);
-    last().drop();
-    vi.advanceTimersByTime(1000);
-    expect(FakeSocket.all).toHaveLength(3);
-    last().open();
-    last().server({ m: "error", d: { message: "unknown run_id" } });
-    tick();
-    expect(last().sent.map(({ m, d }) => [m, d])).toEqual([
-      ["status", { run_id: RUN_ID }],
-    ]);
-    expect(client.phase()).toBe("idle");
-  });
-
-  it("asks a new address about a start that the old one may have taken up", () => {
-    const client = createRunClient(probe);
-    client.start("ws://runner/run", PIPELINE);
-    const first = last();
-    first.open();
-    first.drop();
-    tick();
-    client.recover("ws://moved/run");
-    last().open();
-    expect(last().sent.map(({ m, d }) => [m, d])).toEqual([
-      ["status", { run_id: first.sent[0].d?.run_id }],
-    ]);
-  });
-
-  it("starts at a new address what never went out", () => {
-    const client = createRunClient(probe);
-    client.start("ws://typo/run", PIPELINE);
-    last().drop();
-    tick();
-    client.recover("ws://runner/run");
-    last().open();
-    tick();
-    expect(last().url).toBe("ws://runner/run");
-    expect(last().methods()).toEqual(["start"]);
-    expect(client.record()?.url).toBe("ws://runner/run");
-  });
-
   it("asks the link only from the second failed attempt", async () => {
-    setEndpoint("ws://other/run");
-    setLinkReport({ state: "online", url: "ws://other/run", at: 0 });
     const client = createRunClient(probe);
     startRun(client).drop();
     tick();
@@ -621,12 +579,9 @@ describe("reconnect", () => {
     tick();
     await vi.advanceTimersByTimeAsync(2000);
     expect(asked).toEqual(["ws://runner/run"]);
-    // the field has another address
-    expect(linkReport()?.url).toBe("ws://other/run");
   });
 
   it("shows the link as good again once the runner answers", async () => {
-    setEndpoint("ws://runner/run");
     setLinkReport({ state: "online", url: "ws://other/run", at: 0 });
     const socket = startRun(createRunClient(probe));
     expect(linkReport()?.url).toBe("ws://runner/run");
@@ -640,15 +595,12 @@ describe("reconnect", () => {
     expect(linkReport()?.state).toBe("online");
   });
 
-  it.each([
-    ["ws://runner/run", false],
-    ["ws://other/run", true],
-  ])("once the run has ended, %s is known as busy: %s", (url, busy) => {
-    setEndpoint(url);
+  it("knows the runner as free once the run has ended", () => {
     const socket = startRun(createRunClient(probe));
+    const url = "ws://runner/run";
     setLinkReport({ state: "online", url, busy: true, at: 0 });
     socket.server({ m: "done", d: { ok: true, run_id: RUN_ID } });
-    expect(linkReport()?.busy).toBe(busy);
+    expect(linkReport()?.busy).toBe(false);
   });
 
   it("writes a change of the link's state into the journal once", async () => {
@@ -844,54 +796,6 @@ describe("reconnect", () => {
     expect(journal(client).at(-1)).toBe("Завершено");
   });
 
-  it("a runner that never had the run is asked what it is doing", () => {
-    const client = createRunClient(probe);
-    startRun(client).drop();
-    tick();
-    client.stop();
-    client.giveUp();
-    tick();
-    client.recover("ws://other/run");
-    tick();
-    last().open();
-    tick();
-    // the tunnel may have moved: the id goes first
-    expect(last().sent[0]?.d).toEqual({ run_id: RUN_ID });
-    last().server({
-      m: "error",
-      id: 1,
-      d: { message: "unknown run_id", failure: { code: "unknown_run" } },
-    });
-    tick();
-    expect(last().sent[1]).toMatchObject({ m: "status", d: {} });
-    expect(last().sent[1]?.d).toEqual({});
-    last().server({
-      m: "status",
-      id: 2,
-      d: { run_id: "theirs", status: "running" },
-    });
-    tick();
-    expect(last().sent[2]).toMatchObject({
-      m: "attach",
-      d: { run_id: "theirs" },
-    });
-    expect(client.troubles()).toEqual([]);
-    expect(client.record()).toEqual({ url: "ws://other/run", runId: "theirs" });
-  });
-
-  it("takes no run from a runner that says it is not ours", () => {
-    const client = createRunClient(probe);
-    startRun(client).drop();
-    tick();
-    client.stop();
-    client.giveUp();
-    tick();
-    client.recover("ws://other/run");
-    last().open();
-    last().server({ m: "error", d: { message: "unknown run_id", own: false } });
-    expect(last().methods()).toEqual(["status"]);
-  });
-
   /** The link is gone for good: the client stops waiting for its run. */
   const loseLink = async (client: RunClient) => {
     verdict = "expired";
@@ -903,53 +807,6 @@ describe("reconnect", () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(client.phase()).toBe("idle");
   };
-
-  it.each([
-    [
-      "found at a new address",
-      async () => {
-        const d = { run_id: RUN_ID, status: "running" };
-        last().open();
-        last().server({ m: "status", d });
-        last().server({ m: "attached", d });
-        tick();
-      },
-    ],
-    [
-      "started after a new address was given up on",
-      async (client: RunClient) => {
-        await loseLink(client);
-        startRun(client);
-      },
-    ],
-  ])(
-    "does not swap a run %s for another one when the runner restarts",
-    async (_name, follow) => {
-      const client = createRunClient(probe);
-      startRun(client);
-      await loseLink(client);
-      client.recover("ws://moved/run");
-      tick();
-      await follow(client);
-      expect(client.phase()).toBe("running");
-
-      last().drop();
-      tick();
-      vi.advanceTimersByTime(1000);
-      last().open();
-      last().server({
-        m: "error",
-        id: 1,
-        d: { message: "unknown run_id", failure: { code: "unknown_run" } },
-      });
-      tick();
-      expect(last().sent.map(({ m, d }) => [m, d])).toEqual([
-        ["status", { run_id: RUN_ID }],
-      ]);
-      expect(client.phase()).toBe("idle");
-      expect(journal(client).at(-1)).toBe(t("failure.code.unknown_run.title"));
-    },
-  );
 
   it("leaves a run behind until it learns how the run ended", async () => {
     const client = createRunClient(probe);
@@ -993,18 +850,247 @@ describe("reconnect", () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(client.phase()).toBe("idle");
 
-    // the tunnel has a new address, the runner behind it is the same
-    client.recover("ws://moved/run");
+    client.recover("ws://runner/run");
     tick();
     last().open();
     tick();
-    expect(last().url).toBe("ws://moved/run");
     expect(last().sent).toMatchObject([{ m: "status", d: { run_id: RUN_ID } }]);
     expect(client.record()).toEqual({
-      url: "ws://moved/run",
+      url: "ws://runner/run",
       runId: RUN_ID,
       config: PIPELINE,
     });
+  });
+});
+
+describe("the run of an address", () => {
+  const HOME = "ws://127.0.0.1:8000/run";
+  const OTHER = "ws://127.0.0.1:9000/run";
+  const STRANGER = "wss://stranger.example/run";
+
+  const runnerSays =
+    (doing: Partial<LinkReport>): LinkProbe =>
+    async (url) => {
+      asked.push(url);
+      return { state: "online", url, at: 0, ...doing };
+    };
+
+  const open = async (client: RunClient, address: string) => {
+    setEndpoint(address);
+    void client.find();
+    await vi.advanceTimersByTimeAsync(0);
+  };
+
+  const openTab = async (address: string) => {
+    const client = createRunClient(probe);
+    await open(client, address);
+    return client;
+  };
+
+  /** What the newest socket asks for once it is open. */
+  const question = () => {
+    last().open();
+    return last().sent.map(({ m, d }) => [m, d]);
+  };
+
+  const attach = () => {
+    const d = { run_id: RUN_ID, status: "running" };
+    last().server({ m: "status", d });
+    last().server({ m: "attached", d });
+  };
+
+  it("is found after a reload, whatever was started at another one", async () => {
+    startRun(await openTab(HOME), HOME);
+    startRun(await openTab(OTHER), OTHER, "other");
+    await openTab(HOME);
+    expect(last().url).toBe(HOME);
+    expect(question()).toEqual([["status", { run_id: RUN_ID }]]);
+  });
+
+  it.each([
+    ["that did not start it", undefined],
+    ["that remembers one that has ended", "ended"],
+  ])("is found by a page %s", async (_name, kept) => {
+    if (kept !== undefined) localStorage.setItem(runKey(HOME), kept);
+    const client = createRunClient(runnerSays({ busy: true, runId: RUN_ID }));
+    await open(client, HOME);
+    expect(question()).toEqual([["status", { run_id: RUN_ID }]]);
+  });
+
+  it.each<[string, Partial<LinkReport>]>([
+    ["is free", { busy: false }],
+    ["is out of reach", { state: "notStarted" }],
+  ])("nothing is said when the runner %s", async (_name, doing) => {
+    const client = createRunClient(runnerSays(doing));
+    await open(client, HOME);
+    expect(asked).toEqual([HOME]);
+    expect(FakeSocket.all).toHaveLength(0);
+    expect(client.messages()).toEqual([]);
+  });
+
+  it("is not looked for where only a link has led", async () => {
+    const client = createRunClient(runnerSays({ busy: true, runId: RUN_ID }));
+    await open(client, STRANGER);
+    expect(asked).toEqual([]);
+    expect(FakeSocket.all).toHaveLength(0);
+
+    startRun(client, STRANGER);
+    await openTab(STRANGER);
+    expect(question()).toEqual([["status", { run_id: RUN_ID }]]);
+  });
+
+  it("is not shown at another one when the answer is late", async () => {
+    const { promise, resolve } = Promise.withResolvers<LinkReport>();
+    const client = createRunClient(() => promise);
+    await open(client, HOME);
+    await open(client, STRANGER);
+    resolve({ state: "online", url: HOME, at: 0, busy: true, runId: RUN_ID });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeSocket.all).toHaveLength(0);
+  });
+
+  it("is not looked for any longer once one was started here", async () => {
+    const { promise, resolve } = Promise.withResolvers<LinkReport>();
+    const client = createRunClient(() => promise);
+    await open(client, HOME);
+    startRun(client, HOME).server({ m: "done", d: { ok: true } });
+    resolve({ state: "online", url: HOME, at: 0, busy: true, runId: RUN_ID });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it("goes on without a page that has moved to another one", async () => {
+    const client = createRunClient(probe);
+    const outcomes: RunOutcome[] = [];
+    client.onFinish((outcome) => outcomes.push(outcome));
+    await open(client, HOME);
+    const socket = startRun(client, HOME);
+    await open(client, OTHER);
+    expect(socket.readyState).toBe(FakeSocket.CLOSED);
+    expect(client.phase()).toBe("idle");
+    expect(client.runId()).toBeUndefined();
+    expect(client.leftBehind()).toBe(false);
+    expect(client.messages()).toEqual([]);
+    expect(outcomes).toMatchObject([
+      { ok: false, cancelled: false, lost: true },
+    ]);
+
+    startRun(client, OTHER, "other");
+    client.stop();
+    await open(client, HOME);
+    expect(client.stopAsked()).toBe(false);
+    expect(question()).toEqual([["status", { run_id: RUN_ID }]]);
+    await open(client, OTHER);
+    expect(client.stopAsked()).toBe(true);
+  });
+
+  it("does not take along what was left behind at the former one", async () => {
+    const client = await openTab(HOME);
+    startRun(client, HOME).drop();
+    client.stop();
+    client.giveUp();
+    expect(client.leftBehind()).toBe(true);
+    await open(client, OTHER);
+    expect(client.leftBehind()).toBe(false);
+    client.recover();
+    expect(question()).toEqual([["status", {}]]);
+  });
+
+  it("is shown in every tab, with a journal of its own", async () => {
+    const [here, there] = [await openTab(HOME), await openTab(HOME)];
+    startRun(there, HOME, "earlier").server({ m: "done", d: { ok: true } });
+    startRun(here, HOME);
+    there.followOtherTabs();
+    expect(there.messages()).toEqual([]);
+    expect(there.runId()).toBe(RUN_ID);
+    expect(question()).toEqual([["status", { run_id: RUN_ID }]]);
+  });
+
+  it("is shown where a start was refused because of it", async () => {
+    const [here, there] = [await openTab(HOME), await openTab(HOME)];
+    there.start(HOME, PIPELINE);
+    const socket = last();
+    socket.open();
+    startRun(here, HOME);
+    socket.server({ m: "error", d: { failure: { code: "busy" } } });
+    expect(there.runId()).toBe(RUN_ID);
+    expect(journal(there)).toEqual([t("failure.code.busy.title")]);
+  });
+
+  it("is not touched by what else the other tabs save", async () => {
+    const client = await openTab(HOME);
+    startRun(client, HOME).server({ m: "done", d: { ok: true } });
+    client.followOtherTabs();
+    expect(client.phase()).toBe("idle");
+    client.start(HOME, PIPELINE);
+    client.followOtherTabs();
+    expect(client.phase()).toBe("connecting");
+  });
+
+  it("is shown once in a tab where it has ended", async () => {
+    const [here, there] = [await openTab(HOME), await openTab(HOME)];
+    startRun(here, HOME);
+    there.followOtherTabs();
+    last().open();
+    const d = { run_id: RUN_ID, status: "done", result: { ok: true } };
+    last().server({ m: "status", d });
+    expect(there.phase()).toBe("idle");
+    localStorage.setItem(runKey(HOME), RUN_ID);
+    there.followOtherTabs();
+    expect(there.phase()).toBe("idle");
+  });
+
+  it("is not left for another one that is asked about meanwhile", async () => {
+    const client = await openTab(HOME);
+    startRun(client, HOME).drop();
+    client.recover(undefined, "other");
+    expect(client.runId()).toBe(RUN_ID);
+  });
+
+  it("is found again by every tab that stopped waiting for it", async () => {
+    const [here, there] = [await openTab(HOME), await openTab(HOME)];
+    startRun(here, HOME);
+    there.followOtherTabs();
+    for (const client of [here, there]) {
+      client.stop();
+      client.giveUp();
+      expect(client.leftBehind()).toBe(true);
+    }
+    here.recover();
+    there.followOtherTabs();
+    expect(there.runId()).toBe(RUN_ID);
+  });
+
+  it("is stopped in every tab, and no other run is", async () => {
+    const [here, there] = [await openTab(HOME), await openTab(HOME)];
+    startRun(here, HOME);
+    localStorage.setItem(stopKey(HOME), "other");
+    there.followOtherTabs();
+    last().open();
+    attach();
+    there.followOtherTabs();
+    expect(there.stopAsked()).toBe(false);
+    here.stop();
+    there.followOtherTabs();
+    expect(there.stopAsked()).toBe(true);
+    expect(last().methods()).toEqual(["status", "attach", "stop"]);
+  });
+
+  it("gives way to the next one that another tab began meanwhile", async () => {
+    const client = await openTab(HOME);
+    startRun(client, HOME).drop();
+    localStorage.setItem(runKey(HOME), "next");
+    vi.advanceTimersByTime(1000);
+    last().open();
+    const d = { run_id: RUN_ID, status: "done", result: { ok: true } };
+    last().server({ m: "status", d });
+    expect(question()).toEqual([["status", { run_id: "next" }]]);
+
+    client.stop();
+    client.giveUp();
+    localStorage.setItem(runKey(HOME), "after");
+    client.recover();
+    expect(question()).toEqual([["status", { run_id: "after" }]]);
   });
 });
 
@@ -1079,7 +1165,7 @@ describe("a runner that may be out of date", () => {
     expect(socket.methods()).toEqual(["version"]);
   });
 
-  it("is asked again after a drop and at a new address", async () => {
+  it("is asked again after a drop", async () => {
     const client = createRunClient(probe);
     const first = await redial(dial(client));
     expect(first.methods()).toEqual(["version"]);
@@ -1088,14 +1174,6 @@ describe("a runner that may be out of date", () => {
     expect(second.methods()).toEqual(["version"]);
     answer(second, PROTOCOL_VERSION);
     expect(second.sent[1]).toMatchObject({ m: "start", d: first.sent[1].d });
-    client.stop();
-    client.giveUp();
-
-    dial(client);
-    client.recover("ws://moved/run");
-    last().open();
-    expect(last().url).toBe("ws://moved/run");
-    expect(last().methods()).toEqual(["version"]);
   });
 
   it("may have taken the place of one that has our run", async () => {
@@ -1355,10 +1433,11 @@ describe("a stop the runner has not confirmed", () => {
     client.recover("ws://runner/run");
     tick();
     expect(client.stopAsked()).toBe(true);
-    last().open();
-    reattach(last());
-    expect(last().methods()).toEqual(["status", "attach", "stop"]);
-    expect(last().sent[2]?.d).toEqual({ run_id: RUN_ID });
+    const socket = last();
+    socket.open();
+    reattach(socket);
+    expect(socket.methods()).toEqual(["status", "attach", "stop"]);
+    expect(socket.sent[2]?.d).toEqual({ run_id: RUN_ID });
 
     // another run is not the one that was stopped
     const other = createRunClient(probe);
@@ -1366,7 +1445,7 @@ describe("a stop the runner has not confirmed", () => {
     tick();
     expect(other.stopAsked()).toBe(false);
 
-    last().server({ m: "error", id: 1, d: { message: "unknown run_id" } });
+    socket.server({ m: "done", d: { run_id: RUN_ID, cancelled: true } });
     tick();
     const later = createRunClient(probe);
     later.recover("ws://runner/run", RUN_ID);
@@ -1523,16 +1602,11 @@ describe("a stop the runner has not confirmed", () => {
     expect(journal(client).at(-1)).toBe(t("failure.code.busy.title"));
   });
 
-  it("is not passed on to another run at a new address", () => {
+  it("is not passed on to another run", () => {
     const client = createRunClient(probe);
-    startRun(client).drop();
+    const first = startRun(client);
     client.stop();
-    client.giveUp();
-    client.recover("ws://moved/run");
-    last().open();
-    reattach(last());
-    client.stop();
-    const socket = redial(last());
+    const socket = redial(first);
     // restarted meanwhile: whatever it is doing now, it is not our run
     socket.server({
       m: "error",

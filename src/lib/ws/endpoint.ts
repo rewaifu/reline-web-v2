@@ -27,6 +27,13 @@ export const endpointConfigured = (): boolean => configured;
  */
 let current = signal(given || DEFAULT_ENDPOINT);
 export const endpoint = (): string => current;
+/** A runner in a notebook or on this computer. The page turns to any other one,
+ * which a link may name, only when the user asks. */
+export const endpointTrusted = (): boolean =>
+  configured &&
+  /^(wss:\/\/[a-f0-9]{16}\.kuma\.pics|wss?:\/\/(127\.0\.0\.1|localhost)(:\d+)?)\/run$/.test(
+    current,
+  );
 export const setEndpoint = (value: string) => {
   current = asWebSocket(value);
   configured = true;

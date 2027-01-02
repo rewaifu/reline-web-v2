@@ -336,8 +336,9 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
   does not know the question, gets no run; raise the number here and in the runner together, see `WS_API.md`;
   only a drop before `accepted` repeats `start`, with the same `run_id`, which the client makes up: a runner that
   knows the number answers for that run instead of doing the work twice; a `busy` is about somebody else's run and is
-  never attached to; “Resume” asks about an unanswered `start` by that number too; at a new address an older runner,
-  whose `unknown_run` has no `own`, is then asked about any run; retries are bounded by _time_ — 10 min for a followed run, 30 s for a dial that never
+  never attached to; “Resume” asks about an unanswered `start` by that number too; every address has a run of its own:
+  `find()` looks for it when the page opens or its address changes, `followOtherTabs()` takes a start and a stop from
+  the tabs with the same address; retries are bounded by _time_ — 10 min for a followed run, 30 s for a dial that never
   reached the runner — with backoff 1/2/4/8 s then 10 s, and from the second failure `lib/link-probe.ts` asks
   `GET /health` what the link is (online / notStarted / unknown / expired / closed / offline / unreachable / localDown / noNetwork …,
   `X-Krot-Link` verdicts): a _final_ state ends the run at once, the rest is waited for; the Run tab shows the same
@@ -368,7 +369,7 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
   the field looks dead until a slash appears. `./raws` and `raws` must list the
   same thing on the current runner.
 - The run UI keeps a **journal** (`RunMessage[]`: `{at, kind, text}`, capped at 50), not a
-  single status line: a click on «Запустить» clears it (so does its own button), every `error` frame / dead
+  single status line: the next run and another address clear it (so does its own button), every `error` frame / dead
   socket / unconfirmed stop / warning appends, and nothing else removes a line. A one-slot notice is what made an error look like
   it "vanished instantly" — the success line of the same run overwrote it.
 - `progress` is detailed: `percent` (monotone, one scale per run), `stage`

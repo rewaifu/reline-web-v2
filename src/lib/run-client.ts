@@ -17,6 +17,7 @@ import {
 } from "~/lib/ws/protocol";
 import {
   endpoint,
+  endpointTrusted,
   openConnection,
   type Connection,
   type Frame,
@@ -108,25 +109,15 @@ const MAX_MESSAGES = 50;
 /** `done.output` is a whole run log; the journal shows its head only. */
 const MAX_OUTPUT = 400;
 
-export const RUN_ID_KEY = "reline-web:runId";
+/** The run of an address, for all its tabs: a reload or a tab that slept through
+ * the whole run still knows which `run_id` to ask about. Written by the tab that
+ * begins to follow it, removed by the one that learns of its end. */
+export const runKey = (address: string): string =>
+  `reline-web:runId:${address}`;
 /** The run that was asked to stop and has not ended: a reload must not forget
  * it. Holds the run's number, and means nothing for any other run. */
-const RUN_STOP_KEY = "reline-web:runStop";
-
-/** The run we follow across reconnects and reloads: written on `accepted`,
- * refreshed by every snapshot (`status`/`attached`), cleared on `done`.
- * A tab that slept through the whole run still knows which `run_id` to ask
- * about instead of repeating `start` blindly. */
-const storedRunId = (): string | undefined => storage.get(RUN_ID_KEY);
-const rememberRunId = (runId: string | undefined) => {
-  // storage unavailable: the id lives for this page load
-  if (runId === undefined) storage.remove(RUN_ID_KEY);
-  else storage.set(RUN_ID_KEY, runId);
-};
-const rememberStop = (runId: string | undefined) => {
-  if (runId === undefined) storage.remove(RUN_STOP_KEY);
-  else storage.set(RUN_STOP_KEY, runId);
-};
+export const stopKey = (address: string): string =>
+  `reline-web:runStop:${address}`;
 
 /** How a run ended. `ok` is a run that completed; `cancelled` is one the user
  * stopped, however it ended after that. Both when it completed all the same. */
@@ -165,9 +156,12 @@ export interface RunClient {
   stop(): void;
   /** Do not wait any longer for a run that was asked to stop. */
   giveUp(): void;
-  /** Ask the server what our run is doing and re-attach when it is alive. With
-   * the link down, go on at another address. */
+  /** Ask the server what our run is doing and re-attach when it is alive. */
   recover(url?: string, id?: string): void;
+  /** Show the run of this tab's address, if there is one. */
+  find(): Promise<void>;
+  /** Another tab with this address began a run, or asked ours to stop. */
+  followOtherTabs(): void;
   /** Empty the journal, and the troubles with it. */
   clearMessages(): void;
   /** Told when a run ends, however it ends (done, failed, stopped, given up on).
@@ -416,17 +410,11 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
   let record = signal<RunRecord | undefined>(undefined);
   const finishListeners = new Set<(outcome: RunOutcome) => void>();
   /** The run we watch. Survives a dropped socket; cleared when the run ends. */
-  let runId = signal<string | undefined>(
-    typeof window === "undefined" ? undefined : storedRunId(),
-  );
+  let runId = signal<string | undefined>(undefined);
   /** The run we stopped watching without learning how it ended. It may still be
    * going, so `recover` asks about it — until the page is reloaded: a runner
    * that is gone for good must not be dialled on every load. */
-  let leftBehind = signal<{ id: string; url: string } | undefined>(undefined);
-  /** We are asking about that run at a new address. A tunnel that moved leads to
-   * the same runner; any other runner has never heard of it, and an older one
-   * (no `own`) is then asked what it is doing. */
-  let moved = false;
+  let leftBehind = signal<string | undefined>(undefined);
   /** The last run this page started: when it is met again after the watch was
    * lost, its config is still known. */
   let sent:
@@ -434,9 +422,10 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     | undefined;
 
   const rememberRun = (id: string | undefined) => {
-    runId = id;
-    rememberRunId(id);
     if (id === undefined) return;
+    // the runner repeats it, and another tab may have put the next one there
+    if (id !== runId) storage.set(runKey(runUrl), id);
+    runId = id;
     // a config still waiting to be accepted: this is the id it got
     if (runPipeline !== undefined) sent = { ...sent, id, config: runPipeline };
     const ours = sent?.id === id ? sent : undefined;
@@ -448,8 +437,18 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     };
   };
 
-  /** Append one journal line, dropping the oldest past the cap. Only `start`
-   * ever removes lines: everything else that happens to a run — an `error`
+  const rememberStop = () => {
+    if (runId !== undefined) storage.set(stopKey(runUrl), runId);
+  };
+
+  const forgetRun = () => {
+    for (const key of [runKey(runUrl), stopKey(runUrl)])
+      if (storage.get(key) === runId) storage.remove(key);
+    runId = undefined;
+  };
+
+  /** Append one journal line, dropping the oldest past the cap. Only the next
+   * run and another address remove lines: what happens to a run — an `error`
    * frame, a dead socket, an unconfirmed stop — has to stay readable after the
    * run goes idle, which is when the user looks. */
   const log = (kind: RunMessage["kind"], text: LocalText) => {
@@ -478,14 +477,13 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     const { text } = trouble;
     // a `start` that got no answer may have been taken up under our number
     const id = runId ?? (startsSent > 0 ? startId : undefined);
-    leftBehind = over || id === undefined ? undefined : { id, url: runUrl };
+    leftBehind = over ? undefined : id;
     watching = false;
     // However the run ended after “Stop”, a sequence must not go on to its next
     // one: also when this one had completed before the runner heard of the stop.
     const stopped = stopState !== undefined;
     stopState = undefined;
     stopsUnheard = 0;
-    rememberStop(undefined);
     // a retry in flight (or a socket callback on its way) must not resurrect
     // the run we are closing here
     ticket += 1;
@@ -496,7 +494,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     closeSocket();
     window.clearTimeout(stopWatchdog);
     phase = "idle";
-    rememberRun(undefined);
+    forgetRun();
     log(kind, text);
     if (kind === "error" || kind === "warn")
       troubles = [{ kind, ...trouble }, ...troubles];
@@ -515,6 +513,8 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         // a listener's bug must not undo the end of the run
       }
     }
+    // by now another tab may have begun the next one
+    if (over) followOtherTabs();
   };
 
   const warn = (warnings: Failure[]) => {
@@ -597,8 +597,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
       const report = await probe(runUrl);
       // the run ended, or a newer dial began, while the question was out
       if (mine !== ticket) return;
-      // the panel shows the address in the field, by now it may be another one
-      if (runUrl === endpoint().trim()) setLinkReport(report);
+      setLinkReport(report);
       if (report.state !== lastLink) {
         lastLink = report.state;
         log(
@@ -744,9 +743,6 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
       }
       case "status": {
         const named = readText(d.run_id);
-        // found here: if this runner forgets the run later, it was restarted, and
-        // what it is doing then is not our run
-        moved = false;
         if (named !== undefined) rememberRun(named);
         if (readText(d.status) === "idle") {
           finish(
@@ -799,21 +795,6 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
         // `version` is the one request here that an older runner does not know
         if (failure?.code === "unknown_method") {
           finish(OLD_RUNNER);
-          return;
-        }
-        // a stop is about that very run, never about the one found in its place
-        if (
-          failure?.code === "unknown_run" &&
-          moved &&
-          d.own !== false &&
-          stopState === undefined
-        ) {
-          moved = false;
-          rememberRun(undefined);
-          troubles = [];
-          told = [];
-          record = { url: runUrl };
-          send("status");
           return;
         }
         const trouble = troubleOf(
@@ -915,7 +896,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
           const link = linkReport();
           const known = link?.state === "online" && link.url === runUrl;
           // the panel may still say why the runner was out of reach
-          if (!known && runUrl === endpoint().trim())
+          if (!known)
             setLinkReport({ state: "online", url: runUrl, at: Date.now() });
           handleFrame(msg);
         },
@@ -957,9 +938,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     // kept while the socket is down: the retry resumes this exact run
     runUrl = url;
     runPipeline = pipeline;
-    rememberRun(undefined);
     leftBehind = undefined;
-    moved = false;
     startsSent = 0;
     // as long as the runner's own numbers: the panel shows it
     startId = newUid().slice(-12);
@@ -972,52 +951,55 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     return true;
   };
 
-  /** Go on at another address with what was asked for at this one: a run we
-   * follow, or a `start` that never went out. */
-  const moveTo = (address: string) => {
-    window.clearTimeout(retryTimer);
-    runUrl = address;
-    record = { ...record, url: address };
-    // the old address may have taken the `start` up: ask, do not repeat it
-    if (startsSent > 0) {
-      rememberRun(runId ?? startId);
-      runPipeline = undefined;
-    }
-    attempt = 0;
-    connect();
-  };
-
   /** Ask the server about the run we remember (or any run at all) without
    * starting anything: a tab that was asleep, a reload, a copied `run_id`.
    * Needs only the address — the socket says hello with `status`. */
   const recover = (url?: string, id?: string) => {
     const address = (url ?? endpoint()).trim();
-    if (!address) return;
-    if (phase === "connecting" || phase === "recovering") {
-      moveTo(address);
-      return;
-    }
-    if (phase !== "idle") return;
+    if (!address || phase !== "idle") return;
     runUrl = address;
     runPipeline = undefined;
     startsSent = 0;
-    moved =
-      id === undefined &&
-      leftBehind !== undefined &&
-      leftBehind.url !== address;
     troubles = [];
     told = [];
     record = { url: address };
-    if (id !== undefined) rememberRun(id);
-    else if (runId === undefined) rememberRun(leftBehind?.id ?? storedRunId());
+    rememberRun(id ?? storage.get(runKey(address)) ?? leftBehind);
     // stopped before a reload, and the runner may have been told already
-    if (runId !== undefined && storage.get(RUN_STOP_KEY) === runId)
+    if (runId !== undefined && storage.get(stopKey(address)) === runId)
       stopState = "sent";
     watching = true;
     progress = undefined;
     attempt = 0;
     lastLink = undefined;
     connect();
+  };
+
+  const find = async () => {
+    const address = endpoint().trim();
+    // first, so that the run that is left keeps its number in the storage
+    runUrl = address;
+    if (watching) finish({ kind: "info", text: "run.leftRunner" });
+    clearMessages();
+    leftBehind = undefined;
+    const mine = ++ticket;
+    const kept = storage.get(runKey(address));
+    if (kept === undefined && !endpointTrusted()) return;
+    const { busy, runId: going } = await probe(address);
+    const id = busy ? going : kept;
+    if (mine === ticket && id !== undefined) recover(address, id);
+  };
+
+  const followOtherTabs = () => {
+    if (phase !== "idle") {
+      if (runId !== undefined && storage.get(stopKey(runUrl)) === runId) stop();
+      return;
+    }
+    const going = storage.get(runKey(runUrl));
+    const seenToEnd = leftBehind === undefined ? record?.runId : undefined;
+    if (going === undefined || going === seenToEnd) return;
+    // that a start from this tab was refused has to stay readable
+    if (record?.runId !== undefined) clearMessages();
+    recover(runUrl, going);
   };
 
   /** Tell the runner to stop once it follows our run on this socket. Until then
@@ -1029,7 +1011,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
    * not: dial again, and say it there. */
   const sendStop = () => {
     phase = "stopping";
-    rememberStop(runId);
+    rememberStop();
     window.clearTimeout(stopWatchdog);
     if (!following) {
       stopWatchdog = window.setTimeout(() => finish(stopLeft()), STOP_HOLD_MS);
@@ -1066,7 +1048,7 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     stopState = "asked";
     // without a link the stop waits for the reconnect
     if (conn?.state() === "open") sendStop();
-    else rememberStop(runId);
+    else rememberStop();
   };
 
   const giveUp = () => {
@@ -1091,6 +1073,8 @@ export const createRunClient = (probe: LinkProbe = probeLink): RunClient => {
     stop,
     giveUp,
     recover,
+    find,
+    followOtherTabs,
     clearMessages,
     onFinish: (listener) => {
       finishListeners.add(listener);

@@ -101,8 +101,13 @@ export const RunTab: Component = () => {
   const complete = () => healthUrl(typed) !== undefined;
   const applyAddress = () => {
     if (!complete()) return;
+    const before = endpoint();
     setEndpoint(typed);
     typed = endpoint();
+    if (typed === before) return;
+    preparing?.abort();
+    preparing = undefined;
+    void run.find();
   };
 
   const connect = async () => {
@@ -231,15 +236,12 @@ export const RunTab: Component = () => {
     phase() === "recovering" ||
     phase() === "stopping";
   const taken = () => preparing !== undefined || busy();
-  const canMoveToNewAddress = () =>
-    (phase() === "connecting" || phase() === "recovering") &&
-    typed.trim() !== run.record()?.url;
   // The link is asked about while the tab is open: when it opens, as the
   // address is typed (after a pause — a keystroke is not a question), and when
   // a run ends. While a run is going the client asks it itself, on every retry.
   effect(() => {
     const url = typed.trim();
-    if (!url || (busy() && !canMoveToNewAddress())) return;
+    if (!url || busy()) return;
     const timer = window.setTimeout(() => void checkLink(url), 700);
     onCleanup(() => window.clearTimeout(timer));
   });
@@ -271,7 +273,7 @@ export const RunTab: Component = () => {
     const free =
       report === undefined ||
       (report.state === "online" && report.busy === false);
-    return canMoveToNewAddress() || (!taken() && (run.leftBehind() || !free));
+    return !taken() && (run.leftBehind() || !free);
   };
 
   const stageText = () => {

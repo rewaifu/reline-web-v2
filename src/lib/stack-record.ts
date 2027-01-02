@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { runKey, stopKey } from "~/lib/run-client";
 import { storage } from "~/lib/storage";
 
 /** What this browser keeps of the stack of one address. */
@@ -37,7 +38,10 @@ export const openStack = (address: string): StackRecord => {
   for (const key of storage.keys(PREFIX)) {
     const stack = read(key);
     if (stack && stack.changedAt > last.changedAt) last = stack;
-    if ((stack?.usedAt ?? 0) < Date.now() - KEPT_FOR_MS) storage.remove(key);
+    if ((stack?.usedAt ?? 0) >= Date.now() - KEPT_FOR_MS) continue;
+    const unused = key.slice(PREFIX.length);
+    for (const kept of [stackKey, runKey, stopKey])
+      storage.remove(kept(unused));
   }
   return own ?? last;
 };

@@ -138,7 +138,7 @@ const open = async (kept?: StackNode[]) => {
     { createDefaultNodes },
     { uiRegistry },
     { setLocale },
-    { runClient, RUN_ID_KEY },
+    { runClient },
     plugin,
   ] = await Promise.all([
     import("../../src/lib/plugins/api"),
@@ -158,7 +158,7 @@ const open = async (kept?: StackNode[]) => {
     bindStore(stack, createNodesDispatch(stack));
   });
   // as the page does it
-  if (localStorage.getItem(RUN_ID_KEY) !== null) runClient.recover();
+  void runClient.find();
   const caps = ["ui", "storage", "run", "config", "store", "i18n"] as const;
   const api = createPluginApi({
     manifest: {

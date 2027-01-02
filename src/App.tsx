@@ -1,7 +1,6 @@
 import { computed, effect, onCleanup, signal, store, untrack } from "reze-js";
 import type { Component } from "~/types/component";
 import { sanitizeNodes } from "~/lib/node-shape";
-import { storage } from "~/lib/storage";
 import { seedModelNames } from "~/lib/model-db";
 import {
   openStack,
@@ -11,7 +10,7 @@ import {
 } from "~/lib/stack-record";
 import { createDefaultNodes } from "~/lib/nodes";
 import { locale } from "~/lib/i18n";
-import { RUN_ID_KEY, runClient } from "~/lib/run-client";
+import { runClient } from "~/lib/run-client";
 import { faviconStatusFor, syncFavicon } from "~/lib/favicon-status";
 import type { StackNode } from "~/types/node";
 import { NodesActionType } from "~/types/actions";
@@ -26,7 +25,7 @@ import {
   NodesDispatchContext,
 } from "~/context/contexts";
 import { analyze } from "~/lib/config";
-import { endpoint, endpointConfigured } from "~/lib/ws";
+import { endpoint, endpointTrusted } from "~/lib/ws";
 import {
   diskDraft,
   presetsDisk,
@@ -89,9 +88,9 @@ export const App: Component = () => {
     // the stack is bound above, so a plugin's activation sees it
     void pluginRuntime.start();
     // A reload in the middle of a run must not orphan it: the server keeps
-    // the job detached and the run id survived in storage, so ask the server
-    // where it stands instead of leaving a dead bar behind.
-    if (storage.get(RUN_ID_KEY) !== undefined) runClient.recover();
+    // the job detached, so ask the server where it stands instead of leaving a
+    // dead bar behind.
+    void runClient.find();
     // A halt is invisible: the page paints, the inputs ignore the keyboard, and
     // the error that caused it is already behind us. The watchdog watches for
     // exactly that; the error listener keeps the cause for the overlay.
@@ -183,6 +182,7 @@ export const App: Component = () => {
     savedAt = stored.savedAt;
   };
   const takeFromOtherTabs = () => {
+    runClient.followOtherTabs();
     const stored = readStack(endpoint());
     if (!stored || stored.changedAt <= changedAt) return;
     if (stored.changedAt === replacedAt) return;
@@ -216,11 +216,7 @@ export const App: Component = () => {
         });
     }
     const disk = presetsDisk();
-    const auto =
-      endpointConfigured() &&
-      /^(wss:\/\/[a-f0-9]{16}\.kuma\.pics|wss?:\/\/(127\.0\.0\.1|localhost)(:\d+)?)\/run$/.test(
-        url,
-      );
+    const auto = endpointTrusted();
     const draft = diskDraft();
     // the draft is opened as soon as it is there: the presets may take long
     const waiting = disk !== "synced" && (opened || !draft);

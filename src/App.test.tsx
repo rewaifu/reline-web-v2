@@ -4,6 +4,7 @@ import { App } from "~/App";
 import { LAYOUT_STORAGE_KEY } from "~/constants";
 import { dispatchAction, stackNodes } from "~/context/store-bridge";
 import { setLocale, t } from "~/lib/i18n";
+import { runClient } from "~/lib/run-client";
 import { stackKey } from "~/lib/stack-record";
 import { endpoint } from "~/lib/ws";
 import { NodesActionType } from "~/types/actions";
@@ -104,6 +105,18 @@ it("a stack left empty is empty after a reload", () => {
   cleanup();
   mount(() => <App />);
   expect(stackNodes()).toHaveLength(0);
+});
+
+it("the run of the address is found at opening, and in the other tabs", async () => {
+  const find = vi.spyOn(runClient, "find");
+  const follow = vi.spyOn(runClient, "followOtherTabs");
+  cleanup();
+  mount(() => <App />);
+  await Promise.resolve();
+  expect(find).toHaveBeenCalledOnce();
+  expect(follow).not.toHaveBeenCalled();
+  window.dispatchEvent(new StorageEvent("storage"));
+  expect(follow).toHaveBeenCalledOnce();
 });
 
 it("several changes in a row are written once", () => {

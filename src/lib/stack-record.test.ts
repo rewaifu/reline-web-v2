@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { runKey, stopKey } from "~/lib/run-client";
 import { openStack, readStack, stackKey } from "~/lib/stack-record";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -62,10 +63,18 @@ it("what was not used for 30 days is removed, the last one is still opened", () 
   keep("ws://a/run", "/raws/ch05", 10, 31);
   keep("ws://b/run", "/raws/ch06", 20, 31);
   keep("ws://c/run", "/raws/ch04", 5, 29);
+  for (const key of [runKey, stopKey]) {
+    localStorage.setItem(key("ws://a/run"), "a1b2c3");
+    localStorage.setItem(key("ws://c/run"), "d4e5f6");
+  }
   expect(openStack("ws://new/run").nodes).toEqual(["/raws/ch06"]);
   expect(readStack("ws://a/run")).toBeUndefined();
   expect(readStack("ws://b/run")).toBeUndefined();
   expect(readStack("ws://c/run")?.nodes).toEqual(["/raws/ch04"]);
+  for (const key of [runKey, stopKey]) {
+    expect(localStorage.getItem(key("ws://a/run"))).toBeNull();
+    expect(localStorage.getItem(key("ws://c/run"))).toBe("d4e5f6");
+  }
 });
 
 it("a record that cannot be read is removed", () => {

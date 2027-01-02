@@ -34,7 +34,7 @@ export const ru = {
     dialTimeout: "Сервер не ответил на подключение",
     linkState: "Связь с раннером: {state}",
     reconnected: "Соединение восстановлено",
-    recovered: "Прогон найден, продолжение с места обрыва",
+    recovered: "Прогон найден",
     reattached: "Подключено к прогону, кадры идут",
     nothingToRecover: "На сервере нет активного прогона",
     reconnectFailed: "Связь не восстановилась за {time} · {url} — {state}",
@@ -46,6 +46,7 @@ export const ru = {
     noWebSocketHint:
       "Адрес должен заканчиваться на /run. Если он верный, прокси или туннель перед раннером не пропускает WebSocket",
     linkLost: "Прогон недоступен: {state}",
+    leftRunner: "Вкладка перешла к другому раннеру",
     badAddress: "Некорректный адрес раннера: {url}",
     badFrame: "По этому адресу отвечает не раннер",
     badFrameHint:
@@ -189,7 +190,7 @@ export const en: typeof ru = {
     dialTimeout: "The server did not answer the connection attempt",
     linkState: "Link to the runner: {state}",
     reconnected: "Connection restored",
-    recovered: "Run found, resuming where it dropped",
+    recovered: "Run found",
     reattached: "Attached to the run, frames are coming",
     nothingToRecover: "No active run on the server",
     reconnectFailed: "The link did not come back in {time} · {url} — {state}",
@@ -201,6 +202,7 @@ export const en: typeof ru = {
     noWebSocketHint:
       "The address must end with /run. If it does, the proxy or the tunnel in front of the runner does not let WebSocket through",
     linkLost: "The run cannot be reached: {state}",
+    leftRunner: "This tab went over to another runner",
     badAddress: "Invalid runner address: {url}",
     badFrame: "What answers at this address is not a runner",
     badFrameHint:
