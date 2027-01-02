@@ -356,20 +356,16 @@ except through `patches/@rebase-ui__reze@0.1.2.patch`.
   old configs keep working). The client sends `{pipeline, run_id}` and nothing else — no `root`/
   `models` in `start`, no `root` in `ls`. The run tab has exactly one setting: the address.
 - That address lives in `src/lib/ws/endpoint.ts` as a module signal both clients read
-  (`endpoint()`, `setEndpoint()`): `run` and `ls` dial the same value, a change closes the
-  `ls` socket still pointing at the previous host. Every browser tab keeps its own in
+  (`endpoint()`, `setEndpoint()`): `run` and `ls` dial the same value, and the next request
+  closes the `ls` socket still pointing at the previous host. Every browser tab keeps its own in
   `?api=`; localStorage has the last one used, for a page opened without `?api=`. What is
   typed in the field counts once it is a whole address and is pasted, entered or left.
 - Path completion asks for `./name` when the field holds a bare name
-  (`queryPath` in `forms/shared.tsx`): the runner splits the resolved path into
+  (`PathRow.lookup` in `forms/shared.tsx`): the runner splits the resolved path into
   directory + prefix, so a bare name gives an _empty_ directory, and a runner
   without the `directory = directory or "."` fallback answers an empty list —
-  the field looks dead until a slash appears. `./raws`, `raws` and `raws/` must
-  all list the same thing on the current runner.
-- Verifying the dev server by hand: `curl http://localhost:3100/` returns
-  "Cannot GET /" unless you send `Accept: text/html` (the plugin serves the
-  document only to document requests) — check `-H 'Accept: text/html'` before
-  blaming the app.
+  the field looks dead until a slash appears. `./raws` and `raws` must list the
+  same thing on the current runner.
 - The run UI keeps a **journal** (`RunMessage[]`: `{at, kind, text}`, capped at 50), not a
   single status line: a click on «Запустить» clears it (so does its own button), every `error` frame / dead
   socket / unconfirmed stop / warning appends, and nothing else removes a line. A one-slot notice is what made an error look like

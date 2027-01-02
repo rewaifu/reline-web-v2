@@ -22,9 +22,9 @@ export interface StackToolbarProps {
 
 /**
  * The strip above the stack — what the top bar used to hold, next to the thing
- * it acts on. Left: how many nodes there are, fold-all and the "+" that adds one — what a large
- * config needs most. Right: plugin contributions and the two side-panel toggles
- * (the node outline and the settings, where the language is chosen).
+ * it acts on. Left: the toggle of the node outline, how many nodes there are, fold-all and the "+"
+ * that adds one — what a large config needs most. Right: plugin contributions and the toggle of the
+ * settings, where the language is chosen.
  *
  * It sits inside the stack panel instead of a bar of its own: one less line
  * across the whole window, and the controls scroll no further away than the
