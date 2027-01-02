@@ -41,7 +41,7 @@ import { startWorker } from "./worker-host";
  *   nothing else with it;
  * - **safe mode** (`?plugins=off`) loads none, and a boot that never proved
  *   itself healthy (the watchdog confirms it) switches the plugins that were
- *   starting off on the next load.
+ *   starting off on the next load, once it is too long ago to be another tab.
  */
 type Dispose = () => void;
 
@@ -58,6 +58,11 @@ export interface LogLine {
 }
 
 const BOOT_KEY = "reline-web:plugins:booting";
+const BootFlagSchema = v.object({ at: v.number(), ids: v.array(v.string()) });
+/** Longer than a page needs to prove itself healthy. */
+const STARTING_MS = 15_000;
+/** From then on the flag in the storage is another page's. */
+let provedHealthy = false;
 const ACTIVATE_TIMEOUT_MS = 5000;
 const MAX_LOG_LINES = 100;
 
@@ -434,30 +439,31 @@ export const pluginRuntime = {
     }
     // the deployment's own plugins, before the enabled ones are picked
     bundleFailures = await syncBundled();
-    // the previous start wrote this and never cleared it: the page died or
-    // froze before it proved itself healthy, so what was starting is suspect
-    const previous = storage.getJson(BOOT_KEY);
-    const suspects = Array.isArray(previous)
-      ? previous.filter((id): id is string => typeof id === "string")
-      : [];
-    if (suspects.length > 0) {
-      for (const id of suspects)
-        if (pluginStore.get(id) !== undefined)
-          pluginStore.patch(id, { enabled: false, disabledReason: "crash" });
-      storage.remove(BOOT_KEY);
-      bootInfo = { safeMode: false, crashed: suspects };
+    // an earlier start wrote this and never cleared it: the page died or froze
+    // before it proved itself healthy, so what was starting is suspect. Unless it
+    // is recent: another tab may be starting right now
+    const flag = storage.getJson(BOOT_KEY);
+    let at = Date.now();
+    if (v.is(BootFlagSchema, flag)) {
+      if (Math.abs(at - flag.at) <= STARTING_MS) at = flag.at;
+      else {
+        for (const id of flag.ids)
+          if (pluginStore.get(id) !== undefined)
+            pluginStore.patch(id, { enabled: false, disabledReason: "crash" });
+        storage.remove(BOOT_KEY);
+        bootInfo = { safeMode: false, crashed: flag.ids };
+      }
     }
     const enabled = startOrder(pluginStore.list().filter((p) => p.enabled));
     if (enabled.length === 0) return;
-    storage.setJson(
-      BOOT_KEY,
-      enabled.map((p) => p.manifest.id),
-    );
-    window.addEventListener("pagehide", () => {
-      // a page that is closing normally did not crash; one that froze never
-      // fires pagehide and keeps its flag for the next start
-      storage.remove(BOOT_KEY);
-    });
+    storage.setJson(BOOT_KEY, { at, ids: enabled.map((p) => p.manifest.id) });
+    // a page that is closed or left for another one did not crash; one that froze
+    // fires neither event and keeps its flag for the next start
+    const clear = () => {
+      if (!provedHealthy) storage.remove(BOOT_KEY);
+    };
+    window.addEventListener("pagehide", clear);
+    document.addEventListener("visibilitychange", clear);
     for (const plugin of enabled) await activate(plugin);
   },
 
@@ -465,6 +471,7 @@ export const pluginRuntime = {
    * started are not what stops it. */
   confirmHealthy(): void {
     storage.remove(BOOT_KEY);
+    provedHealthy = true;
   },
 
   /** Is anything enabled — the halt overlay offers the way out only then. */

@@ -65,7 +65,8 @@ is reloaded, even if you switched it off, removed it or took a permission away.
 - If the page freezes, an
   overlay offers "Disable plugins and reload".
 - If the previous run never got to "the page is alive" (the tab was killed, the page froze), the
-  plugins that started then are switched off at the next open, and the Plugins tab says so.
+  plugins that started then are switched off at the next open, and the Plugins tab says so. For its
+  first 15 seconds such a run is taken for another tab that is still opening.
 - A hook that throws 3 times in a row is disabled; failures are listed in the Plugins tab.
 
 **Restricting sources.** `localStorage["reline-web:plugins:allow"] = ["https://plugins.example"]` —

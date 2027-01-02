@@ -86,7 +86,7 @@ export const App: Component = () => {
     // The runner is not dialled for it here — it is asked when first needed.
     seedModelNames();
     // the stack is bound above, so a plugin's activation sees it
-    void pluginRuntime.start();
+    const started = pluginRuntime.start();
     // A reload in the middle of a run must not orphan it: the server keeps
     // the job detached, so ask the server where it stands instead of leaving a
     // dead bar behind.
@@ -111,7 +111,7 @@ export const App: Component = () => {
         });
       },
       // the plugins that started are not what stops the page
-      onHealthy: () => pluginRuntime.confirmHealthy(),
+      onHealthy: () => void started.then(() => pluginRuntime.confirmHealthy()),
     });
     watchdog.start();
   });

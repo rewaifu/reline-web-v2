@@ -145,8 +145,9 @@ sight. Pieces:
   `enabled`. Rules for a manifest go to `PluginManifestSchema` (checked when it is fetched); the stored record is read
   with `PluginManifestObject`, or a new rule would drop installed plugins from the list without a word.
 - Recovery: `?plugins=off`; boot flag `reline-web:plugins:booting` written by `start()`, cleared by the
-  watchdog's `onHealthy` (3 ticks the DOM followed) or `pagehide`; a flag found on the next start switches
-  those plugins off (`disabledReason: "crash"`); the halt overlay offers "disable plugins and reload".
+  watchdog's `onHealthy` (3 ticks the DOM followed, and every plugin has started) or, until then, by `pagehide` and
+  `visibilitychange`; a flag older than 15 s found on a start switches those plugins off (`disabledReason: "crash"`),
+  a recent one may be of another tab; the halt overlay offers "disable plugins and reload".
 - UI registry (`lib/ui/registry.ts`, typed by `SlotContext` / `OverrideProps`): `<Slot name>` and
   `overridable(id, Base)` wrap each contribution in `Errored` (an override falls back to the component under
   it; a tab or a node form that throws leaves a `BrokenPart` — a line and the report — never an empty place);

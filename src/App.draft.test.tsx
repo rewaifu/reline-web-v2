@@ -303,7 +303,7 @@ it("what a plugin does with the nodes of another address does not replace a late
   await wait(1000);
   const { onStoreAction } = await import("~/context/actions");
   onStoreAction(({ origin }) => {
-    if (origin === "disk") tab.setPath(`${tab.path()}/fixed`);
+    if (origin === "disk") tab.setPath(`${String(tab.path())}/fixed`);
   });
   tab.setRunner(OTHER);
   await wait(1000);

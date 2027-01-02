@@ -50,6 +50,8 @@ interface Fixture {
 let files: Map<string, string>;
 let modules: Map<string, { default: { activate: Activate } }>;
 let mem: MemoryStorage;
+/** What a test has started listens to the page until it is healthy. */
+const started: (typeof Runtime.pluginRuntime)[] = [];
 
 const setLocation = (search: string) => {
   window.history.replaceState({}, "", `/${search}`);
@@ -87,6 +89,7 @@ const fresh = async () => {
     if (mod === undefined) throw new Error("no such module");
     return mod;
   });
+  started.push(runtime.pluginRuntime);
   return {
     ...runtime,
     ...store,
@@ -161,7 +164,9 @@ beforeEach(() => {
   setLocation("");
 });
 afterEach(() => {
+  for (const runtime of started.splice(0)) runtime.confirmHealthy();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   setLocation("");
 });
 
@@ -866,7 +871,10 @@ describe("start, safe mode and crash recovery", () => {
     let w = await fresh();
     await seed(w, "acme.crashy");
     // the boot flag was written and never cleared: the page died or froze
-    mem.setItem("reline-web:plugins:booting", JSON.stringify(["acme.crashy"]));
+    mem.setItem(
+      "reline-web:plugins:booting",
+      JSON.stringify({ at: Date.now() - 20_000, ids: ["acme.crashy"] }),
+    );
     w = await fresh();
     let ran = 0;
     modules.set("// acme.crashy", {
@@ -886,15 +894,53 @@ describe("start, safe mode and crash recovery", () => {
     expect(w.pluginRuntime.boot().crashed).toEqual(["acme.crashy"]);
   });
 
+  it("a second tab opened while the first one starts keeps its plugins", async () => {
+    await seed(await fresh(), "acme.twice");
+    const now = vi.spyOn(Date, "now");
+    const startAt = async (second: number) => {
+      now.mockReturnValue(second * 1000);
+      const w = await fresh();
+      await w.pluginRuntime.start();
+      return w.pluginStore.get("acme.twice")?.enabled;
+    };
+    expect(await startAt(100)).toBe(true);
+    expect(await startAt(110)).toBe(true);
+    // nothing has proved itself healthy since the first start
+    expect(await startAt(120)).toBe(false);
+  });
+
+  it.each([
+    ["closed", window, "pagehide"],
+    ["left for another one", document, "visibilitychange"],
+  ])("a page that is %s did not crash", async (_name, target, event) => {
+    const w = await fresh();
+    await seed(w, "acme.left");
+    await w.pluginRuntime.start();
+    target.dispatchEvent(new Event(event));
+    expect(mem.getItem("reline-web:plugins:booting")).toBeNull();
+  });
+
   it("writes the boot flag while starting and clears it once healthy", async () => {
     const w = await fresh();
     await seed(w, "acme.flag");
     await w.pluginRuntime.start();
-    expect(mem.getItem("reline-web:plugins:booting")).toBe(
-      JSON.stringify(["acme.flag"]),
-    );
+    expect(JSON.parse(mem.getItem("reline-web:plugins:booting")!)).toEqual({
+      at: expect.any(Number),
+      ids: ["acme.flag"],
+    });
     w.pluginRuntime.confirmHealthy();
     expect(mem.getItem("reline-web:plugins:booting")).toBeNull();
+  });
+
+  it("a healthy page leaves the boot flag of another one alone", async () => {
+    const w = await fresh();
+    await seed(w, "acme.calm");
+    await w.pluginRuntime.start();
+    w.pluginRuntime.confirmHealthy();
+    mem.setItem("reline-web:plugins:booting", "of another page");
+    window.dispatchEvent(new Event("pagehide"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(mem.getItem("reline-web:plugins:booting")).toBe("of another page");
   });
 
   it("disableAllStored switches everything off synchronously (the halt overlay)", async () => {

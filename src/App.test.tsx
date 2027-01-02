@@ -4,6 +4,7 @@ import { App } from "~/App";
 import { LAYOUT_STORAGE_KEY } from "~/constants";
 import { dispatchAction, stackNodes } from "~/context/store-bridge";
 import { setLocale, t } from "~/lib/i18n";
+import { pluginRuntime } from "~/lib/plugins/runtime";
 import { runClient } from "~/lib/run-client";
 import { stackKey } from "~/lib/stack-record";
 import { endpoint } from "~/lib/ws";
@@ -62,6 +63,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -117,6 +119,19 @@ it("the run of the address is found at opening, and in the other tabs", async ()
   expect(follow).not.toHaveBeenCalled();
   window.dispatchEvent(new StorageEvent("storage"));
   expect(follow).toHaveBeenCalledOnce();
+});
+
+it("the page is taken for a healthy one only when its plugins have started", async () => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  vi.spyOn(pluginRuntime, "start").mockReturnValue(promise);
+  const confirm = vi.spyOn(pluginRuntime, "confirmHealthy");
+  cleanup();
+  mount(() => <App />);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(confirm).not.toHaveBeenCalled();
+  resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(confirm).toHaveBeenCalledOnce();
 });
 
 it("several changes in a row are written once", () => {
