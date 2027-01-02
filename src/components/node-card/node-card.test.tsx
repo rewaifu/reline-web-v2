@@ -243,6 +243,30 @@ describe("path field under the node store", () => {
     );
   });
 
+  it.each([
+    ["Enter", "new"],
+    ["Escape", "old"],
+  ])("%s ends renaming with the %s name", (key, name) => {
+    nodes[1].name = "old";
+    const view = mountStack(
+      () => null,
+      () => false,
+    );
+    fire(byLabel(view.el, t("chrome.rename"))[1], "click");
+    tick();
+    const [input] = byLabel(
+      view.el,
+      t("chrome.nodeName"),
+    ) as HTMLInputElement[];
+    input.value = "new";
+    fire(input, "input");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    tick();
+    expect(byLabel(view.el, t("chrome.nodeName"))).toHaveLength(0);
+    fire(input, "blur");
+    expect(nodes[1].name).toBe(name);
+  });
+
   it("leaves the strip to the name on a phone, the swap is in the open card", () => {
     const view = mountStack(
       () => null,

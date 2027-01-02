@@ -97,6 +97,7 @@ const NodeCardImpl: Component<NodeCardProps> = (props) => {
   };
 
   const commitRename = () => {
+    if (!editing) return;
     const value = draft.trim();
     change({ name: value === "" ? undefined : value });
     editing = false;
