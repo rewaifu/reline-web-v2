@@ -164,9 +164,21 @@ export const writerRules: Rules = (node, nodes = []) => {
 export const upscaleRules: Rules = ({ options }) => {
   const upscale = options as UpscaleNodeOptions;
   const { model, tiler, exact_tiler_size, target_scale } = upscale;
-  // only a warning: the file may lie on the runner already
+  const isPath = /[\\/]/u.test(model) && !model.includes("://");
+  // only warnings: the file may lie on the runner already
+  const ownModelOff: Finding[] =
+    !upscale.is_own_model && isPath
+      ? [
+          {
+            code: "node.ownModelOff",
+            severity: "warn",
+            path: "model",
+            message: "diag.ownModelOff",
+          },
+        ]
+      : [];
   const notListed: Finding[] =
-    !upscale.is_own_model && !upscale.model_url && isUnlisted(model)
+    !upscale.is_own_model && !upscale.model_url && !isPath && isUnlisted(model)
       ? [
           {
             code: "node.modelNotListed",
@@ -178,6 +190,7 @@ export const upscaleRules: Rules = ({ options }) => {
       : [];
   return [
     ...goodPath("model", "form.upscale.model", model),
+    ...ownModelOff,
     ...notListed,
     ...(tiler === TilerType.EXACT
       ? above(

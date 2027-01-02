@@ -26,6 +26,7 @@ export const ru = {
     sameFolder: "Чтение и запись идут в одну папку",
     writeInside: "Писать в output внутри неё",
     modelNotListed: "Модели «{model}» нет в списке",
+    ownModelOff: "Для пути к файлу включите «Своя модель»",
     orphan:
       "Тип «{type}» не определён в этой сборке — раннер может его не знать",
     validateFailed: "Проверка ноды не выполнилась: {detail}",
@@ -61,6 +62,7 @@ export const en: typeof ru = {
     sameFolder: "Reading and writing use the same folder",
     writeInside: "Write to an output folder inside it",
     modelNotListed: "The model “{model}” is not in the list",
+    ownModelOff: "To use a path to a file, turn on “Own model”",
     orphan:
       "Type “{type}” is not defined in this build — the runner may not know it",
     validateFailed: "The node check did not run: {detail}",

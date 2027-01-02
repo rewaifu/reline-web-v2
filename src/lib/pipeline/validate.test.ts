@@ -98,7 +98,7 @@ describe("built-in rules", () => {
     ],
     [
       "upscale",
-      { model: "~/4x.pth" },
+      { model: "~/4x.pth", is_own_model: true },
       "model",
       "“Model path”: the path contains an invalid character “~”",
     ],
@@ -240,6 +240,20 @@ describe("built-in rules", () => {
     expect(render(found[0].message)).toBe(
       "The model “4x_c” is not in the list",
     );
+  });
+
+  it.each([
+    [{ model: "weights/4x_c.pth" }, "node.ownModelOff"],
+    [{ model: "D:\\4x_c.pth" }, "node.ownModelOff"],
+    [{ model: "weights/4x_c", model_url: "https://4x_c" }, "node.ownModelOff"],
+    [{ model: "4x_c.pth" }, "node.modelNotListed"],
+    [{ model: "https://own.link/4x_c.pth" }, "node.modelNotListed"],
+  ])("with the own model off %j is a warning: %s", (options, code) => {
+    const node = createNode("upscale")!;
+    Object.assign(node.options, { model_url: undefined }, options);
+    expect(validateNodes([node]).filter((d) => d.path)).toMatchObject([
+      { code, severity: "warn" },
+    ]);
   });
 
   it("an option that is not in use is not checked", () => {
